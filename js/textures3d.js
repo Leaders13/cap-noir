@@ -766,3 +766,284 @@ export function getGlowSpriteTexture() {
   texCache.set('glow_sprite', t);
   return t;
 }
+
+// ============================================================================
+// 11. ALGIERS FRONT DE MER / MARSEILLE HAUSSMANNIAN ARCADED WATERFRONT FACADE
+// ============================================================================
+export function getHaussmannArcadeTextures() {
+  if (texCache.has('haussmann')) return texCache.get('haussmann');
+  const W = 512, H = 512;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
+  const cBump = makeCanvas(W, H), bctx = cBump.getContext('2d');
+
+  // Sunlit Algiers Cream-White Limestone Wall ("Alger la Blanche")
+  ctx.fillStyle = '#f2ece0';
+  ctx.fillRect(0, 0, W, H);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, W, H);
+  bctx.fillStyle = '#888888';
+  bctx.fillRect(0, 0, W, H);
+
+  // Classic Horizontal Stone Cornices & Balustrades
+  const floors = 5;
+  const fh = H / (floors + 1.2); // extra height for tall grand ground-floor arcades!
+  for (let f = 0; f < floors; f++) {
+    const y0 = f * fh + 14;
+    // Stone cornice molding
+    ctx.fillStyle = '#d9cfbe';
+    ctx.fillRect(0, y0 - 4, W, 6);
+    bctx.fillStyle = '#c8c8c8';
+    bctx.fillRect(0, y0 - 4, W, 6);
+
+    const cols = 8;
+    const cw = W / cols;
+    for (let c = 0; c < cols; c++) {
+      const wx = c * cw + cw * 0.22;
+      const ww = cw * 0.56;
+      const wh = fh * 0.62;
+      const wy = y0 + fh * 0.16;
+
+      // Iconic Algiers/Mediterranean Cobalt-Blue or Warm-Wood Shutters!
+      ctx.fillStyle = (c + f) % 3 === 0 ? '#2b6cb0' : '#4a7090';
+      ctx.fillRect(wx - 7, wy, 7, wh);
+      ctx.fillRect(wx + ww, wy, 7, wh);
+
+      // Recessed French tall window
+      const lit = ((c * 11 + f * 7) % 3) !== 0;
+      ctx.fillStyle = lit ? '#e2a650' : '#26394c';
+      ctx.fillRect(wx, wy, ww, wh);
+      bctx.fillStyle = '#383838';
+      bctx.fillRect(wx, wy, ww, wh);
+
+      if (lit) {
+        ectx.fillStyle = '#ffbe5c';
+        ectx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
+      }
+
+      // Wrought-iron balcony railing across lower half of window!
+      ctx.fillStyle = '#242b34';
+      ctx.fillRect(wx - 5, wy + wh - 10, ww + 10, 3);
+      ctx.fillRect(wx - 5, wy + wh - 2, ww + 10, 4);
+      for (let bx = wx - 3; bx <= wx + ww + 3; bx += 6) {
+        ctx.fillRect(bx, wy + wh - 10, 1.5, 10);
+      }
+    }
+  }
+
+  // Iconic Grand Ground-Floor Arched Colonnade (Boulevard Che Guevara / Zighoud Youcef!)
+  const archTop = floors * fh + 18;
+  const archH = H - archTop;
+  ctx.fillStyle = '#e5dccb';
+  ctx.fillRect(0, archTop, W, archH);
+  const arches = 6;
+  const aw = W / arches;
+  for (let i = 0; i < arches; i++) {
+    const cx = (i + 0.5) * aw;
+    const rad = aw * 0.34;
+    // Deep shadowed arcade recess with warm shop light inside!
+    ctx.fillStyle = '#3c2e22';
+    ctx.beginPath();
+    ctx.arc(cx, archTop + rad + 12, rad, Math.PI, 0);
+    ctx.lineTo(cx + rad, H);
+    ctx.lineTo(cx - rad, H);
+    ctx.closePath();
+    ctx.fill();
+
+    // Warm golden arcade interior light!
+    ectx.fillStyle = '#e89d42';
+    ectx.beginPath();
+    ectx.arc(cx, archTop + rad + 14, rad * 0.82, Math.PI, 0);
+    ectx.lineTo(cx + rad * 0.82, H);
+    ectx.lineTo(cx - rad * 0.82, H);
+    ectx.closePath();
+    ectx.fill();
+
+    bctx.fillStyle = '#252525';
+    bctx.beginPath();
+    bctx.arc(cx, archTop + rad + 12, rad, Math.PI, 0);
+    bctx.lineTo(cx + rad, H);
+    bctx.lineTo(cx - rad, H);
+    bctx.closePath();
+    bctx.fill();
+  }
+
+  const res = {
+    map: toTex(cMap, { srgb: true, repeat: [2, 1] }),
+    emissiveMap: toTex(cEm, { srgb: true, repeat: [2, 1] }),
+    bumpMap: toTex(cBump, { srgb: false, repeat: [2, 1] }),
+  };
+  texCache.set('haussmann', res);
+  return res;
+}
+
+// ============================================================================
+// 12. CASBAH D'ALGER WHITEWASHED MEDITERRANEAN TERRACED FACADES
+// ============================================================================
+export function getCasbahTextures() {
+  if (texCache.has('casbah')) return texCache.get('casbah');
+  const W = 256, H = 256;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
+
+  // Bright Sunlit Whitewash Lime Plaster with Subtle Warm Ochre Weathering
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#f9f7f2');
+  g.addColorStop(0.75, '#efe8dc');
+  g.addColorStop(1, '#d8ccb8');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, W, H);
+
+  // Small traditional Casbah arched windows & cobalt-blue doors
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 4; c++) {
+      const x = 16 + c * 60 + ((r % 2) * 10);
+      const y = 24 + r * 78;
+      const lit = ((r * 5 + c * 3) % 2) === 0;
+      ctx.fillStyle = '#1f5a99';
+      ctx.fillRect(x - 3, y - 3, 24, 34);
+      ctx.fillStyle = lit ? '#f0b65a' : '#1b2c3d';
+      ctx.fillRect(x, y, 18, 28);
+      if (lit) {
+        ectx.fillStyle = '#ffbe58';
+        ectx.fillRect(x + 1, y + 1, 16, 26);
+      }
+    }
+  }
+  const res = {
+    map: toTex(cMap, { srgb: true }),
+    emissiveMap: toTex(cEm, { srgb: true }),
+  };
+  texCache.set('casbah', res);
+  return res;
+}
+
+// ============================================================================
+// 13. DJAMAA EL DJAZAÏR (GRANDE MOSQUÉE D'ALGER) CARVED MASHRABIYA MINARET
+// ============================================================================
+export function getMinaretTextures() {
+  if (texCache.has('minaret')) return texCache.get('minaret');
+  const W = 256, H = 512;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
+  const cBump = makeCanvas(W, H), bctx = cBump.getContext('2d');
+
+  // Warm Ivory Marble Cladding
+  ctx.fillStyle = '#f2ede2';
+  ctx.fillRect(0, 0, W, H);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, W, H);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, W, H);
+
+  // Carved Geometric Islamic Mashrabiya Vertical Glass Lattice Panel in Center!
+  ctx.fillStyle = '#1d4d5c';
+  ctx.fillRect(W * 0.28, 24, W * 0.44, H - 48);
+  ectx.fillStyle = '#38d8a8';
+  ectx.fillRect(W * 0.30, 28, W * 0.40, H - 56);
+
+  // Crisp ivory geometric diamond lattice overlay!
+  ctx.strokeStyle = '#efe8d8';
+  ctx.lineWidth = 4;
+  ectx.strokeStyle = '#000000';
+  ectx.lineWidth = 5;
+  bctx.strokeStyle = '#d8d8d8';
+  bctx.lineWidth = 4;
+  for (let y = 0; y < H; y += 32) {
+    for (let x = W * 0.26; x <= W * 0.74; x += 28) {
+      ctx.beginPath();
+      ctx.moveTo(x, y - 14); ctx.lineTo(x + 14, y);
+      ctx.lineTo(x, y + 14); ctx.lineTo(x - 14, y);
+      ctx.closePath(); ctx.stroke();
+
+      ectx.beginPath();
+      ectx.moveTo(x, y - 14); ectx.lineTo(x + 14, y);
+      ectx.lineTo(x, y + 14); ectx.lineTo(x - 14, y);
+      ectx.closePath(); ectx.stroke();
+
+      bctx.beginPath();
+      bctx.moveTo(x, y - 14); bctx.lineTo(x + 14, y);
+      bctx.lineTo(x, y + 14); bctx.lineTo(x - 14, y);
+      bctx.closePath(); bctx.stroke();
+    }
+  }
+
+  // Horizontal Recessed Observation Balconies & Gold Calligraphy Bands
+  for (const by of [90, 210, 340, 440]) {
+    ctx.fillStyle = '#d5b262';
+    ctx.fillRect(0, by, W, 12);
+    ctx.fillStyle = '#2d3a46';
+    ctx.fillRect(10, by + 12, W - 20, 10);
+    ectx.fillStyle = '#ffd57a';
+    ectx.fillRect(14, by + 14, W - 28, 6);
+  }
+
+  const res = {
+    map: toTex(cMap, { srgb: true }),
+    emissiveMap: toTex(cEm, { srgb: true }),
+    bumpMap: toTex(cBump, { srgb: false }),
+  };
+  texCache.set('minaret', res);
+  return res;
+}
+
+// ============================================================================
+// 14. MODERN GLASS SKYSCRAPER CURTAIN WALL (CMA CGM Tower, NY, Dubai, SG!)
+// ============================================================================
+export function getSkyscraperTextures(tintHex = '#234a73') {
+  const key = 'sky_' + tintHex;
+  if (texCache.has(key)) return texCache.get(key);
+  const W = 256, H = 512;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
+
+  ctx.fillStyle = tintHex;
+  ctx.fillRect(0, 0, W, H);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, W, H);
+
+  const floors = 24, cols = 8;
+  const fh = H / floors, cw = W / cols;
+  for (let f = 0; f < floors; f++) {
+    // Structural spandrel slab
+    ctx.fillStyle = 'rgba(10,18,28,0.65)';
+    ctx.fillRect(0, f * fh, W, 4);
+    for (let c = 0; c < cols; c++) {
+      const lit = ((f * 13 + c * 7) % 5) < 2;
+      if (lit) {
+        ctx.fillStyle = (f + c) % 3 === 0 ? '#ffe0a2' : '#b8e0ff';
+        ctx.fillRect(c * cw + 2, f * fh + 5, cw - 4, fh - 7);
+        ectx.fillStyle = (f + c) % 3 === 0 ? '#ffcf78' : '#7ac8ff';
+        ectx.fillRect(c * cw + 2, f * fh + 5, cw - 4, fh - 7);
+      } else {
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fillRect(c * cw + 2, f * fh + 5, cw - 4, fh - 7);
+      }
+    }
+  }
+  const res = {
+    map: toTex(cMap, { srgb: true }),
+    emissiveMap: toTex(cEm, { srgb: true }),
+  };
+  texCache.set(key, res);
+  return res;
+}
+
+// ============================================================================
+// 15. MARSEILLE NEO-BYZANTINE STRIPED STONE (Notre-Dame de la Garde / La Major)
+// ============================================================================
+export function getCathedralStripedTextures() {
+  if (texCache.has('cath_striped')) return texCache.get('cath_striped');
+  const W = 256, H = 256;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  for (let y = 0; y < H; y += 16) {
+    ctx.fillStyle = (y / 16) % 2 === 0 ? '#f0e7d8' : '#5f5b52';
+    ctx.fillRect(0, y, W, 16);
+  }
+  const map = toTex(cMap, { srgb: true, repeat: [2, 2] });
+  texCache.set('cath_striped', map);
+  return map;
+}
+

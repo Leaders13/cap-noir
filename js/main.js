@@ -1,7 +1,7 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
-import './engine3d.js?v=9';
+import './engine3d.js?v=10';
 
 (() => {
   'use strict';
@@ -1094,6 +1094,29 @@ import './engine3d.js?v=9';
     const rd = Math.round(b.rudderDeg);
     $('rudder-deg').textContent = rd === 0 ? '0°' : (rd < 0 ? `${Math.abs(rd)}° BÂB` : `${rd}° TRIB`);
 
+    // Live Nav Guidance Pill (always tells the captain where the green zone is!)
+    const ng = $('nav-guide-pill');
+    if (ng) {
+      if (b.moored) {
+        ng.textContent = '⚓ NAVIRE AMARRÉ AU QUAI !';
+        ng.style.borderColor = 'rgba(52,211,153,0.85)';
+        ng.style.color = '#6ee7b7';
+      } else if (t.ready) {
+        ng.textContent = '✅ DANS LA ZONE VERTE · Appuyez sur LANCER LES AMARRES !';
+        ng.style.borderColor = 'rgba(42,255,106,0.9)';
+        ng.style.color = '#5cff8d';
+      } else if (t.nearZone) {
+        const hint = t.speedKnots > 2.8 ? 'Ralentir < 2.8 nds' : (t.angleDeg > 22 ? 'Aligner parallèle au quai' : 'Approcher du quai');
+        ng.textContent = `🟡 ZONE D’AMARRAGE · ${hint} (${t.distQuay.toFixed(1)} m)`;
+        ng.style.borderColor = 'rgba(251,191,36,0.85)';
+        ng.style.color = '#fde68a';
+      } else {
+        ng.textContent = `🟢 ZONE VERTE D’AMARRAGE (${t.distToBerth} m) · Suivez les flèches vertes`;
+        ng.style.borderColor = 'rgba(38,255,154,0.55)';
+        ng.style.color = '#7bffc4';
+      }
+    }
+
     // Docking alignment panel
     const dp = $('dock-panel');
     if (t.nearZone && !b.moored) {
@@ -1111,7 +1134,7 @@ import './engine3d.js?v=9';
     }
 
     // Draw Mini-Radar (Boat-up)
-    const ctx = radarCtx, W = 124, C = 62, R = 56, range = 170;
+    const ctx = radarCtx, W = 124, C = 62, R = 56, range = 175;
     ctx.clearRect(0, 0, W, W);
     ctx.strokeStyle = 'rgba(110,220,195,0.22)'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(C, C, R * 0.5, 0, Math.PI * 2); ctx.stroke();
@@ -1129,11 +1152,22 @@ import './engine3d.js?v=9';
     for (const bu of engine3d.buoys) {
       const [bx, by] = toR(bu.x, bu.z);
       ctx.fillStyle = bu.isPort ? '#ff4d42' : '#34d399';
-      ctx.beginPath(); ctx.arc(bx, by, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(bx, by, 2.8, 0, Math.PI * 2); ctx.fill();
     }
-    // Emerald berth beacon
+    // Dashed green guide line & glowing green berth rectangle on radar!
     const [hx, hy] = toR(engine3d.harbor.berthX, engine3d.harbor.berthZ);
-    ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(hx, hy, 5.5, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    ctx.strokeStyle = 'rgba(38,255,154,0.6)';
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(C, C); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(38,255,154,0.35)';
+    ctx.strokeStyle = '#26ff9a';
+    ctx.lineWidth = 1.8;
+    ctx.fillRect(hx - 6, hy - 9, 12, 18);
+    ctx.strokeRect(hx - 6, hy - 9, 12, 18);
+    ctx.restore();
     // Boat triangle
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(C, C - 7); ctx.lineTo(C + 4.5, C + 5); ctx.lineTo(C - 4.5, C + 5); ctx.closePath(); ctx.fill();
   }

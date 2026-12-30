@@ -12,7 +12,7 @@ import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
 import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js';
 import { createShip3D } from './shipbuilder3d.js';
-import { createHarbor3D, createLighthouse3D, createBuoy3D } from './harborbuilder3d.js';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D } from './harborbuilder3d.js';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -58,70 +58,71 @@ function getLiveryHex(liveryId) {
 }
 
 // ============================================================================
-// LIGHTING MOOD PRESETS (0 = 🌅 SOIR, 1 = ☀️ JOUR, 2 = 🌙 NUIT CINÉMA!)
+// LIGHTING MOOD PRESETS (0 = 🌅 SOIR 3/4 Doré, 1 = ☀️ JOUR, 2 = 🌙 NUIT!)
+// 3/4 side-front sun illuminates BOTH the ship hull AND the city waterfront!
 // ============================================================================
 const MOODS = [
   {
-    // 0: 🌅 SOIR — Golden Hour Cinematic Sunset
-    sunDir: new THREE.Vector3(0.58, 0.19, -0.79).normalize(),
-    sunColor: new THREE.Color(0xffbd7a),
-    sunIntensity: 2.35,
-    hemiSky: new THREE.Color(0x6e88b8),
-    hemiGround: new THREE.Color(0x1f2d3e),
-    hemiIntensity: 0.95,
-    fogColor: new THREE.Color(0x685460),
-    fogDensity: 0.00125,
-    skyTop: new THREE.Color(0x0f203e),
-    skyMid: new THREE.Color(0x464e70),
-    skyHoriz: new THREE.Color(0xd88856),
-    waterDeep: new THREE.Color(0x06192c),
-    waterShallow: new THREE.Color(0x134258),
-    bloomStrength: 0.22,
-    bloomRadius: 0.38,
-    bloomThreshold: 0.92,
-    exposure: 1.0,
+    // 0: 🌅 SOIR — Warm 3/4 Golden Hour Illuminating Ship & City Facades!
+    sunDir: new THREE.Vector3(-0.74, 0.34, 0.58).normalize(),
+    sunColor: new THREE.Color(0xffcfa0),
+    sunIntensity: 2.55,
+    hemiSky: new THREE.Color(0x94b2d8),
+    hemiGround: new THREE.Color(0x3a485a),
+    hemiIntensity: 1.35,
+    fogColor: new THREE.Color(0x9e8074),
+    fogDensity: 0.00095,
+    skyTop: new THREE.Color(0x163868),
+    skyMid: new THREE.Color(0x6c6e88),
+    skyHoriz: new THREE.Color(0xe6a876),
+    waterDeep: new THREE.Color(0x0a2540),
+    waterShallow: new THREE.Color(0x1a5c76),
+    bloomStrength: 0.18,
+    bloomRadius: 0.34,
+    bloomThreshold: 0.94,
+    exposure: 1.05,
     gradeTint: new THREE.Vector3(1.02, 1.00, 0.98),
   },
   {
-    // 1: ☀️ JOUR — Mediterranean Bright Daylight
-    sunDir: new THREE.Vector3(-0.46, 0.62, -0.63).normalize(),
-    sunColor: new THREE.Color(0xfff6e5),
-    sunIntensity: 2.65,
-    hemiSky: new THREE.Color(0x8bc5ff),
-    hemiGround: new THREE.Color(0x1f5270),
-    hemiIntensity: 1.15,
-    fogColor: new THREE.Color(0x9ecce8),
-    fogDensity: 0.00085,
-    skyTop: new THREE.Color(0x165aa4),
-    skyMid: new THREE.Color(0x4c96dc),
-    skyHoriz: new THREE.Color(0xbadff7),
-    waterDeep: new THREE.Color(0x062e4e),
-    waterShallow: new THREE.Color(0x0e728e),
-    bloomStrength: 0.12,
-    bloomRadius: 0.30,
-    bloomThreshold: 0.98,
-    exposure: 0.98,
+    // 1: ☀️ JOUR — Dazzling Mediterranean Grand Bleu Daylight!
+    sunDir: new THREE.Vector3(-0.54, 0.64, 0.55).normalize(),
+    sunColor: new THREE.Color(0xfff9ee),
+    sunIntensity: 2.85,
+    hemiSky: new THREE.Color(0xa6d4ff),
+    hemiGround: new THREE.Color(0x2a6684),
+    hemiIntensity: 1.45,
+    fogColor: new THREE.Color(0xb2daf2),
+    fogDensity: 0.00068,
+    skyTop: new THREE.Color(0x1664b8),
+    skyMid: new THREE.Color(0x52a4e8),
+    skyHoriz: new THREE.Color(0xc6e8fb),
+    waterDeep: new THREE.Color(0x083860),
+    waterShallow: new THREE.Color(0x1088a6),
+    bloomStrength: 0.10,
+    bloomRadius: 0.28,
+    bloomThreshold: 0.99,
+    exposure: 1.02,
     gradeTint: new THREE.Vector3(1.00, 1.01, 1.02),
   },
   {
     // 2: 🌙 NUIT — Dramatic Stormy Cinema Night (uncode.ia 6/6 Reference!)
-    sunDir: new THREE.Vector3(0.32, 0.24, -0.92).normalize(),
-    sunColor: new THREE.Color(0x8eb8e0),
-    sunIntensity: 0.95,
-    hemiSky: new THREE.Color(0x192e44),
-    hemiGround: new THREE.Color(0x060f18),
-    hemiIntensity: 0.72,
-    fogColor: new THREE.Color(0x081420),
-    fogDensity: 0.0020,
-    skyTop: new THREE.Color(0x03070e),
-    skyMid: new THREE.Color(0x081524),
-    skyHoriz: new THREE.Color(0x142a3b),
-    waterDeep: new THREE.Color(0x020810),
-    waterShallow: new THREE.Color(0x06202c),
-    bloomStrength: 0.38,
-    bloomRadius: 0.48,
-    bloomThreshold: 0.80,
-    exposure: 1.04,
+    sunDir: new THREE.Vector3(-0.42, 0.32, 0.85).normalize(),
+    sunColor: new THREE.Color(0x9ac4ec),
+    sunIntensity: 1.15,
+    hemiSky: new THREE.Color(0x243f5c),
+    hemiGround: new THREE.Color(0x0b1824),
+    hemiIntensity: 0.92,
+    fogColor: new THREE.Color(0x0b1928),
+    fogDensity: 0.00175,
+    skyTop: new THREE.Color(0x040912),
+    skyMid: new THREE.Color(0x0a192c),
+    skyHoriz: new THREE.Color(0x193448),
+    waterDeep: new THREE.Color(0x030c18),
+    waterShallow: new THREE.Color(0x082a3a),
+    bloomStrength: 0.34,
+    bloomRadius: 0.44,
+    bloomThreshold: 0.82,
+    exposure: 1.08,
     gradeTint: new THREE.Vector3(0.96, 1.01, 1.05),
   },
 ];
@@ -399,8 +400,18 @@ class MaritimeEngine3D {
   // PHOTOREALISTIC GERSTNER + DUAL-NORMAL-MAP OCEAN + MULTI-LIGHT REFLECTIONS
   // ==========================================================================
   _initOcean() {
-    const geo = new THREE.PlaneGeometry(1100, 1100, 150, 150);
+    // Non-linear distance-warped high-density ocean mesh: sub-meter smooth waves near ship/camera, 650m to horizon!
+    const geo = new THREE.PlaneGeometry(2, 2, 176, 176);
     geo.rotateX(-Math.PI * 0.5);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const ux = pos.getX(i); // -1 .. +1
+      const uz = pos.getZ(i); // -1 .. +1
+      const wx = Math.sign(ux) * (0.24 * Math.abs(ux) + 0.76 * Math.pow(Math.abs(ux), 2.35)) * 650;
+      const wz = Math.sign(uz) * (0.24 * Math.abs(uz) + 0.76 * Math.pow(Math.abs(uz), 2.35)) * 650;
+      pos.setXYZ(i, wx, 0, wz);
+    }
+    pos.needsUpdate = true;
 
     // Prepare 10 dynamic point-light slots for sparkling water reflections (buoys, lighthouse, deck lights!)
     const lightPos = [];
@@ -504,9 +515,12 @@ class MaritimeEngine3D {
         varying float vCrest;
         varying float vCalm;
 
-        // Smooth analytical capillary water ripples (ZERO aliasing / ZERO banding!)
+        // Smooth organic non-orthogonal capillary water ripples (ZERO grid artifacts even from overhead!)
         float waveNoise(vec2 p) {
-          return sin(p.x) * cos(p.y) + 0.5 * sin(p.x * 1.73 - p.y * 1.41) + 0.25 * cos(p.x * 2.61 + p.y * 2.19);
+          float a = sin(dot(p, vec2(0.84, 0.54))) * cos(dot(p, vec2(-0.48, 0.88)));
+          float b = 0.52 * sin(dot(p, vec2(1.42, -1.16)) + a * 0.7);
+          float c = 0.26 * cos(dot(p, vec2(-2.15, -1.63)) - b * 0.8);
+          return a + b + c;
         }
 
         vec3 calcMicroNormal(vec2 p, float distFade) {
@@ -946,6 +960,11 @@ class MaritimeEngine3D {
       rm.receiveShadow = true;
       this.worldGroup.add(rm);
     }
+
+    // Glowing 3D Green Docking Zone + Floating Channel Guidance Chevrons!
+    this.dockingGuide = createDockingGuide3D(this.harbor, shipClass);
+    this.worldGroup.add(this.dockingGuide);
+
     this.worldGroup.visible = true;
 
     // Mount Player's Sculpted 3D Ship with its Custom Name & Hull Color!
@@ -1239,11 +1258,15 @@ class MaritimeEngine3D {
 
     // 2) Keep Shadow Frustum, Ocean Mesh & Sky Dome centered around the Ship!
     this.skyDome.position.set(b.x, 0, b.z);
-    this.oceanMesh.position.set(Math.round(b.x / 10) * 10, 0, Math.round(b.z / 10) * 10);
+    this.oceanMesh.position.set(Math.round(b.x / 2) * 2, 0, Math.round(b.z / 2) * 2);
     const mood = MOODS[this.lightingMode] || MOODS[0];
     this.sunLight.position.set(b.x + mood.sunDir.x * 120, mood.sunDir.y * 120, b.z + mood.sunDir.z * 120);
     this.sunLight.target.position.set(b.x, 0, b.z);
     this.sunLight.target.updateMatrixWorld();
+
+    if (!this.showroomMode && this.dockingGuide && this.dockingGuide.userData.update) {
+      this.dockingGuide.userData.update(this.time, this.getDockingTelemetry(), b.moored);
+    }
 
     // 3) Compute Camera Position (Portrait-aware framing for Showroom & Docking!)
     const shakeX = (Math.random() - 0.5) * this.shake * 0.9;
