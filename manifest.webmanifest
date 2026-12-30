@@ -1,0 +1,18 @@
+{
+  "name": "CAP NOIR — Phares & Ports",
+  "short_name": "CAP NOIR",
+  "description": "Jeu mobile 3D WebGL2 de navigation maritime nocturne, tempête, phares et amarrage au port.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#060d14",
+  "theme_color": "#071018",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
