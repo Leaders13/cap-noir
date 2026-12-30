@@ -396,6 +396,7 @@ window.CAP_DATA = (() => {
       role: 'Pêche & Fret Côtier',
       price: 2500,
       capacityLabel: '140 t',
+      capacityMult: 1.0, fuelMult: 1.0, pilotMult: 0.70, tugsNeeded: 0,
       cargos: ['fishing', 'general'],
       length: 13.5, beam: 4.5, realLengthM: 28, realBeamM: 8, mapScale: 0.56,
       maxKnots: 12.5, maxRevKnots: 5.5,
@@ -413,6 +414,7 @@ window.CAP_DATA = (() => {
       role: 'Assistance & Offshore',
       price: 4200,
       capacityLabel: '80 t traction',
+      capacityMult: 1.45, fuelMult: 1.25, pilotMult: 0.85, tugsNeeded: 0,
       cargos: ['offshore', 'general'],
       length: 12.6, beam: 5.2, realLengthM: 34, realBeamM: 12, mapScale: 0.58,
       maxKnots: 14.0, maxRevKnots: 8.5,
@@ -430,6 +432,7 @@ window.CAP_DATA = (() => {
       role: 'Fret Général & Petit Vrac',
       price: 7800,
       capacityLabel: '2 400 t',
+      capacityMult: 1.95, fuelMult: 1.55, pilotMult: 1.15, tugsNeeded: 1,
       cargos: ['general', 'bulk', 'fishing'],
       length: 18.5, beam: 5.2, realLengthM: 82, realBeamM: 13, mapScale: 0.72,
       maxKnots: 14.5, maxRevKnots: 5.5,
@@ -447,6 +450,7 @@ window.CAP_DATA = (() => {
       role: 'Ravitaillement Plateformes',
       price: 13500,
       capacityLabel: '4 200 t pont',
+      capacityMult: 2.75, fuelMult: 1.95, pilotMult: 1.35, tugsNeeded: 1,
       cargos: ['offshore', 'general', 'bulk'],
       length: 19.5, beam: 5.6, realLengthM: 89, realBeamM: 20, mapScale: 0.76,
       maxKnots: 16.0, maxRevKnots: 7.2,
@@ -464,6 +468,7 @@ window.CAP_DATA = (() => {
       role: 'Transport Véhicules & Remorques',
       price: 19000,
       capacityLabel: '3 800 véhicules',
+      capacityMult: 3.65, fuelMult: 2.45, pilotMult: 1.85, tugsNeeded: 2,
       cargos: ['general', 'containers'],
       length: 23.0, beam: 6.2, realLengthM: 192, realBeamM: 32, mapScale: 0.88,
       maxKnots: 18.5, maxRevKnots: 6.0,
@@ -481,6 +486,7 @@ window.CAP_DATA = (() => {
       role: 'Vrac (Minerai / Céréales)',
       price: 26000,
       capacityLabel: '38 000 t',
+      capacityMult: 4.85, fuelMult: 2.95, pilotMult: 2.15, tugsNeeded: 2,
       cargos: ['bulk', 'general'],
       length: 25.0, beam: 6.4, realLengthM: 190, realBeamM: 30, mapScale: 0.94,
       maxKnots: 15.5, maxRevKnots: 5.0,
@@ -498,6 +504,7 @@ window.CAP_DATA = (() => {
       role: 'Passagers, Véhicules & Fret Express',
       price: 35000,
       capacityLabel: '2 200 pass. + Fret',
+      capacityMult: 6.10, fuelMult: 3.60, pilotMult: 2.40, tugsNeeded: 2,
       cargos: ['general', 'containers', 'offshore'],
       length: 27.0, beam: 6.6, realLengthM: 206, realBeamM: 30, mapScale: 1.02,
       maxKnots: 23.0, maxRevKnots: 7.5,
@@ -515,6 +522,7 @@ window.CAP_DATA = (() => {
       role: 'Lignes Conteneurs Rapides',
       price: 46000,
       capacityLabel: '2 800 EVP',
+      capacityMult: 7.60, fuelMult: 4.25, pilotMult: 2.75, tugsNeeded: 2,
       cargos: ['containers', 'general'],
       length: 24.0, beam: 6.2, realLengthM: 212, realBeamM: 32, mapScale: 0.92,
       maxKnots: 19.5, maxRevKnots: 6.2,
@@ -532,6 +540,7 @@ window.CAP_DATA = (() => {
       role: 'Carburants & Produits Chimiques',
       price: 62000,
       capacityLabel: '55 000 t',
+      capacityMult: 9.60, fuelMult: 5.10, pilotMult: 3.10, tugsNeeded: 2,
       cargos: ['oil', 'general'],
       length: 26.5, beam: 6.6, realLengthM: 184, realBeamM: 32, mapScale: 1.00,
       maxKnots: 16.5, maxRevKnots: 5.5,
@@ -549,6 +558,7 @@ window.CAP_DATA = (() => {
       role: 'Fret Conteneurs Intercontinental',
       price: 82000,
       capacityLabel: '18 000 EVP',
+      capacityMult: 13.20, fuelMult: 6.60, pilotMult: 3.85, tugsNeeded: 3,
       cargos: ['containers', 'general'],
       length: 30.0, beam: 7.0, realLengthM: 399, realBeamM: 59, mapScale: 1.16,
       maxKnots: 22.0, maxRevKnots: 6.4,
@@ -566,6 +576,7 @@ window.CAP_DATA = (() => {
       role: 'Transport Pétrole Brut',
       price: 125000,
       capacityLabel: '250 000 t brut',
+      capacityMult: 17.50, fuelMult: 8.20, pilotMult: 4.40, tugsNeeded: 3,
       cargos: ['oil'],
       length: 34.0, beam: 7.8, realLengthM: 333, realBeamM: 60, mapScale: 1.32,
       maxKnots: 16.5, maxRevKnots: 5.0,
@@ -583,6 +594,7 @@ window.CAP_DATA = (() => {
       role: 'Gaz Naturel Liquéfié',
       price: 185000,
       capacityLabel: '174 000 m³ GNL',
+      capacityMult: 23.50, fuelMult: 10.20, pilotMult: 5.00, tugsNeeded: 4,
       cargos: ['lng', 'oil'],
       length: 35.0, beam: 7.8, realLengthM: 298, realBeamM: 48, mapScale: 1.36,
       maxKnots: 20.0, maxRevKnots: 6.0,
@@ -669,9 +681,19 @@ window.CAP_DATA = (() => {
         boom = true;
       }
 
-      const reward = Math.round((820 + dist * 0.42) * cMeta.baseRate * eventMult * (0.92 + Math.random() * 0.22) / 10) * 10;
-      const fuelCost = Math.round(dist * 0.045 * (0.78 + cMeta.baseRate * 0.24));
-      const transitSec = Math.max(9, Math.min(40, Math.round(7 + dist / 360)));
+      // Storm-risk routes (+30% bonus, light hull wear!) & VIP Large-Ship Contracts!
+      const roughRegions = ['Europe', 'Océanie', 'Afrique', 'Amériques'];
+      const stormBonus = (i === 3 || (i === 5 && (roughRegions.includes(dest.region) || dest.windKnots >= 16)));
+      const stormWear = stormBonus ? (6 + Math.floor(Math.random() * 6)) : 0;
+      let vipMinLengthM = 0;
+      let vipMult = 1.0;
+      if (i === 6) { vipMinLengthM = 150; vipMult = 1.38; }
+      else if (i === 7) { vipMinLengthM = 280; vipMult = 1.55; }
+
+      const stormMult = stormBonus ? 1.30 : 1.0;
+      const reward = Math.round((760 + dist * 0.36) * cMeta.baseRate * eventMult * stormMult * vipMult * (0.92 + Math.random() * 0.20) / 10) * 10;
+      const fuelCost = Math.round(dist * 0.048 * (0.78 + cMeta.baseRate * 0.24));
+      const transitSec = Math.max(9, Math.min(42, Math.round(7 + dist / 350)));
 
       list.push({
         id: 'c_' + (contractSeq++),
@@ -684,11 +706,70 @@ window.CAP_DATA = (() => {
         fuelCost,
         transitSec,
         boom,
+        stormBonus,
+        stormWear,
+        vipMinLengthM,
         pilotFee: Math.round(dest.pilotFee * (0.75 + cMeta.baseRate * 0.3)),
       });
     }
     return list;
   }
+
+  // Real-World Tonnage / Capacity-Scaled Contract Economics for a Specific Ship!
+  function computeContractForShip(contract, ship) {
+    const sc = ship ? getShipClass(ship.classId) : SHIP_CLASSES[0];
+    const capMult = sc.capacityMult || 1.0;
+    const fuelMult = sc.fuelMult || 1.0;
+    const pilotMult = sc.pilotMult || 1.0;
+    const up = (ship && ship.upgrades) || {};
+    const cargoBoost = up.cargo ? 1.22 : 1.0;
+    const ecoCut = up.eco ? 0.70 : 1.0;
+    const engBoost = up.engine ? 1.18 : 1.0;
+    const hull = ship ? Math.max(10, ship.hull || 100) : 100;
+    const hullSpeedFactor = hull < 85 ? (0.70 + 0.30 * (hull / 85)) : 1.0;
+
+    const reward = Math.round((contract.reward * capMult * cargoBoost) / 10) * 10;
+    const fuelCost = Math.round((contract.fuelCost * fuelMult * ecoCut) / 10) * 10;
+    const pilotFee = Math.round((contract.pilotFee * pilotMult) / 10) * 10;
+    const speedRatio = 15.0 / Math.max(8, (sc.maxKnots || 14) * engBoost * hullSpeedFactor);
+    const transitSec = Math.max(6, Math.min(48, Math.round((contract.transitSec || 14) * speedRatio)));
+    const vipOk = !contract.vipMinLengthM || (sc.realLengthM || 30) >= contract.vipMinLengthM;
+    const cargoOk = sc.cargos.includes(contract.cargoType);
+
+    return {
+      reward,
+      fuelCost,
+      pilotFee,
+      netProfit: reward - fuelCost,
+      transitSec,
+      tugsNeeded: sc.tugsNeeded || 0,
+      volumeLabel: sc.capacityLabel,
+      capacityMult: capMult,
+      vipOk,
+      cargoOk,
+      eligible: vipOk && cargoOk,
+      hullSlowed: hull < 85,
+    };
+  }
+
+  // Maritime Bank Loan Tiers (auto-repaid 20% from completed voyages)
+  const BANK_LOANS = [
+    { id: 'loan_coastal', label: 'Prêt Côtier',      principal: 10000,  repayTotal: 11500,  minFleet: 0, desc: 'Idéal pour acheter un Cargo Côtier ou un PSV rapidement.' },
+    { id: 'loan_armateur',label: 'Prêt Armateur',    principal: 35000,  repayTotal: 40500,  minFleet: 1, desc: 'Financez un Vraquier Panamax, Ro-Ro ou Grand Ferry !' },
+    { id: 'loan_mega',    label: 'Prêt Méga-Flotte', principal: 100000, repayTotal: 116000, minFleet: 3, desc: 'Accélérez vers les géants 399 m, VLCC et Méthaniers GNL.' },
+  ];
+
+  // Career Milestones & Instant Cash Bonuses!
+  const CAREER_GOALS = [
+    { id: 'g_first_ship',  icon: '🚢', title: 'Premier Armement',       desc: 'Acheter votre premier navire au Chantier.',              reward: 1200,  check: (c) => (c.fleet || []).length >= 1 },
+    { id: 'g_first_trip',  icon: '📜', title: 'Baptême Commercial',     desc: 'Terminer votre premier contrat maritime.',               reward: 1500,  check: (c) => (c.completedContracts || 0) >= 1 },
+    { id: 'g_med_shuttle', icon: '⚓', title: 'Pont Marseille–Alger',   desc: 'Réussir une traversée entre Marseille et Alger.',        reward: 3500,  check: (c) => !!c.medShuttleDone },
+    { id: 'g_s_rank_3',    icon: '🏆', title: 'Capitaine d’Élite',      desc: 'Réussir 3 accostages manuels 3D Rang S.',                reward: 4500,  check: (c) => (c.sRankCount || 0) >= 3 },
+    { id: 'g_staff_2',     icon: '👔', title: 'Patron d’Affréteurs',    desc: 'Recruter 2 affréteurs dans l’onglet Équipe.',            reward: 5000,  check: (c) => (c.staff || []).length >= 2 },
+    { id: 'g_storm_2',     icon: '⛈️', title: 'Chasseur de Tempêtes',   desc: 'Livrer 2 contrats en zone de Tempête (+30 %).',          reward: 6500,  check: (c) => (c.stormTrips || 0) >= 2 },
+    { id: 'g_fleet_3',     icon: '🌍', title: 'Armateur Confirmé',      desc: 'Posséder au moins 3 navires dans votre flotte.',         reward: 8000,  check: (c) => (c.fleet || []).length >= 3 },
+    { id: 'g_val_100k',    icon: '💎', title: 'Cap sur les 100 000 €',  desc: 'Atteindre 100 000 € de valorisation de compagnie.',      reward: 15000, check: (c) => companyValuation(c) >= 100000 },
+  ];
 
   const SAVE_KEY = 'cap_noir_armateur_v6';
 
@@ -866,7 +947,14 @@ window.CAP_DATA = (() => {
       loanDebt: 0,
       reputation: 1,
       totalEarnings: 0,
+      totalFuelSpent: 0,
+      totalPilotSpent: 0,
+      totalPayrollSpent: 0,
       manualDockings: 0,
+      sRankCount: 0,
+      stormTrips: 0,
+      medShuttleDone: false,
+      claimedGoals: [],
       completedContracts: 0,
       stage: 6,
       timeScale: 1,
@@ -905,6 +993,12 @@ window.CAP_DATA = (() => {
       if (!parsed.homePortId) parsed.homePortId = 'marseille';
       if (!parsed.mapLayer) parsed.mapLayer = 'satellite';
       if (typeof parsed.loanDebt !== 'number') parsed.loanDebt = 0;
+      if (typeof parsed.totalFuelSpent !== 'number') parsed.totalFuelSpent = 0;
+      if (typeof parsed.totalPilotSpent !== 'number') parsed.totalPilotSpent = 0;
+      if (typeof parsed.totalPayrollSpent !== 'number') parsed.totalPayrollSpent = 0;
+      if (typeof parsed.sRankCount !== 'number') parsed.sRankCount = 0;
+      if (typeof parsed.stormTrips !== 'number') parsed.stormTrips = 0;
+      if (!Array.isArray(parsed.claimedGoals)) parsed.claimedGoals = [];
       if (!parsed.marketEvent) parsed.marketEvent = MARKET_EVENTS[0];
       return parsed;
     } catch {
@@ -976,12 +1070,15 @@ window.CAP_DATA = (() => {
     UPGRADES,
     MARKET_EVENTS,
     STAFF_TIERS,
+    BANK_LOANS,
+    CAREER_GOALS,
     getPort,
     getPortPhotoKey,
     getPortCardUrl,
     getShipClass,
     getLivery,
     getUpgradeCost,
+    computeContractForShip,
     shipValue,
     getSeaRoute,
     routeDistanceNm,

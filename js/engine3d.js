@@ -10,9 +10,9 @@ import { EffectComposer } from '../vendor/three/EffectComposer.js';
 import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
-import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=14';
-import { createShip3D } from './shipbuilder3d.js?v=14';
-import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=14';
+import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=15';
+import { createShip3D } from './shipbuilder3d.js?v=15';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=15';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -1348,6 +1348,28 @@ class MaritimeEngine3D {
         // Portrait Showroom: slight downward offset places ship cleanly above the bottom card
         camTarget.set(0, aimY * 0.35 - (portraitMult - 1.0) * sc.length * 0.08, 0);
       }
+    } else if (this.cameraMode === 'bridge') {
+      // 'bridge' — Captain's Upper Bridge Wing View looking right over the deck & bow into port!
+      const fwdBridge = sc.id === 'trawler' || sc.id === 'tug' || sc.id === 'psv' || sc.id === 'ferry' || sc.id === 'roro';
+      const localEye = new THREE.Vector3(
+        0,
+        fwdBridge ? Math.max(6.2, sc.length * 0.37) : Math.max(7.8, sc.length * 0.40),
+        fwdBridge ? -sc.length * 0.27 : sc.length * 0.16
+      );
+      const shipEuler = new THREE.Euler(b.pitch * 0.60, b.yaw, b.roll * 0.60, 'YXZ');
+      localEye.applyEuler(shipEuler);
+      this.camera.position.set(
+        b.x + localEye.x + shakeX * 0.35,
+        b.y + localEye.y + shakeY * 0.35,
+        b.z + localEye.z
+      );
+      const lookYaw = b.yaw + Math.max(-1.45, Math.min(1.45, this.orbitYaw - 0.16));
+      const lx = -Math.sin(lookYaw), lz = -Math.cos(lookYaw);
+      camTarget.set(
+        this.camera.position.x + lx * 95,
+        Math.max(1.0, this.camera.position.y - 7.8),
+        this.camera.position.z + lz * 95
+      );
     } else if (this.cameraMode === 'drone') {
       const alt = Math.max(46, sc.length * 2.15) * (0.85 + 0.25 * portraitMult);
       this.camera.position.set(b.x + 12, alt, b.z + 20);

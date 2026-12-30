@@ -15,7 +15,7 @@ import {
   getContainerLineCount,
   createNameplateTexture,
   getGlowSpriteTexture,
-} from './textures3d.js?v=14';
+} from './textures3d.js?v=15';
 
 // Shared reusable lightweight geometries
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);

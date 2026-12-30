@@ -1,7 +1,7 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
-import './engine3d.js?v=14';
+import './engine3d.js?v=15';
 
 (() => {
   'use strict';
@@ -71,13 +71,76 @@ import './engine3d.js?v=14';
 
   function applyLoanRepayment(netGain) {
     if (!company.loanDebt || company.loanDebt <= 0 || netGain <= 0) return { cashAdded: netGain, repaid: 0 };
-    const repaid = Math.min(company.loanDebt, Math.round(netGain * 0.15));
+    const repaid = Math.min(company.loanDebt, Math.round(netGain * 0.20));
     company.loanDebt = Math.max(0, company.loanDebt - repaid);
     return { cashAdded: netGain - repaid, repaid };
   }
 
+  function recordVoyageStats(ship, c, net, pilotPaid = 0, isSRank = false) {
+    if (ship) {
+      ship.totalProfit = (ship.totalProfit || 0) + net;
+      if (c && c.stormBonus && c.stormWear) {
+        ship.hull = Math.max(20, Math.round((ship.hull || 100) - c.stormWear));
+      }
+    }
+    if (pilotPaid > 0) company.totalPilotSpent = (company.totalPilotSpent || 0) + pilotPaid;
+    if (c && c.stormBonus) company.stormTrips = (company.stormTrips || 0) + 1;
+    if (c && ((c.from === 'marseille' && c.to === 'alger') || (c.from === 'alger' && c.to === 'marseille'))) {
+      company.medShuttleDone = true;
+    }
+    if (isSRank) company.sRankCount = (company.sRankCount || 0) + 1;
+  }
+
+  function dispatchRegularLineLeg(ship) {
+    const rl = ship.regularLine;
+    if (!rl || ship.status !== 'idle') return false;
+    const sc = D.getShipClass(ship.classId);
+    const nextDestId = ship.portId === rl.portA ? rl.portB : rl.portA;
+    const origin = D.getPort(ship.portId);
+    const dest = D.getPort(nextDestId);
+    if (!origin || !dest || origin.id === dest.id) return false;
+
+    const cargoType = sc.cargos[0] || 'general';
+    const cMeta = D.CARGO_TYPES[cargoType];
+    const dist = D.routeDistanceNm(origin.id, dest.id);
+    const rawC = {
+      id: 'line_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+      from: origin.id,
+      to: dest.id,
+      cargoType,
+      title: `Ligne Régulière · ${cMeta.label.split(' ')[0]}`,
+      distNm: dist,
+      reward: Math.round((760 + dist * 0.36) * cMeta.baseRate * 1.06 / 10) * 10,
+      fuelCost: Math.round(dist * 0.048 * (0.78 + cMeta.baseRate * 0.24)),
+      transitSec: Math.max(9, Math.min(42, Math.round(7 + dist / 350))),
+      boom: false,
+      stormBonus: false,
+      stormWear: 0,
+      vipMinLengthM: 0,
+      pilotFee: Math.round(dest.pilotFee * (0.75 + cMeta.baseRate * 0.3)),
+      isRegularLine: true,
+    };
+    const calc = D.computeContractForShip(rawC, ship);
+    if (company.cash < calc.fuelCost) return false;
+
+    company.cash -= calc.fuelCost;
+    company.totalFuelSpent = (company.totalFuelSpent || 0) + calc.fuelCost;
+    ship.status = 'sailing';
+    ship.progress = 0;
+    ship.contract = {
+      ...rawC,
+      reward: calc.reward,
+      fuelCost: calc.fuelCost,
+      pilotFee: calc.pilotFee,
+      transitSec: calc.transitSec,
+      tugsNeeded: calc.tugsNeeded,
+      volumeLabel: calc.volumeLabel,
+    };
+    return true;
+  }
+
   // =========================================================================
-  // 2. WORLD SIMULATION TICK (Player Transits + Market Booms + 6 AI Rivals!)
+  // 2. WORLD SIMULATION TICK (Player Transits + Regular Lines + Staff + Rivals)
   // =========================================================================
   function tickWorld(dt) {
     const scaledDt = dt * (company.timeScale || 1);
@@ -94,41 +157,60 @@ import './engine3d.js?v=14';
       stateChanged = true;
     }
 
-    // 1) Advance player ships sailing across oceans
+    // 1) Advance player ships sailing across oceans + Automated Regular Lines!
     for (const ship of company.fleet) {
+      if (ship.status === 'idle' && ship.regularLine && ship.hull >= 25) {
+        ship.lineWait = (ship.lineWait || 0) + scaledDt;
+        if (ship.lineWait >= 2.0) {
+          ship.lineWait = 0;
+          if (dispatchRegularLineLeg(ship)) stateChanged = true;
+        }
+      }
+
       if (ship.status === 'sailing' && ship.contract) {
         const sc = D.getShipClass(ship.classId);
+        const hull = Math.max(10, ship.hull || 100);
+        const hullSpeed = hull < 85 ? (0.70 + 0.30 * (hull / 85)) : 1.0;
         const engMult = (ship.upgrades && ship.upgrades.engine) ? 1.18 : 1.0;
-        const speedBonus = (0.78 + sc.maxKnots / 24) * engMult;
-        ship.progress += (scaledDt * speedBonus) / Math.max(7, ship.contract.transitSec);
+        const dur = Math.max(6, ship.contract.transitSec || 14);
+        // Real speed factor already embedded in transitSec, apply live hull wear & small speed feel
+        const speedFactor = ship.contract.isScaled ? hullSpeed : ((0.75 + sc.maxKnots / 22) * engMult * hullSpeed);
+        ship.progress += (scaledDt * speedFactor) / dur;
         if (ship.progress >= 1) {
           ship.progress = 1;
           ship.status = 'arrived';
           ship.portId = ship.contract.to;
           stateChanged = true;
 
-          // Check if an autonomous hired broker with Auto-Quai handles this arrival!
+          // Check if an autonomous hired broker OR Regular Line Auto-Dock handles arrival!
           const broker = ship.managedByStaffUid
             ? (company.staff || []).find((st) => st.uid === ship.managedByStaffUid && st.autoDock)
             : null;
+          const lineAuto = !!(ship.regularLine && ship.regularLine.autoDock);
 
-          if (broker) {
+          if (broker || lineAuto) {
             const c = ship.contract;
-            const discountedPilot = Math.round(c.pilotFee * (1 - (broker.pilotDiscount || 0)));
+            const disc = broker ? (broker.pilotDiscount || 0) : 0.10;
+            const discountedPilot = Math.round(c.pilotFee * (1 - disc));
             const net = Math.max(0, c.reward - discountedPilot);
             const { cashAdded } = applyLoanRepayment(net);
             company.cash += cashAdded;
             company.totalEarnings += net;
             company.completedContracts += 1;
-            broker.revenueGenerated = (broker.revenueGenerated || 0) + net;
+            recordVoyageStats(ship, c, net, discountedPilot, false);
+
             const destPort = D.getPort(c.to);
-            broker.lastAction = `⚓ Amarré ${ship.name} à ${destPort.name.split('·')[0].trim()} (+${fmtEuro(net)})`;
-            company.staffLog = [`${broker.avatar} ${broker.name} : ${ship.name} livré à ${destPort.name.split('·')[0].trim()} (+${fmtEuro(net)})`, ...(company.staffLog || [])].slice(0, 6);
+            if (broker) {
+              broker.revenueGenerated = (broker.revenueGenerated || 0) + net;
+              broker.lastAction = `⚓ Amarré ${ship.name} à ${destPort.name.split('·')[0].trim()} (+${fmtEuro(net)})`;
+              company.staffLog = [`${broker.avatar} ${broker.name} : ${ship.name} livré à ${destPort.name.split('·')[0].trim()} (+${fmtEuro(net)})`, ...(company.staffLog || [])].slice(0, 6);
+            }
             ship.status = 'idle';
             ship.contract = null;
             ship.progress = 0;
             ship.trips = (ship.trips || 0) + 1;
             ship.managedByStaffUid = null;
+            ship.lineWait = 0.8;
             ensurePortContracts(ship.portId);
           } else {
             Audio.playBell();
@@ -140,7 +222,7 @@ import './engine3d.js?v=14';
       }
     }
 
-    // 1b) Autonomous Hired Maritime Brokers: Auto-Charter Idle Ships & Payroll Cycle!
+    // 1b) Autonomous Hired Maritime Brokers: Capacity-Scaled Auto-Chartering & Payroll!
     const hired = company.staff || [];
     if (hired.length > 0) {
       for (const st of hired) {
@@ -149,52 +231,61 @@ import './engine3d.js?v=14';
         if (st.workTimer < (st.speedSec || 8)) continue;
         st.workTimer = 0;
 
-        // Count how many active ships this broker is already managing
         const activeManaged = company.fleet.filter((s) => s.status === 'sailing' && s.managedByStaffUid === st.uid).length;
         if (activeManaged >= (st.maxShips || 1)) continue;
 
-        // Find an idle ship (preferring ships with enough hull)
-        const idleShip = company.fleet.find((s) => s.status === 'idle' && s.hull >= 25);
+        // Find an idle ship NOT already on a fixed regular line
+        const idleShip = company.fleet.find((s) => s.status === 'idle' && !s.regularLine && s.hull >= 25);
         if (!idleShip) continue;
 
-        const sc = D.getShipClass(idleShip.classId);
         ensurePortContracts(idleShip.portId);
-        const list = (company.contractsByPort[idleShip.portId] || []).filter((c) => sc.cargos.includes(c.cargoType));
+        const list = (company.contractsByPort[idleShip.portId] || [])
+          .map((c) => ({ c, calc: D.computeContractForShip(c, idleShip) }))
+          .filter((x) => x.calc.eligible);
         if (list.length === 0) continue;
 
         // Skill-based contract picking: poor brokers pick randomly, good/great/elite pick top-margin routes!
-        let chosen;
+        let picked;
         if (st.tier === 'poor') {
-          chosen = list[Math.floor(Math.random() * list.length)];
+          picked = list[Math.floor(Math.random() * list.length)];
         } else {
-          const sorted = [...list].sort((a, b) => (b.reward - b.fuelCost) - (a.reward - a.fuelCost));
-          chosen = st.tier === 'good' ? sorted[Math.min(sorted.length - 1, Math.floor(Math.random() * 2))] : sorted[0];
+          const sorted = [...list].sort((a, b) => b.calc.netProfit - a.calc.netProfit);
+          picked = st.tier === 'good' ? sorted[Math.min(sorted.length - 1, Math.floor(Math.random() * 2))] : sorted[0];
         }
 
-        const ecoMult = (idleShip.upgrades && idleShip.upgrades.eco) ? 0.70 : 1.0;
-        const fuelCost = Math.round(chosen.fuelCost * ecoMult);
-        if (company.cash < fuelCost) {
-          st.lastAction = `⏳ Trésorerie insuffisante pour carburant (${fmtEuro(fuelCost)})`;
+        const { c: chosen, calc } = picked;
+        if (company.cash < calc.fuelCost) {
+          st.lastAction = `⏳ Trésorerie insuffisante pour carburant (${fmtEuro(calc.fuelCost)})`;
           continue;
         }
 
-        const cargoMult = (idleShip.upgrades && idleShip.upgrades.cargo) ? 1.22 : 1.0;
-        // Apply broker's negotiation skill (-8% for poor up to +46% for elite!)
+        // Apply broker's negotiation skill (-8% for poor up to +46% for elite!) on top of real tonnage reward!
         const negMult = 1 + (st.negotiation || 0);
-        const negotiatedReward = Math.round((chosen.reward * cargoMult * negMult) / 10) * 10;
+        const negotiatedReward = Math.round((calc.reward * negMult) / 10) * 10;
 
-        company.cash -= fuelCost;
+        company.cash -= calc.fuelCost;
+        company.totalFuelSpent = (company.totalFuelSpent || 0) + calc.fuelCost;
         idleShip.status = 'sailing';
         idleShip.progress = 0;
         idleShip.managedByStaffUid = st.uid;
-        idleShip.contract = { ...chosen, reward: negotiatedReward, fuelCost, brokerName: st.name };
+        idleShip.contract = {
+          ...chosen,
+          reward: negotiatedReward,
+          fuelCost: calc.fuelCost,
+          pilotFee: calc.pilotFee,
+          transitSec: calc.transitSec,
+          tugsNeeded: calc.tugsNeeded,
+          volumeLabel: calc.volumeLabel,
+          isScaled: true,
+          brokerName: st.name,
+        };
         company.contractsByPort[idleShip.portId] = (company.contractsByPort[idleShip.portId] || []).filter((x) => x.id !== chosen.id);
         ensurePortContracts(idleShip.portId);
 
         const dest = D.getPort(chosen.to);
         st.contractsSigned = (st.contractsSigned || 0) + 1;
-        st.lastAction = `📋 ${idleShip.name} → ${dest.name.split('·')[0].trim()} (${fmtEuro(negotiatedReward)})`;
-        company.staffLog = [`${st.avatar} ${st.name} a affrété ${idleShip.name} → ${dest.name.split('·')[0].trim()} (${fmtEuro(negotiatedReward)})`, ...(company.staffLog || [])].slice(0, 6);
+        st.lastAction = `📋 ${idleShip.name} (${calc.volumeLabel}) → ${dest.name.split('·')[0].trim()} (${fmtEuro(negotiatedReward)})`;
+        company.staffLog = [`${st.avatar} ${st.name} a affrété ${idleShip.name} → ${dest.name.split('·')[0].trim()} (+${fmtEuro(negotiatedReward)})`, ...(company.staffLog || [])].slice(0, 6);
         stateChanged = true;
       }
 
@@ -205,6 +296,7 @@ import './engine3d.js?v=14';
         const totalPayroll = hired.reduce((sum, st) => sum + (st.salary || 0), 0);
         if (totalPayroll > 0) {
           company.cash = Math.max(0, company.cash - totalPayroll);
+          company.totalPayrollSpent = (company.totalPayrollSpent || 0) + totalPayroll;
           company.staffLog = [`💼 Paie de l’équipe (${hired.length} salarié${hired.length > 1 ? 's' : ''}) : -${fmtEuro(totalPayroll)}`, ...(company.staffLog || [])].slice(0, 6);
           stateChanged = true;
         }
@@ -270,6 +362,12 @@ import './engine3d.js?v=14';
     $('hq-rank').textContent = `#${myRank} / ${ranks.length}`;
     $('btn-speed').textContent = `${company.timeScale}×`;
     $('btn-map-layer').textContent = (company.mapLayer === 'nautical') ? '🗺️' : '🛰️';
+    const empBtn = $('tab-empire-btn');
+    if (empBtn && D.CAREER_GOALS) {
+      const claimed = company.claimedGoals || [];
+      const readyGoals = D.CAREER_GOALS.filter((g) => !claimed.includes(g.id) && g.check(company)).length;
+      empBtn.textContent = readyGoals > 0 ? `Empire 🎁${readyGoals}` : 'Empire';
+    }
 
     const arrived = company.fleet.find((s) => s.status === 'arrived');
     const strip = $('arrival-strip');
@@ -395,31 +493,60 @@ import './engine3d.js?v=14';
       const curPort = D.getPort(ship.portId);
       if (!ship.upgrades) ship.upgrades = {};
       const resaleVal = Math.round(D.shipValue(ship) * 0.75);
+      const hullPct = Math.round(ship.hull || 100);
+      const hullWarn = hullPct < 85;
+      const repairCost = hullPct < 99 ? Math.round((100 - hullPct) * (6 + (sc.capacityMult || 1) * 2.5)) : 0;
       const card = document.createElement('div');
       card.className = 'hq-card' + (ship.status === 'arrived' ? ' highlight' : '');
 
       let statusBadge = '<span class="badge blue">AU PORT</span>';
-      let bodyExtra = `<div class="card-sub">📍 ${curPort.name} (${curPort.region}) · Coque ${Math.round(ship.hull)} % · ${ship.trips || 0} trajets</div>`;
+      let bodyExtra = `<div class="card-sub">📍 ${curPort.name} · Coque <strong style="color:${hullWarn ? '#fca5a5' : '#6ee7b7'}">${hullPct} %</strong>${hullWarn ? ' ⚠️ ralenti' : ''} · ${ship.trips || 0} trajets · <span style="color:#ffe399;">💰 +${fmtEuro(ship.totalProfit || 0)}</span></div>`;
       let upgradesHtml = '';
+      let lineHtml = '';
       let actionsHtml = '';
+
+      // Regular Shuttle Line Status or Assignment Bar
+      if (ship.regularLine) {
+        const pA = D.getPort(ship.regularLine.portA).name.split('·')[0].trim();
+        const pB = D.getPort(ship.regularLine.portB).name.split('·')[0].trim();
+        lineHtml = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.38);border-radius:10px;padding:5px 8px;">
+            <span style="font-size:10.5px;font-weight:800;color:#bae6fd;">🔁 NAVETTE : ${pA} ↔ ${pB}</span>
+            <div style="display:flex;gap:4px;">
+              <button class="staff-toggle ${ship.regularLine.autoDock ? 'on' : ''}" data-act="line-autodock" type="button">${ship.regularLine.autoDock ? 'Pilote Auto ON' : 'Accostage 3D'}</button>
+              <button class="staff-toggle" data-act="line-stop" type="button" style="color:#fca5a5;">⏹</button>
+            </div>
+          </div>
+        `;
+      } else if (ship.status === 'idle') {
+        const defaultTarget = ship.portId === 'marseille' ? 'alger' : (ship.portId === 'alger' ? 'marseille' : 'rotterdam');
+        const opts = D.PORTS.filter((p) => p.id !== ship.portId)
+          .map((p) => `<option value="${p.id}" ${p.id === defaultTarget ? 'selected' : ''}>${p.name.split('·')[0].trim()} (${p.country})</option>`)
+          .join('');
+        lineHtml = `
+          <div style="display:flex;align-items:center;gap:5px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:4px 6px;">
+            <span style="font-size:10px;font-weight:800;color:#93c5fd;white-space:nowrap;">🔁 Ligne :</span>
+            <select data-act="line-select" style="flex:1;min-width:0;background:#081726;color:#e2ecf4;border:1px solid rgba(255,255,255,0.16);border-radius:7px;padding:4px 6px;font-size:10.5px;font-weight:700;">${opts}</select>
+            <button class="staff-toggle on" data-act="line-start" type="button" style="white-space:nowrap;">Lancer</button>
+          </div>
+        `;
+      }
 
       if (ship.status === 'sailing' && ship.contract) {
         const dest = D.getPort(ship.contract.to);
         const pct = Math.min(100, Math.round(ship.progress * 100));
         statusBadge = `<span class="badge gold">EN MER ${pct}%</span>`;
         bodyExtra = `
-          <div class="card-sub">🧭 ${D.getPort(ship.contract.from).name.split('·')[0]} → <strong>${dest.name}</strong> (${ship.contract.title})</div>
+          <div class="card-sub">🧭 ${D.getPort(ship.contract.from).name.split('·')[0]} → <strong>${dest.name}</strong> · +${fmtEuro(ship.contract.reward)}${ship.contract.stormBonus ? ' ⛈️' : ''}</div>
           <div class="prog-bar"><div class="prog-fill" style="width:${pct}%"></div></div>
         `;
         actionsHtml = `<div class="card-actions"><button class="btn-secondary" data-act="focus" type="button">Suivre sur la carte</button></div>`;
       } else if (ship.status === 'arrived' && ship.contract) {
         const dest = D.getPort(ship.contract.to);
         statusBadge = '<span class="badge green">ARRIVÉ !</span>';
-        bodyExtra = `<div class="card-sub">⚓ Devant <strong>${dest.name}</strong> — Choisissez : pilote payant ou manœuvre manuelle 3D !</div>`;
+        bodyExtra = `<div class="card-sub">⚓ Devant <strong>${dest.name}</strong> — Pilote ou manœuvre manuelle 3D (+25 % prime) !</div>`;
         actionsHtml = `<div class="card-actions"><button class="btn-emerald" data-act="arrive" type="button">⚓ Choisir accostage</button></div>`;
       } else {
-        const repairCost = ship.hull < 99 ? Math.round((100 - ship.hull) * 8) : 0;
-        // Ship upgrades bar (Engine, Cargo, Eco)
         const upgBtns = Object.values(D.UPGRADES).map((u) => {
           const owned = !!ship.upgrades[u.id];
           const cost = D.getUpgradeCost(sc, u.id);
@@ -433,10 +560,10 @@ import './engine3d.js?v=14';
 
         actionsHtml = `
           <div class="card-actions">
-            <button class="btn-primary" data-act="contracts" type="button">Contrats (${curPort.name.split('·')[0].trim()})</button>
+            <button class="btn-primary" data-act="contracts" type="button">Contrats</button>
             <button class="btn-secondary" data-act="practice" type="button">Manœuvre 3D</button>
             ${repairCost > 0
-              ? `<button class="btn-secondary" data-act="repair" type="button">Réparer (${repairCost}€)</button>`
+              ? `<button class="btn-secondary" data-act="repair" type="button" style="color:#fde68a;border-color:rgba(251,191,36,0.4);">🔧 Cale (${fmtEuro(repairCost)})</button>`
               : `<button class="btn-danger" data-act="sell" type="button" title="Revendre pour financer un plus gros navire">Vendre (${fmtEuro(resaleVal)})</button>`}
           </div>
         `;
@@ -448,16 +575,17 @@ import './engine3d.js?v=14';
           <div style="display:flex;align-items:center;gap:9px;min-width:0;">
             <canvas class="ship-mini-canvas" width="76" height="36" style="width:76px;height:36px;"></canvas>
             <div style="min-width:0;">
-              <div style="display:flex;align-items:center;gap:6px;">
+              <div style="display:flex;align-items:center;gap:5px;">
                 <div class="card-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${ship.name}</div>
                 <button class="rename-mini" data-act="rename" type="button" title="Renommer ce navire">✏️</button>
               </div>
-              <div class="card-sub">${sc.name} · ${sc.capacityLabel}</div>
+              <div class="card-sub">${sc.name} · ${sc.capacityLabel} · <strong style="color:#ffe399;">×${(sc.capacityMult || 1).toFixed(1)} fret</strong></div>
             </div>
           </div>
           ${statusBadge}
         </div>
         ${bodyExtra}
+        ${lineHtml}
         ${upgradesHtml}
         ${actionsHtml}
       `;
@@ -474,6 +602,29 @@ import './engine3d.js?v=14';
           renderDrawer();
         }
       });
+      bind('[data-act="line-start"]', () => {
+        const sel = card.querySelector('[data-act="line-select"]');
+        const destId = sel ? sel.value : 'alger';
+        ship.regularLine = { portA: ship.portId, portB: destId, autoDock: true };
+        ship.lineWait = 0;
+        Audio.init();
+        Audio.playBell();
+        dispatchRegularLineLeg(ship);
+        D.saveCompany(company);
+        renderHQTop();
+        renderDrawer();
+      });
+      bind('[data-act="line-autodock"]', () => {
+        if (!ship.regularLine) return;
+        ship.regularLine.autoDock = !ship.regularLine.autoDock;
+        D.saveCompany(company);
+        renderDrawer();
+      });
+      bind('[data-act="line-stop"]', () => {
+        ship.regularLine = null;
+        D.saveCompany(company);
+        renderDrawer();
+      });
       bind('[data-act="arrive"]', () => openArrivalModal(ship.uid));
       bind('[data-act="contracts"]', () => {
         company.selectedShipUid = ship.uid;
@@ -489,9 +640,8 @@ import './engine3d.js?v=14';
         worldMap.focusOnLatLon(pB.lat, pB.lon, 4.0);
       });
       bind('[data-act="repair"]', () => {
-        const rc = Math.round((100 - ship.hull) * 8);
-        if (company.cash >= rc) {
-          company.cash -= rc; ship.hull = 100; D.saveCompany(company); renderHQTop(); renderDrawer();
+        if (company.cash >= repairCost) {
+          company.cash -= repairCost; ship.hull = 100; Audio.playBell(); D.saveCompany(company); renderHQTop(); renderDrawer();
         }
       });
       bind('[data-act="sell"]', () => {
@@ -559,9 +709,31 @@ import './engine3d.js?v=14';
     `;
     body.appendChild(photoCard);
 
+    // Active Ship Selector for Real Capacity-Scaled Contract Quotes!
+    let activeShip = idleHere.find((s) => s.uid === company.selectedShipUid) || idleHere[0] || null;
+    if (activeShip) company.selectedShipUid = activeShip.uid;
+
+    if (idleHere.length > 0) {
+      const shipStrip = document.createElement('div');
+      shipStrip.className = 'port-chips';
+      for (const s of idleHere) {
+        const sc = D.getShipClass(s.classId);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'port-chip' + (activeShip && activeShip.uid === s.uid ? ' active' : '');
+        btn.textContent = `🚢 ${s.name} · ${sc.capacityLabel} (×${(sc.capacityMult || 1).toFixed(1)})`;
+        btn.onclick = () => {
+          company.selectedShipUid = s.uid;
+          renderDrawer();
+        };
+        shipStrip.appendChild(btn);
+      }
+      body.appendChild(shipStrip);
+    }
+
     const head = document.createElement('div');
     head.className = 'card-row';
-    head.innerHTML = `<span class="card-sub"><strong>Contrats disponibles</strong> (${origin.region})</span><button class="port-chip" id="btn-refresh-c" type="button">↻ Nouvelles offres</button>`;
+    head.innerHTML = `<span class="card-sub"><strong>Contrats (${activeShip ? D.getShipClass(activeShip.classId).capacityLabel : 'base 140 t'})</strong></span><button class="port-chip" id="btn-refresh-c" type="button">↻ Nouvelles offres</button>`;
     body.appendChild(head);
     head.querySelector('#btn-refresh-c').onclick = () => {
       company.contractsByPort[selectedPortId] = D.generateContractsForPort(selectedPortId, 8, company.marketEvent);
@@ -573,44 +745,63 @@ import './engine3d.js?v=14';
     for (const c of contracts) {
       const dest = D.getPort(c.to);
       const cm = D.CARGO_TYPES[c.cargoType];
-      const compatShip = idleHere.find((s) => D.getShipClass(s.classId).cargos.includes(c.cargoType));
-      const cargoBoost = (compatShip && compatShip.upgrades && compatShip.upgrades.cargo) ? 1.22 : 1.0;
-      const ecoCut = (compatShip && compatShip.upgrades && compatShip.upgrades.eco) ? 0.70 : 1.0;
-      const effReward = Math.round(c.reward * cargoBoost);
-      const effFuel = Math.round(c.fuelCost * ecoCut);
+      // Quote using the selected idle ship (or any eligible idle ship, or baseline trawler preview)
+      const quoteShip = activeShip || idleHere.find((s) => D.computeContractForShip(c, s).eligible) || null;
+      const calc = D.computeContractForShip(c, quoteShip);
+      const canSign = !!(quoteShip && calc.eligible && company.cash >= calc.fuelCost);
+      const tugsTxt = calc.tugsNeeded > 0 ? ` + ${calc.tugsNeeded} remorq.` : '';
+
+      let disabledReason = 'Aucun navire dispo ici';
+      if (quoteShip && !calc.vipOk) disabledReason = `VIP : requiert navire ≥ ${c.vipMinLengthM} m`;
+      else if (quoteShip && !calc.cargoOk) disabledReason = `Requiert ${cm.label}`;
+      else if (quoteShip && company.cash < calc.fuelCost) disabledReason = `Carburant insuffisant (${fmtEuro(calc.fuelCost)})`;
 
       const card = document.createElement('div');
-      card.className = 'hq-card';
+      card.className = 'hq-card' + (c.vipMinLengthM ? ' starter' : '');
       card.innerHTML = `
         <div class="card-row">
           <div class="card-title">${cm.icon} ${c.title}</div>
-          <div style="display:flex;gap:4px;align-items:center;">
+          <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+            ${c.vipMinLengthM ? `<span class="badge gold">⭐ VIP ≥${c.vipMinLengthM}m</span>` : ''}
+            ${c.stormBonus ? '<span class="badge red">⛈️ +30%</span>' : ''}
             ${c.boom ? '<span class="badge gold">🔥 BOOM</span>' : ''}
-            <span class="badge green">+${fmtEuro(effReward)}</span>
+            <span class="badge green">+${fmtEuro(calc.reward)}</span>
           </div>
         </div>
-        <div class="card-sub">Vers <strong>${dest.name}</strong> (${dest.country}) · ${c.distNm} nm · Carburant -${fmtEuro(effFuel)}</div>
+        <div class="card-sub">
+          Vers <strong>${dest.name}</strong> · ${c.distNm} nm (~${calc.transitSec}s) · Charge : <strong>${calc.volumeLabel}</strong>
+        </div>
         <div class="card-row">
-          <span class="badge" style="color:${cm.color};">${cm.label}</span>
-          <span class="card-sub">Pilote : ${fmtEuro(c.pilotFee)} (0 € en 3D)</span>
+          <span class="card-sub">Soute : -${fmtEuro(calc.fuelCost)} · Net <strong style="color:#6ee7b7;">+${fmtEuro(calc.netProfit)}</strong></span>
+          <span class="card-sub">Pilote${tugsTxt} : ${fmtEuro(calc.pilotFee)} (0 € en 3D)</span>
         </div>
         <div class="card-actions">
-          ${compatShip
-            ? `<button class="btn-primary" data-sign="${c.id}" type="button">Signer · ${compatShip.name}</button>`
-            : `<button class="btn-secondary" disabled type="button">${idleHere.length === 0 ? 'Aucun navire dispo ici' : `Requiert ${cm.label}`}</button>`}
+          ${canSign
+            ? `<button class="btn-primary" data-sign="${c.id}" type="button">Signer · ${quoteShip.name} (${calc.volumeLabel})</button>`
+            : `<button class="btn-secondary" disabled type="button">${disabledReason}</button>`}
         </div>
       `;
       body.appendChild(card);
 
       const signBtn = card.querySelector(`[data-sign="${c.id}"]`);
-      if (signBtn && compatShip) {
+      if (signBtn && canSign) {
         signBtn.onclick = () => {
           Audio.init();
-          Audio.playHorn(D.getShipClass(compatShip.classId).hornFreq, 1.0);
-          company.cash = Math.max(0, company.cash - effFuel);
-          compatShip.status = 'sailing';
-          compatShip.contract = { ...c, reward: effReward, fuelCost: effFuel };
-          compatShip.progress = 0;
+          Audio.playHorn(D.getShipClass(quoteShip.classId).hornFreq, 1.0);
+          company.cash = Math.max(0, company.cash - calc.fuelCost);
+          company.totalFuelSpent = (company.totalFuelSpent || 0) + calc.fuelCost;
+          quoteShip.status = 'sailing';
+          quoteShip.contract = {
+            ...c,
+            reward: calc.reward,
+            fuelCost: calc.fuelCost,
+            pilotFee: calc.pilotFee,
+            transitSec: calc.transitSec,
+            tugsNeeded: calc.tugsNeeded,
+            volumeLabel: calc.volumeLabel,
+            isScaled: true,
+          };
+          quoteShip.progress = 0;
           company.contractsByPort[selectedPortId] = contracts.filter((x) => x.id !== c.id);
           ensurePortContracts(selectedPortId);
           D.saveCompany(company);
@@ -987,6 +1178,7 @@ import './engine3d.js?v=14';
         </div>
         <div class="card-sub">${sc.desc}</div>
         <div class="card-row" style="flex-wrap:wrap;gap:4px;">
+          <span class="badge gold">💰 ×${(sc.capacityMult || 1).toFixed(1)} revenus</span>
           <span class="badge blue">${sc.twinScrew ? '⚙️ Bimoteur' : '⚙️ Monomoteur'}</span>
           <span class="badge">${sc.hasSternThruster ? '💨 Prop. AV + AR' : '💨 Prop. Étrave'}</span>
           <span class="badge">${sc.maxKnots} nds</span>
@@ -1005,53 +1197,159 @@ import './engine3d.js?v=14';
   }
 
   function renderRivalsTab(body) {
-    // 1) Company Dashboard & Maritime Bank Loan Card!
+    const debt = company.loanDebt || 0;
+    const claimed = company.claimedGoals || [];
+
+    // 1) Bilan Financier & Navire Star
+    let starShip = null;
+    for (const s of (company.fleet || [])) {
+      if (!starShip || (s.totalProfit || 0) > (starShip.totalProfit || 0)) starShip = s;
+    }
+    const finCard = document.createElement('div');
+    finCard.className = 'hq-card highlight';
+    finCard.innerHTML = `
+      <div class="card-row">
+        <div class="card-title">📊 Bilan Financier de l’Empire</div>
+        <span class="badge green">${fmtEuro(D.companyValuation(company))}</span>
+      </div>
+      <div class="staff-stat-row">
+        <div class="staff-stat-box">
+          <div class="staff-stat-lbl">Revenus nets</div>
+          <div class="staff-stat-val" style="color:#6ee7b7;">+${fmtEuro(company.totalEarnings || 0)}</div>
+        </div>
+        <div class="staff-stat-box">
+          <div class="staff-stat-lbl">Soute & Pilotes</div>
+          <div class="staff-stat-val" style="color:#fca5a5;">-${fmtEuro((company.totalFuelSpent || 0) + (company.totalPilotSpent || 0))}</div>
+        </div>
+        <div class="staff-stat-box">
+          <div class="staff-stat-lbl">Accostages 3D</div>
+          <div class="staff-stat-val" style="color:#ffe399;">${company.manualDockings || 0} (${company.sRankCount || 0} S)</div>
+        </div>
+      </div>
+      ${starShip && (starShip.totalProfit || 0) > 0
+        ? `<div class="card-sub">🏆 Navire le plus rentable : <strong>${starShip.name}</strong> (<span style="color:#6ee7b7;">+${fmtEuro(starShip.totalProfit)}</span> · ${starShip.trips || 0} trajets)</div>`
+        : `<div class="card-sub">Contrats livrés : <strong>${company.completedContracts || 0}</strong> · Salaires versés : <strong>${fmtEuro(company.totalPayrollSpent || 0)}</strong></div>`}
+    `;
+    body.appendChild(finCard);
+
+    // 2) Banque Maritime (3 Paliers de Prêts + Remboursement Anticipé)
     const bankCard = document.createElement('div');
     bankCard.className = 'hq-card starter';
-    const debt = company.loanDebt || 0;
-    bankCard.innerHTML = `
+    if (debt > 0) {
+      bankCard.innerHTML = `
+        <div class="card-row">
+          <div class="card-title">🏦 Banque Maritime</div>
+          <span class="badge red">Dette : ${fmtEuro(debt)}</span>
+        </div>
+        <div class="card-sub">Remboursement automatique de 20 % sur vos prochains contrats, ou soldez votre prêt en un clic :</div>
+        <div class="card-actions">
+          <button class="btn-emerald" id="btn-loan-repay" ${company.cash >= debt ? '' : 'disabled'} type="button">Solder le prêt (${fmtEuro(debt)})</button>
+        </div>
+      `;
+      body.appendChild(bankCard);
+      const repayBtn = bankCard.querySelector('#btn-loan-repay');
+      if (repayBtn) {
+        repayBtn.onclick = () => {
+          if (company.cash >= debt) {
+            company.cash -= debt;
+            company.loanDebt = 0;
+            Audio.playBell();
+            D.saveCompany(company);
+            renderHQTop();
+            renderDrawer();
+          }
+        };
+      }
+    } else {
+      const fleetCount = (company.fleet || []).length;
+      const loanBtns = D.BANK_LOANS.map((ln) => {
+        const unlocked = fleetCount >= ln.minFleet;
+        return `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.09);border-radius:10px;">
+            <div style="min-width:0;">
+              <div style="font-size:12px;font-weight:800;color:#fff;">${ln.label} · <span style="color:#6ee7b7;">+${fmtEuro(ln.principal)}</span></div>
+              <div style="font-size:10px;color:rgba(203,222,236,0.75);">${unlocked ? `À rembourser ${fmtEuro(ln.repayTotal)} (20 %/trajet)` : `Débloqué dès ${ln.minFleet} navire${ln.minFleet > 1 ? 's' : ''}`}</div>
+            </div>
+            <button class="${unlocked ? 'btn-primary' : 'btn-secondary'}" data-loan="${ln.id}" ${unlocked ? '' : 'disabled'} style="flex:0 0 auto;padding:7px 10px;font-size:10.5px;" type="button">${unlocked ? 'Emprunter' : '🔒'}</button>
+          </div>
+        `;
+      }).join('');
+      bankCard.innerHTML = `
+        <div class="card-row">
+          <div class="card-title">🏦 Banque Maritime (Crédit Flotte)</div>
+          <span class="badge green">0 € dette</span>
+        </div>
+        ${loanBtns}
+      `;
+      body.appendChild(bankCard);
+      bankCard.querySelectorAll('[data-loan]').forEach((btn) => {
+        const ln = D.BANK_LOANS.find((x) => x.id === btn.dataset.loan);
+        if (!ln) return;
+        btn.onclick = () => {
+          if ((company.loanDebt || 0) > 0 || (company.fleet || []).length < ln.minFleet) return;
+          company.cash += ln.principal;
+          company.loanDebt = ln.repayTotal;
+          Audio.init();
+          Audio.playBell();
+          D.saveCompany(company);
+          renderHQTop();
+          renderDrawer();
+        };
+      });
+    }
+
+    // 3) Objectifs & Primes de Carrière (Gains Cash Instantanés!)
+    const goalsCard = document.createElement('div');
+    goalsCard.className = 'hq-card';
+    const doneCount = claimed.length;
+    const goalRows = D.CAREER_GOALS.map((g) => {
+      const isClaimed = claimed.includes(g.id);
+      const isReady = !isClaimed && g.check(company);
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:10px;background:${isReady ? 'rgba(16,185,129,0.16)' : 'rgba(255,255,255,0.035)'};border:1px solid ${isReady ? 'rgba(52,211,153,0.55)' : 'rgba(255,255,255,0.08)'};opacity:${isClaimed ? '0.58' : '1'};">
+          <div style="min-width:0;">
+            <div style="font-size:11.5px;font-weight:800;color:#fff;">${g.icon} ${g.title}</div>
+            <div style="font-size:10px;color:rgba(203,222,236,0.78);">${g.desc}</div>
+          </div>
+          ${isClaimed
+            ? '<span class="badge green">✓ Reçu</span>'
+            : (isReady
+              ? `<button class="btn-emerald" data-claim-goal="${g.id}" style="flex:0 0 auto;padding:6px 9px;font-size:10.5px;" type="button">🎁 +${fmtEuro(g.reward)}</button>`
+              : `<span class="badge gold">+${fmtEuro(g.reward)}</span>`)}
+        </div>
+      `;
+    }).join('');
+    goalsCard.innerHTML = `
       <div class="card-row">
-        <div class="card-title">🏦 Banque & Bilan Armateur</div>
-        <span class="badge ${debt > 0 ? 'red' : 'green'}">${debt > 0 ? `Dette ${fmtEuro(debt)}` : '0 € dette'}</span>
+        <div class="card-title">🎯 Objectifs & Primes de Carrière</div>
+        <span class="badge gold">${doneCount} / ${D.CAREER_GOALS.length}</span>
       </div>
-      <div class="card-sub">
-        Valeur nette : <strong>${fmtEuro(D.companyValuation(company))}</strong> ·
-        Contrats livrés : <strong>${company.completedContracts}</strong> ·
-        Accostages 3D : <strong>${company.manualDockings}</strong>
-      </div>
-      <div class="card-actions">
-        ${debt === 0
-          ? `<button class="btn-primary" id="btn-loan-take" type="button">Emprunter +10 000 € (remb. 15 %/contrat)</button>`
-          : `<button class="btn-emerald" id="btn-loan-repay" ${company.cash >= debt ? '' : 'disabled'} type="button">Solder le prêt (${fmtEuro(debt)})</button>`}
-      </div>
+      ${goalRows}
     `;
-    body.appendChild(bankCard);
-    const takeBtn = bankCard.querySelector('#btn-loan-take');
-    if (takeBtn) {
-      takeBtn.onclick = () => {
-        company.cash += 10000;
-        company.loanDebt = 10800; // 8% bank fee
+    body.appendChild(goalsCard);
+    goalsCard.querySelectorAll('[data-claim-goal]').forEach((btn) => {
+      const g = D.CAREER_GOALS.find((x) => x.id === btn.dataset.claimGoal);
+      if (!g) return;
+      btn.onclick = () => {
+        if (company.claimedGoals.includes(g.id)) return;
+        company.claimedGoals.push(g.id);
+        company.cash += g.reward;
+        company.totalEarnings += g.reward;
+        Audio.init();
         Audio.playBell();
         D.saveCompany(company);
         renderHQTop();
         renderDrawer();
       };
-    }
-    const repayBtn = bankCard.querySelector('#btn-loan-repay');
-    if (repayBtn) {
-      repayBtn.onclick = () => {
-        if (company.cash >= debt) {
-          company.cash -= debt;
-          company.loanDebt = 0;
-          Audio.playBell();
-          D.saveCompany(company);
-          renderHQTop();
-          renderDrawer();
-        }
-      };
-    }
+    });
 
-    // 2) Live World Leaderboard vs 6 Competing AI Shipping Corporations!
+    // 4) Live World Leaderboard vs 6 Competing AI Shipping Corporations!
+    const lbTitle = document.createElement('div');
+    lbTitle.className = 'card-sub';
+    lbTitle.style.cssText = 'font-weight:800;color:#7dd3fc;text-transform:uppercase;letter-spacing:0.4px;margin:4px 2px 0;';
+    lbTitle.textContent = '🌍 Classement Mondial des Armateurs';
+    body.appendChild(lbTitle);
+
     const ranks = getRankings();
     ranks.forEach((r, idx) => {
       const card = document.createElement('div');
@@ -1095,14 +1393,16 @@ import './engine3d.js?v=14';
     pendingArrivalShipUid = shipUid;
     const c = ship.contract, dest = D.getPort(c.to), sc = D.getShipClass(ship.classId);
     const manualBonus = Math.round(c.reward * 0.25);
+    const tugs = c.tugsNeeded !== undefined ? c.tugsNeeded : (sc.tugsNeeded || 0);
+    const tugsLabel = tugs > 0 ? ` + ${tugs} remorqueur${tugs > 1 ? 's' : ''}` : '';
 
     if ($('arr-port-photo')) $('arr-port-photo').src = D.getPortCardUrl(dest.id);
     $('arr-port-title').textContent = dest.name;
-    $('arr-ship-sub').textContent = `${ship.name} (${sc.name}) · ${c.title}`;
+    $('arr-ship-sub').textContent = `${ship.name} (${sc.capacityLabel}) · ${c.title}`;
     $('arr-reward').textContent = `+${fmtEuro(c.reward)}`;
-    $('arr-weather').textContent = `Vent ${dest.windKnots} nds · Houle ${dest.waveScale.toFixed(1)}m`;
+    $('arr-weather').textContent = `Vent ${dest.windKnots} nds${c.stormBonus ? ' · ⛈️ Tempête' : ` · Houle ${dest.waveScale.toFixed(1)}m`}`;
     $('arr-manual-sub').textContent = `0 € de frais + Prime Capitaine +${fmtEuro(manualBonus)} !`;
-    $('arr-pilot-sub').textContent = `Accostage auto sans risque (-${fmtEuro(c.pilotFee)} de pilotage)`;
+    $('arr-pilot-sub').textContent = `Pilote${tugsLabel} auto sans risque (-${fmtEuro(c.pilotFee)})`;
     $('arrival-modal').classList.add('open');
   }
 
@@ -1117,6 +1417,7 @@ import './engine3d.js?v=14';
     company.cash += cashAdded;
     company.totalEarnings += net;
     company.completedContracts += 1;
+    recordVoyageStats(ship, c, net, c.pilotFee, false);
     ship.portId = c.to;
     ship.status = 'idle';
     ship.contract = null;
@@ -1170,7 +1471,10 @@ import './engine3d.js?v=14';
     $('stern-th-tag').textContent = sc.hasSternThruster ? 'AR' : 'N/A';
 
     engine3d.stage = company.stage || 6;
-    engine3d.startDockingSession({ ship, shipClass: sc, port, contract });
+    const simPort = (contract && contract.stormBonus)
+      ? { ...port, windKnots: Math.min(34, port.windKnots + 8), waveScale: Math.min(1.4, (port.waveScale || 0.4) + 0.35) }
+      : port;
+    engine3d.startDockingSession({ ship, shipClass: sc, port: simPort, contract });
     $('btn-cam').textContent = 'CAM 3D';
     syncLightingButtons();
     updateBridgeControlsUI();
@@ -1198,14 +1502,15 @@ import './engine3d.js?v=14';
     launch3DManoeuvre(sh, null, D.getPort(selectedPortId), true);
   };
 
-  // --- Camera Cycle (CAM 3D 3/4 Orbit -> CAM PROUE -> CAM QUAI Drone!) ---
+  // --- Camera Cycle (CAM 3D -> PASSERELLE Capitaine -> PROUE -> QUAI Drone!) ---
   $('btn-cam').onclick = () => {
-    const order = ['chase', 'bow', 'drone'];
-    const labels = { chase: 'CAM 3D', bow: 'PROUE', drone: 'QUAI' };
+    const order = ['chase', 'bridge', 'bow', 'drone'];
+    const labels = { chase: 'CAM 3D', bridge: 'PASSERELLE', bow: 'PROUE', drone: 'QUAI' };
     const next = order[(order.indexOf(engine3d.cameraMode) + 1) % order.length];
     engine3d.cameraMode = next;
-    if (next === 'chase') { engine3d.orbitYaw = 0.34; engine3d.orbitPitch = 0.22; }
-    if (next === 'bow')   { engine3d.orbitYaw = 0.36; engine3d.orbitPitch = 0.20; }
+    if (next === 'chase')  { engine3d.orbitYaw = 0.16; engine3d.orbitPitch = 0.21; }
+    if (next === 'bridge') { engine3d.orbitYaw = 0.16; engine3d.orbitPitch = 0.0; }
+    if (next === 'bow')    { engine3d.orbitYaw = 0.36; engine3d.orbitPitch = 0.20; }
     $('btn-cam').textContent = labels[next];
   };
 
@@ -1366,6 +1671,7 @@ import './engine3d.js?v=14';
         ship.progress = 0;
         ship.trips += 1;
       }
+      recordVoyageStats(ship, c, net, 0, grade === 'S');
       selectedPortId = c.to;
       ensurePortContracts(c.to);
       D.saveCompany(company);

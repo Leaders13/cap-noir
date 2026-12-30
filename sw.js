@@ -1,5 +1,5 @@
 // CAP NOIR — Service Worker (Network-First pour recevoir les MAJ 3D AAA instantanément!)
-const CACHE = 'cap-noir-v14';
+const CACHE = 'cap-noir-v15';
 const ASSETS = [
   './',
   './index.html',
