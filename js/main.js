@@ -1,7 +1,7 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
-import './engine3d.js?v=11';
+import './engine3d.js?v=12';
 
 (() => {
   'use strict';
@@ -635,7 +635,7 @@ import './engine3d.js?v=11';
 
     $('sr-cash-pill').textContent = fmtEuro(company.cash);
     $('sr-title').textContent = sc.name;
-    $('sr-sub').textContent = `${showroomIndex + 1} / ${D.SHIP_CLASSES.length} · ${fmtEuro(sc.price)} · ${sc.capacityLabel} · ${sc.length}m`;
+    $('sr-sub').textContent = `${showroomIndex + 1} / ${D.SHIP_CLASSES.length} · ${fmtEuro(sc.price)} · ${sc.capacityLabel} · ${sc.realLengthM || sc.length} m × ${sc.realBeamM || sc.beam} m`;
     $('sr-desc').textContent = sc.desc;
     $('sr-port-badge').textContent = `📍 ${port.name.split('·')[0].trim()}`;
     $('sr-name-input').value = defaultName;
@@ -944,7 +944,7 @@ import './engine3d.js?v=11';
             <canvas class="ship-mini-canvas" width="82" height="38" style="width:82px;height:38px;"></canvas>
             <div>
               <div class="card-title">${sc.name}</div>
-              <div class="card-sub">${sc.role} · ${sc.capacityLabel} · ${sc.length}m</div>
+              <div class="card-sub">${sc.role} · ${sc.capacityLabel} · ${sc.realLengthM || sc.length} m</div>
             </div>
           </div>
           <span class="badge ${canBuy ? 'gold' : ''}">${fmtEuro(sc.price)}</span>
@@ -1377,7 +1377,8 @@ import './engine3d.js?v=11';
         ng.style.borderColor = 'rgba(251,191,36,0.85)';
         ng.style.color = '#fde68a';
       } else {
-        ng.textContent = `🟢 ZONE VERTE D’AMARRAGE (${t.distToBerth} m) · Suivez les flèches vertes`;
+        const sideHint = engine3d.harbor.berthSide === 'east' ? 'quai à tribord (droite)' : 'quai à bâbord (gauche)';
+        ng.textContent = `🟢 ZONE VERTE (${t.distToBerth} m) · ${sideHint}`;
         ng.style.borderColor = 'rgba(38,255,154,0.55)';
         ng.style.color = '#7bffc4';
       }

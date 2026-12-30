@@ -15,7 +15,7 @@ import {
   getContainerLineCount,
   createNameplateTexture,
   getGlowSpriteTexture,
-} from './textures3d.js';
+} from './textures3d.js?v=12';
 
 // Shared reusable lightweight geometries
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -694,6 +694,7 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     trawler:   { draft: 1.5, fb: 1.55, sBow: 1.05, sSt: 0.12, sharp: 0.58, stW: 0.78, flare: 0.22, bulwark: 0.72, deck: mats.woodDeck, cap: mats.woodRail },
     tug:       { draft: 1.8, fb: 1.65, sBow: 0.85, sSt: 0.15, sharp: 0.45, stW: 0.86, flare: 0.14, bulwark: 0.78, deck: mats.steelGrayDeck, cap: mats.yellow },
     coaster:   { draft: 2.0, fb: 2.15, sBow: 1.15, sSt: 0.30, sharp: 0.65, stW: 0.72, flare: 0.16, bulwark: 0.62, deck: mats.steelGrayDeck, cap: mats.white },
+    psv:       { draft: 2.2, fb: 2.35, sBow: 1.55, sSt: 0.18, sharp: 0.62, stW: 0.84, flare: 0.12, bulwark: 0.95, deck: mats.woodDeck, cap: mats.white, xBow: true },
     offshore:  { draft: 2.2, fb: 2.35, sBow: 1.55, sSt: 0.18, sharp: 0.62, stW: 0.84, flare: 0.12, bulwark: 0.95, deck: mats.woodDeck, cap: mats.white, xBow: true },
     roro:      { draft: 2.5, fb: 5.40, sBow: 0.65, sSt: 0.15, sharp: 0.56, stW: 0.90, flare: 0.08, bulwark: 0.45, deck: mats.steelGrayDeck, cap: mats.white },
     bulker:    { draft: 2.7, fb: 2.65, sBow: 1.10, sSt: 0.30, sharp: 0.66, stW: 0.72, flare: 0.15, bulwark: 0.58, deck: mats.steelRedDeck, cap: mats.white },
@@ -726,7 +727,7 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
   root.add(hull.group);
 
   // Bulbous Bow on medium & large commercial vessels (except trawler/tug/X-Bow)
-  if (!['trawler', 'tug', 'offshore'].includes(id)) {
+  if (!['trawler', 'tug', 'psv', 'offshore'].includes(id)) {
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(B * 0.14, 16, 12), mats.antiFoul);
     bulb.scale.set(0.85, 0.95, 2.35);
     bulb.position.set(0, -hullCfg.draft * 0.45, -L * 0.505);
@@ -900,7 +901,7 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     });
     addDeckWorkLight(0, deckBaseY + 3.2, L * 0.24, 7.0, 18);
 
-  } else if (id === 'offshore') {
+  } else if (id === 'psv' || id === 'offshore') {
     // --- 4. OFFSHORE PSV X-BOW + HÉLIPORT ---
     // Sleek Forward Panoramic Bridge behind the Ulstein X-Bow!
     const bz = -L * 0.22;

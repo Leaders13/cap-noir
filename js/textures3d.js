@@ -1081,33 +1081,46 @@ export function getMinaretTextures() {
 // 14. MODERN GLASS SKYSCRAPER CURTAIN WALL (CMA CGM Tower, NY, Dubai, SG!)
 // ============================================================================
 export function getSkyscraperTextures(tintHex = '#234a73') {
-  const key = 'sky_' + tintHex;
+  const key = 'sky_v2_' + tintHex;
   if (texCache.has(key)) return texCache.get(key);
   const W = 256, H = 512;
   const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
   const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
 
-  ctx.fillStyle = tintHex;
+  // Sleek reflective architectural sky-to-horizon glass gradient
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0.0, '#4a77a3');
+  g.addColorStop(0.45, tintHex);
+  g.addColorStop(1.0, '#16283b');
+  ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, W, H);
 
-  const floors = 24, cols = 8;
+  const floors = 28, cols = 10;
   const fh = H / floors, cw = W / cols;
   for (let f = 0; f < floors; f++) {
-    // Structural spandrel slab
-    ctx.fillStyle = 'rgba(10,18,28,0.65)';
-    ctx.fillRect(0, f * fh, W, 4);
+    // Crisp dark metallic architectural floor slab spandrel
+    ctx.fillStyle = 'rgba(18,28,40,0.72)';
+    ctx.fillRect(0, f * fh, W, 3.5);
+    // Subtle sky sheen reflection across glass ribbon
+    const refl = ctx.createLinearGradient(0, f * fh + 3, 0, (f + 1) * fh);
+    refl.addColorStop(0, 'rgba(205,232,255,0.16)');
+    refl.addColorStop(1, 'rgba(15,30,45,0.08)');
+    ctx.fillStyle = refl;
+    ctx.fillRect(0, f * fh + 3.5, W, fh - 4);
+
+    // Continuous lit office bands (realistic modern skyscrapers — NOT random checkerboard dots!)
+    const litFloor = ((f * 7 + 3) % 4) === 0;
+    const bandStart = (f * 3) % 4;
+    const bandEnd = Math.min(cols, bandStart + 5);
     for (let c = 0; c < cols; c++) {
-      const lit = ((f * 13 + c * 7) % 5) < 2;
-      if (lit) {
-        ctx.fillStyle = (f + c) % 3 === 0 ? '#ffe0a2' : '#b8e0ff';
-        ctx.fillRect(c * cw + 2, f * fh + 5, cw - 4, fh - 7);
-        ectx.fillStyle = (f + c) % 3 === 0 ? '#ffcf78' : '#7ac8ff';
-        ectx.fillRect(c * cw + 2, f * fh + 5, cw - 4, fh - 7);
-      } else {
-        ctx.fillStyle = 'rgba(255,255,255,0.08)';
-        ctx.fillRect(c * cw + 2, f * fh + 5, cw - 4, fh - 7);
+      // Fine aluminum vertical curtain-wall mullion
+      ctx.fillStyle = 'rgba(210,226,242,0.22)';
+      ctx.fillRect(c * cw, f * fh + 3, 1.5, fh - 3);
+      if (litFloor && c >= bandStart && c < bandEnd) {
+        ectx.fillStyle = f % 2 === 0 ? '#d8b478' : '#8ec4e6';
+        ectx.fillRect(c * cw + 2, f * fh + 4.5, cw - 3, fh - 6);
       }
     }
   }

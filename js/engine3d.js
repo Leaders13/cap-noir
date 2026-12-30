@@ -10,9 +10,9 @@ import { EffectComposer } from '../vendor/three/EffectComposer.js';
 import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
-import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js';
-import { createShip3D } from './shipbuilder3d.js';
-import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D } from './harborbuilder3d.js';
+import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=12';
+import { createShip3D } from './shipbuilder3d.js?v=12';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=12';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -896,9 +896,15 @@ class MaritimeEngine3D {
     this.invuln = 0;
 
     const hx = 0, hz = -165;
-    const berthOffsetX = -38 + shipClass.beam * 0.5 + 1.8;
+    const portId = (port && port.id) || 'marseille';
+    const layout = getPortLayoutConfig(portId);
+    const isEast = layout.berthSide === 'east';
+    const berthOffsetX = isEast
+      ? (38 - shipClass.beam * 0.5 - 1.8)
+      : (-38 + shipClass.beam * 0.5 + 1.8);
     this.harbor = {
       x: hx, z: hz,
+      berthSide: layout.berthSide,
       berthX: hx + berthOffsetX,
       berthZ: hz - 6,
       berthHalfX: Math.max(3.6, shipClass.beam * 0.65),
@@ -906,24 +912,25 @@ class MaritimeEngine3D {
       colliders: [
         { minX: hx - 54, maxX: hx - 38, minZ: hz - 55, maxZ: hz + 43 }, // West Quay
         { minX: hx - 54, maxX: hx + 54, minZ: hz - 65, maxZ: hz - 51 }, // North Quay
-        { minX: hx + 38, maxX: hx + 50, minZ: hz - 54, maxZ: hz + 42 }, // East Breakwater
+        { minX: hx + 38, maxX: hx + 54, minZ: hz - 55, maxZ: hz + 43 }, // East Quay
         { minX: hx - 46, maxX: hx - 22, minZ: hz + 37, maxZ: hz + 45 }, // SW Arm
         { minX: hx + 22, maxX: hx + 46, minZ: hz + 37, maxZ: hz + 45 }, // SE Arm
       ],
     };
-    this.lighthouse = { x: hx + 64, z: hz + 42 };
+    this.lighthouse = { x: hx + layout.lighthouseOffsetX, z: hz + 42 };
 
-    // Build / retrieve cached Architectural 3D Harbor for this Port's style!
+    // Build / retrieve cached Unique Architectural 3D Harbor keyed by port.id (28 unique ports!)
     this.worldGroup.clear();
-    const style = (port && port.style) || 'container';
-    if (!this.harborCache.has(style)) {
-      this.harborCache.set(style, createHarbor3D(style, hx, hz));
+    if (!this.harborCache.has(portId)) {
+      this.harborCache.set(portId, createHarbor3D(portId, hx, hz));
     }
-    this.harborMesh = this.harborCache.get(style);
+    this.harborMesh = this.harborCache.get(portId);
     this.worldGroup.add(this.harborMesh);
 
     if (!this.lighthouseMesh) {
       this.lighthouseMesh = createLighthouse3D(this.lighthouse.x, this.lighthouse.z);
+    } else {
+      this.lighthouseMesh.position.set(this.lighthouse.x, 0, this.lighthouse.z);
     }
     this.worldGroup.add(this.lighthouseMesh);
 
@@ -1200,7 +1207,9 @@ class MaritimeEngine3D {
 
   getDockingTelemetry() {
     const b = this.boat, h = this.harbor, sc = this.shipClass;
-    const distQuay = Math.max(0, (b.x - (-38 + h.x)) - sc.beam * 0.5);
+    const distQuay = h.berthSide === 'east'
+      ? Math.max(0, ((38 + h.x) - b.x) - sc.beam * 0.5)
+      : Math.max(0, (b.x - (-38 + h.x)) - sc.beam * 0.5);
     const alongZ = Math.abs(b.z - h.berthZ);
     const inBerthZ = alongZ < (26 - sc.length * 0.22 + 8);
     let ang = Math.abs(((b.yaw % Math.PI) + Math.PI) % Math.PI);
@@ -1231,7 +1240,9 @@ class MaritimeEngine3D {
     b.u = 0; b.v = 0; b.r = 0;
     b.throttlePort = 0; b.throttleStbd = 0;
     b.bowThruster = 0; b.sternThruster = 0;
-    b.x = this.harbor.x - 38 + this.shipClass.beam * 0.5 + 0.8;
+    b.x = this.harbor.berthSide === 'east'
+      ? (this.harbor.x + 38 - this.shipClass.beam * 0.5 - 0.8)
+      : (this.harbor.x - 38 + this.shipClass.beam * 0.5 + 0.8);
     b.z = Math.max(this.harbor.z - 26, Math.min(this.harbor.z + 14, b.z));
     const a = ((b.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
     b.yaw = (a > Math.PI * 0.5 && a < Math.PI * 1.5) ? Math.PI : 0;
@@ -1407,12 +1418,16 @@ class MaritimeEngine3D {
     this.sprayPoints.geometry.attributes.position.needsUpdate = true;
     this.sprayPoints.geometry.attributes.color.needsUpdate = true;
 
-    // 7) Update Mooring Lines when Moored to Quay!
+    // 7) Update Mooring Lines when Moored to East or West Quay + Spin Offshore Wind Turbines!
+    if (this.harborMesh && this.harborMesh.userData && this.harborMesh.userData.rotors) {
+      for (const hub of this.harborMesh.userData.rotors) hub.rotation.z -= 0.018;
+    }
     this.mooringGroup.visible = !this.showroomMode && b.moored;
     if (this.mooringGroup.visible) {
-      const qx = this.harbor.x - 39.2;
-      const bowP = new THREE.Vector3(b.x + fx * (sc.length * 0.42) - rx * (sc.beam * 0.35), b.y + 2.4, b.z + fz * (sc.length * 0.42) - rz * (sc.beam * 0.35));
-      const stnP = new THREE.Vector3(b.x - fx * (sc.length * 0.42) - rx * (sc.beam * 0.35), b.y + 2.4, b.z - fz * (sc.length * 0.42) - rz * (sc.beam * 0.35));
+      const sideSign = this.harbor.berthSide === 'east' ? 1 : -1;
+      const qx = this.harbor.x + sideSign * 39.2;
+      const bowP = new THREE.Vector3(b.x + fx * (sc.length * 0.42) + rx * sideSign * (sc.beam * 0.35), b.y + 2.4, b.z + fz * (sc.length * 0.42) + rz * sideSign * (sc.beam * 0.35));
+      const stnP = new THREE.Vector3(b.x - fx * (sc.length * 0.42) + rx * sideSign * (sc.beam * 0.35), b.y + 2.4, b.z - fz * (sc.length * 0.42) + rz * sideSign * (sc.beam * 0.35));
       this.mooringLines[0].geometry.setFromPoints([bowP, new THREE.Vector3(qx, 4.1, b.z - sc.length * 0.45)]);
       this.mooringLines[1].geometry.setFromPoints([stnP, new THREE.Vector3(qx, 4.1, b.z + sc.length * 0.45)]);
     }
