@@ -1,7 +1,7 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
-import './engine3d.js?v=18';
+import './engine3d.js?v=19';
 
 (() => {
   'use strict';
@@ -42,13 +42,19 @@ import './engine3d.js?v=18';
     return Array.isArray(company.ownedTerminals) && company.ownedTerminals.includes(portId);
   }
 
+  function hasDrydock(portId) {
+    return Array.isArray(company.ownedDrydocks) && company.ownedDrydocks.includes(portId);
+  }
+
   function ensureInventoryAndAuctions() {
     if (!company.inventory || typeof company.inventory !== 'object') {
       company.inventory = { hull_kit: 1, engine_kit: 1, thruster_kit: 0, master_crate: 0 };
     }
     if (!Array.isArray(company.ownedTerminals)) company.ownedTerminals = [];
-    if (!Array.isArray(company.auctions) || company.auctions.length === 0) {
-      company.auctions = D.generateAuctionLots(4);
+    if (!Array.isArray(company.ownedDrydocks)) company.ownedDrydocks = [];
+    if (typeof company.dockIncomeTimer !== 'number') company.dockIncomeTimer = 0;
+    if (!Array.isArray(company.auctions) || company.auctions.length === 0 || !company.auctions[0].kind) {
+      company.auctions = D.generateAuctionLots(company, 4);
     }
   }
   ensureInventoryAndAuctions();
@@ -60,7 +66,9 @@ import './engine3d.js?v=18';
     const totalMiss = hMiss + eMiss * 0.75 + tMiss * 0.65;
     if (totalMiss < 1.5) return 0;
     const base = Math.round(totalMiss * (6.5 + (sc.capacityMult || 1) * 3.2));
-    return hasTerminal(ship.portId) ? Math.round(base * 0.60) : base;
+    if (hasDrydock(ship.portId)) return Math.round(base * 0.15);
+    if (hasTerminal(ship.portId)) return Math.round(base * 0.60);
+    return base;
   }
 
   function applyPortableKitToShip(ship, itemId) {
@@ -418,8 +426,29 @@ import './engine3d.js?v=18';
       }
     }
 
-    // 1c) Live Maritime Auctions (Mises à prix) with Rival Counter-Bidding & Escrow Refund!
+    // 1c) Passive Dock & Private Dry-Dock Income (every 60s of scaled world time!)
     ensureInventoryAndAuctions();
+    const ownedTerms = company.ownedTerminals || [];
+    const ownedDrys = company.ownedDrydocks || [];
+    if (ownedTerms.length > 0 || ownedDrys.length > 0) {
+      company.dockIncomeTimer = (company.dockIncomeTimer || 0) + scaledDt;
+      if (company.dockIncomeTimer >= 60) {
+        company.dockIncomeTimer = 0;
+        let dockRev = 0;
+        for (const pid of ownedTerms) dockRev += D.getDockPassiveIncome(pid, false);
+        for (const pid of ownedDrys) dockRev += D.getDockPassiveIncome(pid, true);
+        if (dockRev > 0) {
+          company.cash += dockRev;
+          company.totalEarnings = (company.totalEarnings || 0) + dockRev;
+          if (activeScreen === 'hq') {
+            showGameToast(`🏢 Revenus Docks & Cales Sèches : +${fmtEuro(dockRev)} !`, 'green');
+          }
+          stateChanged = true;
+        }
+      }
+    }
+
+    // 1d) Live Maritime Auctions (Mises à prix : Docks, Cales Sèches & Navires saisis) with Rival Counter-Bidding & Escrow Refund!
     let openLots = 0;
     for (const lot of company.auctions) {
       if (lot.status !== 'open') continue;
@@ -446,9 +475,41 @@ import './engine3d.js?v=18';
         if (lot.highestBidder === 'player') {
           lot.status = 'won';
           lot.playerEscrow = 0;
-          company.inventory[lot.itemId] = (company.inventory[lot.itemId] || 0) + lot.qty;
-          Audio.playBell();
-          showGameToast(`🔨 ADJUGÉ ! Vous remportez ${lot.title} pour ${fmtEuro(lot.currentBid)} !`, 'green');
+          if (lot.kind === 'dock') {
+            if (!company.ownedTerminals.includes(lot.portId)) company.ownedTerminals.push(lot.portId);
+            Audio.playBell();
+            showGameToast(`🔨 ADJUGÉ ! ${lot.title} acquis pour ${fmtEuro(lot.currentBid)} !`, 'green');
+          } else if (lot.kind === 'drydock') {
+            if (!company.ownedDrydocks.includes(lot.portId)) company.ownedDrydocks.push(lot.portId);
+            if (!company.ownedTerminals.includes(lot.portId)) company.ownedTerminals.push(lot.portId);
+            Audio.playBell();
+            showGameToast(`🔨 ADJUGÉ ! ${lot.title} acquise (-85 % réparations + revenus) !`, 'green');
+          } else if (lot.kind === 'ship') {
+            const newShip = {
+              uid: 'ship_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+              classId: lot.shipClassId,
+              name: lot.shipName,
+              liveryId: lot.liveryId || 'navy',
+              portId: lot.portId || company.homePortId || 'marseille',
+              hull: lot.condHull || 82,
+              engineHealth: lot.condEng || 80,
+              thrusterHealth: lot.condThr || 84,
+              status: 'idle',
+              contract: null,
+              progress: 0,
+              trips: 0,
+              totalProfit: 0,
+              upgrades: {},
+            };
+            company.fleet.push(newShip);
+            ensurePortContracts(newShip.portId);
+            Audio.playBell();
+            showGameToast(`🔨 ADJUGÉ ! Navire "${lot.shipName}" (${lot.shipClassName}) livré à ${lot.portName} !`, 'green');
+          } else if (lot.itemId) {
+            company.inventory[lot.itemId] = (company.inventory[lot.itemId] || 0) + (lot.qty || 1);
+            Audio.playBell();
+            showGameToast(`🔨 ADJUGÉ ! Vous remportez ${lot.title} pour ${fmtEuro(lot.currentBid)} !`, 'green');
+          }
         } else {
           lot.status = 'lost';
         }
@@ -459,7 +520,7 @@ import './engine3d.js?v=18';
       auctionRefreshDelay += dt;
       if (auctionRefreshDelay >= 8) {
         auctionRefreshDelay = 0;
-        company.auctions = D.generateAuctionLots(4);
+        company.auctions = D.generateAuctionLots(company, 4);
         stateChanged = true;
       }
     }
@@ -644,27 +705,30 @@ import './engine3d.js?v=18';
     ensureInventoryAndAuctions();
     const inv = company.inventory;
     const openAuc = (company.auctions || []).filter((l) => l.status === 'open').length;
+    const ownedTerms = company.ownedTerminals || [];
+    const ownedDrys = company.ownedDrydocks || [];
 
-    // Top Naval Workshop, Portable Kits & Live Maritime Auctions Card (always accessible!)
+    // Top Maritime Auctions (Docks, Dry-Docks, Seized Ships) & Portable Sea Kits Card
     const wsCard = document.createElement('div');
     wsCard.className = 'hq-card starter';
     wsCard.innerHTML = `
       <div class="card-row">
         <div>
-          <div class="card-title">🔧 Kits Portables &amp; Enchères Maritimes</div>
-          <div class="card-sub">Réparez vos navires <strong>partout (même en mer !)</strong> ou enchérissez sur des lots à <strong>mise à prix</strong>.</div>
+          <div class="card-title">🔨 Enchères (Docks &amp; Navires) &amp; Kits Mer</div>
+          <div class="card-sub">Enchérissez sur des <strong>Docks privés</strong>, <strong>Cales sèches</strong> et <strong>Navires saisis</strong>, ou stockez des kits utilisables <strong>même en mer</strong>.</div>
         </div>
         <span class="badge gold">🔨 ${openAuc} lot${openAuc > 1 ? 's' : ''}</span>
       </div>
       <div class="card-row" style="flex-wrap:wrap;gap:5px;">
+        <span class="badge green">🏢 ${ownedTerms.length} dock${ownedTerms.length > 1 ? 's' : ''} · ⚓ ${ownedDrys.length} cale${ownedDrys.length > 1 ? 's' : ''}</span>
         <span class="badge">🧰 Coque ×${inv.hull_kit || 0}</span>
-        <span class="badge">⚙️ Moteurs ×${inv.engine_kit || 0}</span>
+        <span class="badge">⚙️ Mot. ×${inv.engine_kit || 0}</span>
         <span class="badge">🎛️ Prop. ×${inv.thruster_kit || 0}</span>
         <span class="badge gold">🔧 Caisse ×${inv.master_crate || 0}</span>
       </div>
       <div class="card-actions">
-        <button class="btn-primary" id="btn-open-auctions" type="button">🔨 Enchères &amp; Kits</button>
-        <button class="btn-secondary" id="btn-open-shop" type="button">🧰 Stock &amp; Boutique</button>
+        <button class="btn-primary" id="btn-open-auctions" type="button">🔨 Enchères Docks &amp; Navires</button>
+        <button class="btn-secondary" id="btn-open-shop" type="button">🧰 Boutique Kits</button>
       </div>
     `;
     body.appendChild(wsCard);
@@ -696,6 +760,7 @@ import './engine3d.js?v=18';
       const thrPct = Math.round(ship.thrusterHealth ?? 100);
       const hullWarn = hullPct < 80;
       const repairCost = getDryDockCost(ship, sc);
+      const dryDiscHere = hasDrydock(ship.portId);
       const termDiscHere = hasTerminal(ship.portId);
       const card = document.createElement('div');
       card.className = 'hq-card' + (ship.status === 'arrived' ? ' highlight' : '');
@@ -734,7 +799,7 @@ import './engine3d.js?v=18';
       const kitRowHtml = kitBtns.length > 0 ? `<div class="kit-row">${kitBtns.join('')}</div>` : '';
 
       let statusBadge = '<span class="badge blue">AU PORT</span>';
-      let bodyExtra = `<div class="card-sub">📍 ${curPort.name}${termDiscHere ? ' <span style="color:#6ee7b7;font-weight:800;">🏢</span>' : ''}${hullWarn ? ' · ⚠️ Coque usée' : ''} · Frais ${fmtEuro(sc.upkeep || 45)}/cycle · <span style="color:#ffe399;">💰 +${fmtEuro(ship.totalProfit || 0)}</span></div>`;
+      let bodyExtra = `<div class="card-sub">📍 ${curPort.name}${dryDiscHere ? ' <span style="color:#6ee7b7;font-weight:800;">⚓</span>' : (termDiscHere ? ' <span style="color:#6ee7b7;font-weight:800;">🏢</span>' : '')}${hullWarn ? ' · ⚠️ Coque usée' : ''} · Frais ${fmtEuro(sc.upkeep || 45)}/cycle · <span style="color:#ffe399;">💰 +${fmtEuro(ship.totalProfit || 0)}</span></div>`;
       let upgradesHtml = '';
       let lineHtml = '';
       let actionsHtml = '';
@@ -792,12 +857,13 @@ import './engine3d.js?v=18';
         }).join('');
         upgradesHtml = `<div class="upg-row">${upgBtns}</div>`;
 
+        const discTag = dryDiscHere ? ' -85% Cale' : (termDiscHere ? ' -40% Terminal' : '');
         actionsHtml = `
           <div class="card-actions">
             <button class="btn-primary" data-act="contracts" type="button">Contrats</button>
             <button class="btn-secondary" data-act="practice" type="button">Manœuvre 3D</button>
             ${repairCost > 0
-              ? `<button class="btn-secondary" data-act="repair" type="button" style="color:#fde68a;border-color:rgba(251,191,36,0.4);">🔧 Cale${termDiscHere ? ' -40%' : ''} (${fmtEuro(repairCost)})</button>`
+              ? `<button class="btn-secondary" data-act="repair" type="button" style="color:#fde68a;border-color:rgba(251,191,36,0.4);">🔧 Cale${discTag} (${fmtEuro(repairCost)})</button>`
               : `<button class="btn-danger" data-act="sell" type="button" title="Revendre pour financer un plus gros navire">Vendre (${fmtEuro(resaleVal)})</button>`}
           </div>
         `;
@@ -945,37 +1011,41 @@ import './engine3d.js?v=18';
     const origin = D.getPort(selectedPortId);
     const idleHere = company.fleet.filter((s) => s.status === 'idle' && s.portId === selectedPortId);
     const ownsOriginTerminal = hasTerminal(origin.id);
+    const ownsOriginDrydock = hasDrydock(origin.id);
     const termPrice = D.getTerminalPrice(origin.id);
+    const dockRevHere = D.getDockPassiveIncome(origin.id, false);
+    const dryRevHere = D.getDockPassiveIncome(origin.id, true);
 
     const photoCard = document.createElement('div');
     photoCard.className = 'port-photo-banner';
     photoCard.innerHTML = `
       <img src="${D.getPortCardUrl(origin.id)}" alt="${origin.name}" loading="lazy" />
       <div class="port-photo-overlay">
-        <div class="port-photo-title">${origin.name}${ownsOriginTerminal ? ' · 🏢 VOTRE TERMINAL' : ''}</div>
+        <div class="port-photo-title">${origin.name}${ownsOriginDrydock ? ' · ⚓ CALE SÈCHE' : (ownsOriginTerminal ? ' · 🏢 VOTRE DOCK' : '')}</div>
         <div class="port-photo-sub">${origin.country} · ${origin.berthLabel} · Vent ${origin.windKnots} nds</div>
       </div>
     `;
     body.appendChild(photoCard);
 
-    // Private Port Terminal Card (Concession Privée: +15% Fret, -50% Pilote, -40% Cale Sèche!)
+    // Private Port Terminal & Dry-Dock Card (+Passive Revenue, +15% Fret, -50% Pilote, -40% / -85% Cale Sèche!)
     const termCard = document.createElement('div');
-    termCard.className = 'terminal-card' + (ownsOriginTerminal ? ' owned' : '');
-    if (ownsOriginTerminal) {
+    termCard.className = 'terminal-card' + ((ownsOriginTerminal || ownsOriginDrydock) ? ' owned' : '');
+    if (ownsOriginTerminal || ownsOriginDrydock) {
+      const totalRevHere = (ownsOriginTerminal ? dockRevHere : 0) + (ownsOriginDrydock ? dryRevHere : 0);
       termCard.innerHTML = `
         <div class="card-row">
-          <div class="card-title">🏢 Terminal Privé · ${origin.name.split('·')[0].trim()}</div>
-          <span class="badge green">✓ ACTIF</span>
+          <div class="card-title">${ownsOriginDrydock ? '⚓ Cale Sèche &amp; Dock Privé' : '🏢 Dock &amp; Terminal Privé'} · ${origin.name.split('·')[0].trim()}</div>
+          <span class="badge green">✓ +${fmtEuro(totalRevHere)}/cycle</span>
         </div>
-        <div class="card-sub" style="color:#a7f3d0;">Avantages actifs : <strong>+15 % Fret départ</strong> · <strong>-50 % Pilote arrivée</strong> · <strong>-40 % Cale Sèche</strong></div>
+        <div class="card-sub" style="color:#a7f3d0;">Avantages actifs : <strong>+15 % Fret</strong> · <strong>-50 % Pilote</strong> · <strong>${ownsOriginDrydock ? '-85 % Réparations (Cale Privée)' : '-40 % Cale Sèche'}</strong></div>
       `;
     } else {
       const canBuyTerm = company.cash >= termPrice;
       termCard.innerHTML = `
         <div class="card-row">
           <div>
-            <div class="card-title">🏢 Concession Terminal Privé</div>
-            <div class="card-sub">Débloque <strong>+15 % fret</strong> au départ, <strong>-50 % pilote</strong> et <strong>-40 % cale sèche</strong> à ${origin.name.split('·')[0].trim()}.</div>
+            <div class="card-title">🏢 Concession Dock &amp; Terminal Privé</div>
+            <div class="card-sub">Rapporte <strong>+${fmtEuro(dockRevHere)}/cycle</strong> + <strong>+15 % fret</strong>, <strong>-50 % pilote</strong> et <strong>-40 % cale sèche</strong> à ${origin.name.split('·')[0].trim()} (ou tentez les <strong>Enchères</strong> !).</div>
           </div>
           <button class="${canBuyTerm ? 'btn-primary' : 'btn-secondary'}" id="btn-buy-terminal" ${canBuyTerm ? '' : 'disabled'} style="flex:0 0 auto;padding:7px 10px;font-size:10.5px;" type="button">🏢 Acquérir (${fmtEuro(termPrice)})</button>
         </div>
@@ -1126,11 +1196,10 @@ import './engine3d.js?v=18';
     if (activeWorkshopTab === 'auctions') {
       const info = document.createElement('div');
       info.className = 'card-sub';
-      info.innerHTML = 'Saisissez des lots de kits à <strong>mise à prix réduite (-35 % à -55 %)</strong> face aux compagnies rivales. Si un rival surenchérit, votre mise vous est <strong>immédiatement remboursée</strong>.';
+      info.innerHTML = 'Enchérissez contre les compagnies rivales sur des <strong>Docks privés</strong>, <strong>Cales sèches</strong> (revenus passifs + avantages port) et <strong>Navires saisis (-45 %)</strong> ! Si un rival surenchérit, votre mise est <strong>remboursée aussitôt</strong>.';
       body.appendChild(info);
 
       for (const lot of company.auctions) {
-        const item = D.getRepairItem(lot.itemId);
         const isLeading = lot.highestBidder === 'player';
         const nextBid = lot.highestBidder ? (lot.currentBid + lot.minStep) : lot.startPrice;
         const canBid = lot.status === 'open' && !isLeading && company.cash >= nextBid;
@@ -1144,6 +1213,13 @@ import './engine3d.js?v=18';
         else if (lot.status === 'lost') badgeHtml = '<span class="badge red">Terminé</span>';
         else if (isLeading) badgeHtml = `<span class="badge green">🏆 EN TÊTE · ${sec}s</span>`;
 
+        const kindTag = lot.kind === 'dock'
+          ? 'Concession Dock &amp; Terminal'
+          : (lot.kind === 'drydock' ? 'Cale Sèche Privée' : (lot.kind === 'ship' ? 'Saisie Judiciaire · Navire' : 'Lot portuaire'));
+        const wonTxt = lot.kind === 'ship'
+          ? `✓ Navire livré à ${lot.portName}`
+          : (lot.kind === 'drydock' ? `✓ Cale Sèche active à ${lot.portName}` : (lot.kind === 'dock' ? `✓ Dock actif à ${lot.portName}` : '✓ Livré'));
+
         const bidderTxt = lot.highestBidder === 'player'
           ? '<strong style="color:#6ee7b7;">Votre compagnie</strong>'
           : (lot.highestBidder ? `<strong style="color:#fca5a5;">${lot.highestBidder}</strong>` : 'Aucune offre · Mise à prix ouverte');
@@ -1151,18 +1227,19 @@ import './engine3d.js?v=18';
         card.innerHTML = `
           <div class="card-row">
             <div>
-              <div class="card-title">${item ? item.icon : '📦'} ${lot.title}</div>
-              <div class="card-sub">📍 Saisie portuaire · ${lot.portName} · Valeur neuve <s style="opacity:0.7;">${fmtEuro(lot.marketValue)}</s></div>
+              <div class="card-title">${lot.icon || '🔨'} ${lot.title}</div>
+              <div class="card-sub">📍 ${kindTag} · ${lot.portName} · Valeur <s style="opacity:0.7;">${fmtEuro(lot.marketValue)}</s></div>
             </div>
             ${badgeHtml}
           </div>
+          ${lot.perkSummary ? `<div class="card-sub" style="color:#bae6fd;font-weight:700;">✨ ${lot.perkSummary}</div>` : ''}
           <div class="card-row">
             <span class="card-sub">Mise à prix : <strong>${fmtEuro(lot.startPrice)}</strong> · Offre : <strong style="color:#ffe399;">${fmtEuro(lot.currentBid)}</strong></span>
             <span class="card-sub">${bidderTxt}</span>
           </div>
           <div class="card-actions">
             ${lot.status !== 'open'
-              ? `<button class="btn-secondary" disabled type="button">${lot.status === 'won' ? '✓ Livré dans votre stock' : `Remporté par ${lot.highestBidder || lot.rivalName}`}</button>`
+              ? `<button class="btn-secondary" disabled type="button">${lot.status === 'won' ? wonTxt : `Remporté par ${lot.highestBidder || lot.rivalName}`}</button>`
               : (isLeading
                 ? `<button class="btn-emerald" disabled type="button">✓ Vous êtes en tête (${fmtEuro(lot.currentBid)}) · Attente fin</button>`
                 : `<button class="btn-primary" data-bid="${lot.id}" ${canBid ? '' : 'disabled'} type="button">${canBid ? `🔨 Enchérir ${fmtEuro(nextBid)} (${savePct > 0 ? '-' + savePct + '%' : 'offre'})` : `Manque ${fmtEuro(nextBid - company.cash)}`}</button>`)}
@@ -1191,7 +1268,7 @@ import './engine3d.js?v=18';
     } else {
       const info = document.createElement('div');
       info.className = 'card-sub';
-      info.innerHTML = 'Stock immédiat au prix catalogue — utilisable <strong>en un clic depuis l’onglet Flotte</strong>, même en plein océan !';
+      info.innerHTML = 'Kits de réparation immédiats au prix fixe — utilisables <strong>en un clic depuis l’onglet Flotte</strong>, même en plein océan !';
       body.appendChild(info);
 
       for (const item of D.REPAIR_ITEMS) {
@@ -1245,7 +1322,7 @@ import './engine3d.js?v=18';
           lot.playerEscrow = 0;
         }
       }
-      company.auctions = D.generateAuctionLots(4);
+      company.auctions = D.generateAuctionLots(company, 4);
       D.saveCompany(company);
       renderHQTop();
       renderWorkshopModal();

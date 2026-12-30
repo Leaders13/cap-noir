@@ -158,7 +158,7 @@ export function getAntiFoulingTextures() {
 // 3. SUPERSTRUCTURE & CABIN WINDOWS (Painted Steel + Warm Glowing Emissive)
 // ============================================================================
 export function getCabinWallTextures(isFerry = false) {
-  const key = isFerry ? 'cabin_ferry_v2' : 'cabin_std_v2';
+  const key = isFerry ? 'cabin_ferry_v19' : 'cabin_std_v19';
   if (texCache.has(key)) return texCache.get(key);
 
   const W = 512, H = 256;
@@ -166,21 +166,22 @@ export function getCabinWallTextures(isFerry = false) {
   const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
   const cBump = makeCanvas(W, H), bctx = cBump.getContext('2d');
 
-  // Satin crisp marine white superstructure steel with subtle vertical plating seams
+  // Crisp matte marine off-white welded steel bulkhead with realistic ambient shading
   const baseG = ctx.createLinearGradient(0, 0, 0, H);
-  baseG.addColorStop(0, '#f3f6f9');
-  baseG.addColorStop(1, '#dce3ec');
+  baseG.addColorStop(0, '#eef2f6');
+  baseG.addColorStop(0.55, '#e2e8ef');
+  baseG.addColorStop(1, '#cdd6e0');
   ctx.fillStyle = baseG;
   ctx.fillRect(0, 0, W, H);
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, W, H);
-  bctx.fillStyle = '#8a8a8a';
+  bctx.fillStyle = '#888888';
   bctx.fillRect(0, 0, W, H);
 
-  // Subtle vertical marine panel seams
-  ctx.strokeStyle = 'rgba(30,45,65,0.06)';
+  // Fine vertical marine bulkhead plate seams
+  ctx.strokeStyle = 'rgba(20,34,52,0.065)';
   ctx.lineWidth = 1;
-  for (let x = 0; x < W; x += 32) {
+  for (let x = 0; x < W; x += 42) {
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
   }
 
@@ -188,76 +189,94 @@ export function getCabinWallTextures(isFerry = false) {
   const dh = H / decks;
   for (let d = 0; d < decks; d++) {
     const y0 = d * dh;
-    // Soft realistic deck overhang Ambient Occlusion shadow
-    const ao = ctx.createLinearGradient(0, y0, 0, y0 + dh * 0.28);
-    ao.addColorStop(0, 'rgba(14,24,38,0.34)');
-    ao.addColorStop(1, 'rgba(14,24,38,0)');
+    // Soft realistic deck overhang shadow (AO)
+    const ao = ctx.createLinearGradient(0, y0, 0, y0 + dh * 0.24);
+    ao.addColorStop(0, 'rgba(12,22,36,0.32)');
+    ao.addColorStop(1, 'rgba(12,22,36,0)');
     ctx.fillStyle = ao;
-    ctx.fillRect(0, y0, W, dh * 0.28);
+    ctx.fillRect(0, y0, W, dh * 0.24);
 
-    // Sleek maritime hull accent pinstripe along deck edge
-    ctx.fillStyle = isFerry ? '#1c4d8a' : '#9fb0c4';
-    ctx.fillRect(0, y0 + dh - 5, W, 3);
+    // Subtle horizontal steel deck stiffener shadow line
+    ctx.fillStyle = isFerry ? '#1a497d' : '#b2c0cf';
+    ctx.fillRect(0, y0 + dh - 4, W, 2.5);
 
     if (isFerry) {
-      // MODERN CRUISE-FERRY CONTINUOUS TINTED PANORAMIC GLASS BAND (Not blocky orange squares!)
-      const wy = y0 + dh * 0.30;
-      const wh = dh * 0.38;
-      // Continuous dark marine reflective glass strip
+      // MODERN CRUISE-FERRY CONTINUOUS TINTED GLASS RIBBON + RECESSED BALCONY MULLIONS
+      const wy = y0 + dh * 0.28;
+      const wh = dh * 0.36;
       const gg = ctx.createLinearGradient(0, wy, 0, wy + wh);
-      gg.addColorStop(0, '#0c1b2c');
-      gg.addColorStop(0.45, '#1b3854');
-      gg.addColorStop(0.55, '#2b5276');
-      gg.addColorStop(1, '#091522');
+      gg.addColorStop(0, '#0a1624');
+      gg.addColorStop(0.42, '#1d3d5c');
+      gg.addColorStop(0.54, '#36628a');
+      gg.addColorStop(1, '#08121e');
       ctx.fillStyle = gg;
       ctx.fillRect(0, wy, W, wh);
-      bctx.fillStyle = '#363636';
+      bctx.fillStyle = '#404040';
       bctx.fillRect(0, wy, W, wh);
 
-      // Fine vertical brushed steel mullions + realistic sparse warm cabin lights!
-      const panes = 16;
+      const panes = 18;
       const pw = W / panes;
       for (let i = 0; i < panes; i++) {
         const px = i * pw;
-        ctx.fillStyle = '#cfd8e2';
-        ctx.fillRect(px, wy, 2.2, wh);
-        // Only ~40% of cabins softly illuminated in realistic warm cream (never neon orange!)
+        ctx.fillStyle = 'rgba(200,214,228,0.65)';
+        ctx.fillRect(px, wy, 1.5, wh);
         if (((i * 11 + d * 7) % 5) < 2) {
           const eg = ectx.createLinearGradient(px, wy, px, wy + wh);
-          eg.addColorStop(0, '#5a4326');
-          eg.addColorStop(0.65, '#cfa05c');
-          eg.addColorStop(1, '#ffe4a8');
+          eg.addColorStop(0, '#44321d');
+          eg.addColorStop(0.65, '#c49858');
+          eg.addColorStop(1, '#f5d99c');
           ectx.fillStyle = eg;
-          ectx.fillRect(px + 3, wy + 2, pw - 5, wh - 4);
+          ectx.fillRect(px + 2, wy + 2, pw - 4, wh - 4);
         }
       }
-      // Sleek aluminum top/bottom window trim
-      ctx.fillStyle = '#7e90a4';
-      ctx.fillRect(0, wy - 2, W, 2);
-      ctx.fillRect(0, wy + wh, W, 2);
+      ctx.fillStyle = '#5c7086';
+      ctx.fillRect(0, wy - 1.5, W, 1.5);
+      ctx.fillRect(0, wy + wh, W, 1.5);
     } else {
-      // COMMERCIAL SHIP RECESSED MARINE PORTHOLES & BRIDGE DECK WINDOWS
-      const count = 7;
+      // COMMERCIAL VESSEL SLEEK RECESSED MARINE WINDOWS (Slim, modern, never boxy!)
+      const wy = y0 + dh * 0.36;
+      const wh = dh * 0.21;
+      const count = 8;
       const step = W / count;
       for (let i = 0; i < count; i++) {
-        const wx = i * step + step * 0.24;
-        const wy = y0 + dh * 0.32;
-        const ww = step * 0.44;
-        const wh = dh * 0.30;
-        ctx.fillStyle = '#344658';
-        ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
-        bctx.fillStyle = '#3c3c3c';
-        bctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+        // Leave occasional steel bulkhead space + watertight deck door for authenticity
+        if (i === 3 && d === decks - 1) {
+          const dx = i * step + step * 0.28;
+          ctx.fillStyle = '#cbd4df';
+          ctx.fillRect(dx, y0 + dh * 0.28, step * 0.36, dh * 0.66);
+          ctx.strokeStyle = 'rgba(24,38,54,0.38)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(dx, y0 + dh * 0.28, step * 0.36, dh * 0.66);
+          continue;
+        }
+        const wx = i * step + step * 0.16;
+        const ww = step * 0.56;
+        // Thin dark anodized marine rubber gasket
+        ctx.fillStyle = '#1b2735';
+        ctx.fillRect(wx - 1.5, wy - 1.5, ww + 3, wh + 3);
+        bctx.fillStyle = '#484848';
+        bctx.fillRect(wx - 1, wy - 1, ww + 2, wh + 2);
 
         const gg = ctx.createLinearGradient(wx, wy, wx, wy + wh);
-        gg.addColorStop(0, '#0f2032');
-        gg.addColorStop(0.5, '#244564');
-        gg.addColorStop(1, '#0b1826');
+        gg.addColorStop(0, '#0a1624');
+        gg.addColorStop(0.45, '#254a6c');
+        gg.addColorStop(0.58, '#163048');
+        gg.addColorStop(1, '#08111c');
         ctx.fillStyle = gg;
         ctx.fillRect(wx, wy, ww, wh);
 
-        if (((i * 7 + d * 5) % 3) === 0) {
-          ectx.fillStyle = '#d9ac68';
+        // Diagonal subtle sky specular reflection streak
+        ctx.fillStyle = 'rgba(210,235,255,0.16)';
+        ctx.beginPath();
+        ctx.moveTo(wx + 2, wy);
+        ctx.lineTo(wx + ww * 0.38, wy);
+        ctx.lineTo(wx + ww * 0.18, wy + wh);
+        ctx.lineTo(wx, wy + wh);
+        ctx.closePath();
+        ctx.fill();
+
+        if (((i * 7 + d * 5) % 4) === 0) {
+          ectx.fillStyle = '#d4a662';
           ectx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
         }
       }
@@ -274,66 +293,67 @@ export function getCabinWallTextures(isFerry = false) {
 }
 
 // ============================================================================
-// 4. PANORAMIC BRIDGE GLASS (Tinted Reflective + Glowing Instrument Console)
+// 4. PANORAMIC BRIDGE GLASS (Sleek Reflective Dark Marine Glazing + Thin Mullions!)
 // ============================================================================
 export function getBridgeGlassTextures() {
-  if (texCache.has('bridge_glass')) return texCache.get('bridge_glass');
+  if (texCache.has('bridge_glass_v19')) return texCache.get('bridge_glass_v19');
   const W = 512, H = 128;
   const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
   const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
 
-  ctx.fillStyle = '#0b1826';
+  // Deep reflective polarized bridge glass base
+  const baseG = ctx.createLinearGradient(0, 0, 0, H);
+  baseG.addColorStop(0.0, '#0a1624');
+  baseG.addColorStop(0.38, '#1e3e5c');
+  baseG.addColorStop(0.52, '#2d577e');
+  baseG.addColorStop(0.68, '#11253a');
+  baseG.addColorStop(1.0, '#070f18');
+  ctx.fillStyle = baseG;
   ctx.fillRect(0, 0, W, H);
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, W, H);
 
-  const panes = 7;
+  const panes = 9;
   const pw = W / panes;
   for (let i = 0; i < panes; i++) {
     const x = i * pw;
-    // Glossy dark marine glass gradient
-    const g = ctx.createLinearGradient(x, 0, x, H);
-    g.addColorStop(0, '#102235');
-    g.addColorStop(0.45, '#1d3852');
-    g.addColorStop(1, '#09131e');
-    ctx.fillStyle = g;
-    ctx.fillRect(x + 4, 8, pw - 8, H - 16);
-
-    // Subtle interior warm console & radar green glow
-    const eg = ectx.createLinearGradient(x, H * 0.3, x, H);
-    eg.addColorStop(0, '#442b10');
-    eg.addColorStop(0.7, '#d99846');
-    eg.addColorStop(1, '#ffcf7d');
-    ectx.fillStyle = eg;
-    ectx.fillRect(x + 6, 12, pw - 12, H - 24);
-
-    // Steel window mullion
-    ctx.fillStyle = '#d8e0e8';
-    ctx.fillRect(x, 0, 5, H);
-    ectx.fillStyle = '#000000';
-    ectx.fillRect(x, 0, 5, H);
-
-    // Windshield wiper blade!
-    ctx.strokeStyle = '#111922';
-    ctx.lineWidth = 2.5;
+    // Crisp glossy sky reflection streak on every angled bridge pane
+    ctx.fillStyle = 'rgba(195,228,255,0.14)';
     ctx.beginPath();
-    ctx.moveTo(x + pw * 0.5, 10);
-    ctx.lineTo(x + pw * 0.42, H * 0.65);
-    ctx.stroke();
+    ctx.moveTo(x + 4, 5);
+    ctx.lineTo(x + pw * 0.42, 5);
+    ctx.lineTo(x + pw * 0.22, H - 5);
+    ctx.lineTo(x + 2, H - 5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle bridge console instruments glow (warm amber + faint radar cyan)
+    const eg = ectx.createLinearGradient(x, H * 0.42, x, H);
+    eg.addColorStop(0, '#000000');
+    eg.addColorStop(0.45, i % 3 === 1 ? '#1c5a6c' : '#523414');
+    eg.addColorStop(1, i % 3 === 1 ? '#38b2c8' : '#d69948');
+    ectx.fillStyle = eg;
+    ectx.fillRect(x + 3, H * 0.42, pw - 6, H * 0.50);
+
+    // Ultra-slim dark anodized steel mullion (realistic naval bridge, NOT thick white bars!)
+    ctx.fillStyle = '#18222e';
+    ctx.fillRect(x, 0, 2.5, H);
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(x, 0, 2.5, H);
   }
-  // Top & bottom window frames
-  ctx.fillStyle = '#dde4ec';
-  ctx.fillRect(0, 0, W, 9);
-  ctx.fillRect(0, H - 9, W, 9);
+  // Slim dark rubber top & bottom window sill frames
+  ctx.fillStyle = '#1b2633';
+  ctx.fillRect(0, 0, W, 5);
+  ctx.fillRect(0, H - 5, W, 5);
   ectx.fillStyle = '#000000';
-  ectx.fillRect(0, 0, W, 9);
-  ectx.fillRect(0, H - 9, W, 9);
+  ectx.fillRect(0, 0, W, 5);
+  ectx.fillRect(0, H - 5, W, 5);
 
   const res = {
     map: toTex(cMap, { srgb: true }),
     emissiveMap: toTex(cEm, { srgb: true }),
   };
-  texCache.set('bridge_glass', res);
+  texCache.set('bridge_glass_v19', res);
   return res;
 }
 
@@ -566,50 +586,62 @@ export function createNameplateTexture(name = 'CAP NOIR', bgHex = '#1c3352', fgH
 // 8. HARBOR CONCRETE QUAY & LIGHTHOUSE MASONRY TEXTURES
 // ============================================================================
 export function getConcreteQuayTextures() {
-  if (texCache.has('quay_concrete')) return texCache.get('quay_concrete');
+  if (texCache.has('quay_concrete_v19')) return texCache.get('quay_concrete_v19');
   const W = 512, H = 512;
   const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
   const cBump = makeCanvas(W, H), bctx = cBump.getContext('2d');
 
-  ctx.fillStyle = '#5c646e';
+  // Realistic sunlit weathered coastal harbor concrete (warm light slate, never dark black!)
+  ctx.fillStyle = '#9aa3ad';
   ctx.fillRect(0, 0, W, H);
   bctx.fillStyle = '#808080';
   bctx.fillRect(0, 0, W, H);
 
-  // Concrete slabs + weathered speckles
   for (let y = 0; y < H; y += 64) {
     for (let x = 0; x < W; x += 64) {
       const v = ((x * 7 + y * 13) % 15) - 7;
-      ctx.fillStyle = `rgb(${92 + v}, ${100 + v}, ${110 + v})`;
+      ctx.fillStyle = `rgb(${152 + v}, ${158 + v}, ${164 + v})`;
       ctx.fillRect(x + 1, y + 1, 62, 62);
-      ctx.strokeStyle = 'rgba(20,25,30,0.35)';
+      ctx.strokeStyle = 'rgba(38,46,56,0.28)';
       ctx.strokeRect(x + 0.5, y + 0.5, 63, 63);
-      bctx.strokeStyle = '#505050';
+      bctx.strokeStyle = '#484848';
       bctx.strokeRect(x + 0.5, y + 0.5, 63, 63);
     }
   }
-  for (let i = 0; i < 2600; i++) {
+  for (let i = 0; i < 3200; i++) {
     const x = (i * 193) % W, y = (i * 271) % H;
-    ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.055)';
+    ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.06)' : 'rgba(25,32,40,0.055)';
     ctx.fillRect(x, y, 2, 2);
   }
-  // Yellow-black hazard safety border at quay edge
-  ctx.fillStyle = '#e6b822';
-  ctx.fillRect(0, 0, W, 22);
-  ctx.fillStyle = '#1b2026';
-  for (let x = -24; x < W + 24; x += 36) {
+  // Recessed steel gantry crane rails running parallel to the quay apron
+  for (const ry of [62, 194]) {
+    ctx.fillStyle = '#535c66';
+    ctx.fillRect(0, ry - 4, W, 10);
+    ctx.fillStyle = '#c4ccd4';
+    ctx.fillRect(0, ry, W, 3);
+    bctx.fillStyle = '#303030';
+    bctx.fillRect(0, ry - 4, W, 10);
+  }
+  // Crisp yellow harbor quay safety line & hazard hatching at edge
+  ctx.fillStyle = '#eab308';
+  ctx.fillRect(0, 0, W, 16);
+  ctx.fillStyle = '#1f2937';
+  for (let x = -20; x < W + 20; x += 32) {
     ctx.beginPath();
-    ctx.moveTo(x, 0); ctx.lineTo(x + 18, 0);
-    ctx.lineTo(x + 4, 22); ctx.lineTo(x - 14, 22);
+    ctx.moveTo(x, 0); ctx.lineTo(x + 14, 0);
+    ctx.lineTo(x + 4, 16); ctx.lineTo(x - 10, 16);
     ctx.closePath();
     ctx.fill();
   }
+  // White pedestrian safety corridor line
+  ctx.fillStyle = 'rgba(244,248,252,0.75)';
+  ctx.fillRect(0, 26, W, 3);
 
   const res = {
-    map: toTex(cMap, { srgb: true, repeat: [6, 6] }),
-    bumpMap: toTex(cBump, { srgb: false, repeat: [6, 6] }),
+    map: toTex(cMap, { srgb: true, repeat: [5, 5] }),
+    bumpMap: toTex(cBump, { srgb: false, repeat: [5, 5] }),
   };
-  texCache.set('quay_concrete', res);
+  texCache.set('quay_concrete_v19', res);
   return res;
 }
 
@@ -654,47 +686,58 @@ export function getLighthouseTextures() {
 }
 
 export function getWarehouseTextures() {
-  if (texCache.has('warehouse')) return texCache.get('warehouse');
+  if (texCache.has('warehouse_v19')) return texCache.get('warehouse_v19');
   const W = 512, H = 256;
   const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
   const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
 
-  ctx.fillStyle = '#475566';
+  // Modern sunlit architectural light steel port terminal cladding
+  const wallG = ctx.createLinearGradient(0, 0, 0, H);
+  wallG.addColorStop(0, '#c2ccd6');
+  wallG.addColorStop(0.6, '#9aa7b4');
+  wallG.addColorStop(1, '#788593');
+  ctx.fillStyle = wallG;
   ctx.fillRect(0, 0, W, H);
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, W, H);
 
-  // Corrugated steel cladding
+  // Standing-seam corrugated metal cladding
   for (let x = 0; x < W; x += 6) {
-    ctx.fillStyle = x % 12 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+    ctx.fillStyle = x % 12 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(15,24,36,0.09)';
     ctx.fillRect(x, 0, 3, H);
   }
-  // Upper fascia band
-  ctx.fillStyle = '#1f3a5c';
-  ctx.fillRect(0, 0, W, 38);
-  ctx.fillStyle = '#e09a2b';
-  ctx.fillRect(0, 38, W, 6);
+  // Architectural maritime navy fascia + crisp ochre accent band
+  ctx.fillStyle = '#1b385a';
+  ctx.fillRect(0, 0, W, 34);
+  ctx.fillStyle = '#e5a432';
+  ctx.fillRect(0, 34, W, 5);
 
-  // Glowing upper clerestory office windows + illuminated cargo bays
+  // Reflective upper ribbon windows + numbered roll-up cargo loading bays
   for (let i = 0; i < 6; i++) {
     const x = 18 + i * 82;
-    // Upper strip window
-    ctx.fillStyle = '#ffd584';
-    ctx.fillRect(x, 62, 62, 24);
-    ectx.fillStyle = '#ffbe55';
-    ectx.fillRect(x, 62, 62, 24);
-    // Loading bay door
-    ctx.fillStyle = '#252e3a';
-    ctx.fillRect(x + 4, 130, 54, 126);
+    const wg = ctx.createLinearGradient(0, 56, 0, 80);
+    wg.addColorStop(0, '#14263a');
+    wg.addColorStop(0.5, '#2b4f72');
+    wg.addColorStop(1, '#0e1d2c');
+    ctx.fillStyle = wg;
+    ctx.fillRect(x, 56, 62, 24);
     if (i % 2 === 0) {
-      // Open lit bay!
-      const bg = ctx.createLinearGradient(0, 145, 0, 256);
-      bg.addColorStop(0, '#ffe2a0');
-      bg.addColorStop(1, '#9e6c2a');
+      ectx.fillStyle = '#e0b060';
+      ectx.fillRect(x + 2, 58, 58, 20);
+    }
+    // Steel roll-up dock bay door with horizontal slats
+    ctx.fillStyle = '#334150';
+    ctx.fillRect(x + 4, 126, 54, 130);
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    for (let dy = 134; dy < 252; dy += 10) ctx.fillRect(x + 6, dy, 50, 2);
+    if (i % 3 === 1) {
+      const bg = ctx.createLinearGradient(0, 148, 0, 256);
+      bg.addColorStop(0, '#ffe4a8');
+      bg.addColorStop(1, '#9c6e2c');
       ctx.fillStyle = bg;
-      ctx.fillRect(x + 8, 148, 46, 108);
-      ectx.fillStyle = '#e8a848';
-      ectx.fillRect(x + 8, 148, 46, 108);
+      ctx.fillRect(x + 8, 152, 46, 104);
+      ectx.fillStyle = '#d99e46';
+      ectx.fillRect(x + 8, 152, 46, 104);
     }
   }
 
@@ -702,7 +745,7 @@ export function getWarehouseTextures() {
     map: toTex(cMap, { srgb: true, repeat: [2, 1] }),
     emissiveMap: toTex(cEm, { srgb: true, repeat: [2, 1] }),
   };
-  texCache.set('warehouse', res);
+  texCache.set('warehouse_v19', res);
   return res;
 }
 

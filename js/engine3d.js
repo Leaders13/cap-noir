@@ -10,9 +10,9 @@ import { EffectComposer } from '../vendor/three/EffectComposer.js';
 import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
-import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=18';
-import { createShip3D } from './shipbuilder3d.js?v=18';
-import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=18';
+import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=19';
+import { createShip3D } from './shipbuilder3d.js?v=19';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=19';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -723,6 +723,14 @@ class MaritimeEngine3D {
     }
     this.mooringGroup.visible = false;
     this.scene.add(this.mooringGroup);
+
+    // Taut steel/nylon hawser towline connecting the 3D Assist Tugboat to our vessel!
+    const towMat = new THREE.LineBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.90 });
+    const towGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]);
+    this.tugTowLine = new THREE.Line(towGeo, towMat);
+    this.tugTowLine.visible = false;
+    this.tugTowLine.frustumCulled = false;
+    this.scene.add(this.tugTowLine);
   }
 
   // ==========================================================================
@@ -1676,30 +1684,48 @@ class MaritimeEngine3D {
     this.smokePoints.geometry.attributes.position.needsUpdate = true;
     this.smokePoints.geometry.attributes.color.needsUpdate = true;
 
-    // 6c) Position & Animate 3D Harbor Assist Tugboat alongside vessel!
-    if (this.tugMesh) {
-      const showTug = !this.showroomMode && this.tugAssistActive;
-      this.tugMesh.visible = showTug;
-      if (showTug) {
-        const pushSide = this.harbor.berthSide === 'east' ? -1 : 1;
-        const sideDist = sc.beam * 0.5 + 5.6;
-        const fwdOff = sc.length * 0.14;
-        const tx = b.x + rx * pushSide * sideDist + fx * fwdOff;
-        const tz = b.z + rz * pushSide * sideDist + fz * fwdOff;
-        const tWave = sampleOcean(tx, tz, this.time, ws, this.harbor.x, this.harbor.z);
-        this.tugMesh.position.set(tx, tWave.y + 0.06, tz);
-        // Point tug bow (-Z) inward & slightly forward against the ship's outer flank
-        const dirX = -rx * pushSide * 0.84 + fx * 0.54;
-        const dirZ = -rz * pushSide * 0.84 + fz * 0.54;
-        this.tugMesh.rotation.order = 'YXZ';
-        this.tugMesh.rotation.set(
-          Math.sin(this.time * 2.1) * 0.025,
-          Math.atan2(-dirX, -dirZ),
-          Math.cos(this.time * 1.8) * 0.032
+    // 6c) Position & Scale 3D Harbor Assist Tugboat cleanly off bow-quarter with taut towline!
+    const showTug = !this.showroomMode && this.tugAssistActive && !!this.tugMesh;
+    if (this.tugMesh) this.tugMesh.visible = showTug;
+    if (this.tugTowLine) this.tugTowLine.visible = showTug;
+    if (showTug) {
+      const vL = (this.currentShipMesh && this.currentShipMesh.userData.visualLength) || sc.length;
+      const vB = (this.currentShipMesh && this.currentShipMesh.userData.visualBeam) || sc.beam;
+      const tugScale = Math.min(0.86, Math.max(0.54, vL / 26));
+      this.tugMesh.scale.setScalar(tugScale);
+      const pushSide = this.harbor.berthSide === 'east' ? -1 : 1;
+      const sideDist = vB * 0.5 + 4.4 * tugScale + 3.6;
+      const fwdOff = vL * 0.22;
+      const tx = b.x + rx * pushSide * sideDist + fx * fwdOff;
+      const tz = b.z + rz * pushSide * sideDist + fz * fwdOff;
+      const tWave = sampleOcean(tx, tz, this.time, ws, this.harbor.x, this.harbor.z);
+      this.tugMesh.position.set(tx, tWave.y + 0.04, tz);
+      // Orient escort tug cleanly forward & slightly angled outward pulling/steadying on a taut line
+      const dirX = fx * 0.88 + rx * pushSide * 0.46;
+      const dirZ = fz * 0.88 + rz * pushSide * 0.46;
+      this.tugMesh.rotation.order = 'YXZ';
+      this.tugMesh.rotation.set(
+        Math.sin(this.time * 2.1) * 0.022,
+        Math.atan2(-dirX, -dirZ),
+        Math.cos(this.time * 1.8) * 0.028
+      );
+      if (this.tugMesh.userData && this.tugMesh.userData.radars) {
+        for (const rad of this.tugMesh.userData.radars) rad.rotation.y += 0.05;
+      }
+      if (this.tugTowLine) {
+        const shipPin = new THREE.Vector3(
+          b.x + fx * (vL * 0.34) + rx * pushSide * (vB * 0.40),
+          b.y + Math.max(1.8, vL * 0.085),
+          b.z + fz * (vL * 0.34) + rz * pushSide * (vB * 0.40)
         );
-        if (this.tugMesh.userData && this.tugMesh.userData.radars) {
-          for (const rad of this.tugMesh.userData.radars) rad.rotation.y += 0.05;
-        }
+        const tugPin = new THREE.Vector3(
+          tx - dirX * (3.2 * tugScale),
+          tWave.y + 1.55 * tugScale,
+          tz - dirZ * (3.2 * tugScale)
+        );
+        const midPin = shipPin.clone().lerp(tugPin, 0.5);
+        midPin.y -= 0.48; // realistic catenary sag on hawser
+        this.tugTowLine.geometry.setFromPoints([shipPin, midPin, tugPin]);
       }
     }
 

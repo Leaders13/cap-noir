@@ -18,8 +18,8 @@ import {
   getSkyscraperTextures,
   getCathedralStripedTextures,
   getAsphaltPortTextures,
-} from './textures3d.js?v=18';
-import { createShip3D } from './shipbuilder3d.js?v=18';
+} from './textures3d.js?v=19';
+import { createShip3D } from './shipbuilder3d.js?v=19';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_CYL = new THREE.CylinderGeometry(1, 1, 1, 16);
@@ -395,75 +395,50 @@ export function createDockingGuide3D(harbor, shipClass) {
   const sideSign = harbor.berthSide === 'east' ? 1 : -1;
 
   const zoneGroup = new THREE.Group();
-  zoneGroup.position.set(bx, 0.35, bz);
+  zoneGroup.position.set(bx, 0.22, bz);
   root.add(zoneGroup);
 
-  const colorUniform = { value: new THREE.Color(0x16f58c) };
+  const colorUniform = { value: new THREE.Color(0x10b981) };
   const timeUniform = { value: 0 };
-
-  const curtainMat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    uniforms: { uColor: colorUniform, uTime: timeUniform },
-    vertexShader: `
-      varying vec2 vUv;
-      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
-    `,
-    fragmentShader: `
-      uniform vec3 uColor;
-      uniform float uTime;
-      varying vec2 vUv;
-      void main() {
-        float bottomEdge = smoothstep(0.22, 0.0, vUv.y) * 0.72;
-        float fadeUp = pow(1.0 - vUv.y, 1.85) * 0.38;
-        float scan = smoothstep(0.65, 1.0, sin(vUv.y * 18.0 - uTime * 4.5)) * 0.16 * (1.0 - vUv.y);
-        float pulse = 0.78 + 0.22 * sin(uTime * 3.4);
-        gl_FragColor = vec4(uColor * 1.2, (bottomEdge + fadeUp + scan) * pulse);
-      }
-    `,
-  });
-
-  const wallH = 6.2;
   const hw = zoneW * 0.5, hl = zoneL * 0.5;
-  const addWall = (x, z, w, rotY) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, wallH), curtainMat);
-    m.position.set(x, wallH * 0.5, z);
-    m.rotation.y = rotY;
-    zoneGroup.add(m);
-  };
-  addWall(0, -hl, zoneW, 0);
-  addWall(0,  hl, zoneW, Math.PI);
-  addWall(-hw, 0, zoneL, Math.PI * 0.5);
-  addWall( hw, 0, zoneL, -Math.PI * 0.5);
 
-  const frameMat = new THREE.MeshBasicMaterial({ color: 0x26ff9a, transparent: true, opacity: 0.92 });
-  const barThick = 0.34;
-  addM(zoneGroup, UNIT_BOX, frameMat, [0, 0.15, -hl], [zoneW, barThick, barThick], [0, 0, 0], false);
-  addM(zoneGroup, UNIT_BOX, frameMat, [0, 0.15,  hl], [zoneW, barThick, barThick], [0, 0, 0], false);
-  addM(zoneGroup, UNIT_BOX, frameMat, [-hw, 0.15, 0], [barThick, barThick, zoneL], [0, 0, 0], false);
-  addM(zoneGroup, UNIT_BOX, frameMat, [ hw, 0.15, 0], [barThick, barThick, zoneL], [0, 0, 0], false);
-
-  const pillarMat = new THREE.MeshBasicMaterial({
-    color: 0x26ff9a, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false,
+  // 1) Crisp, Realistic Understated Waterline Berth Perimeter Frame (ECDIS-style, zero neon walls!)
+  const frameMat = new THREE.MeshBasicMaterial({
+    color: 0x10b981, transparent: true, opacity: 0.62, depthWrite: false,
   });
-  for (const [cx, cz] of [[-hw, -hl], [hw, -hl], [-hw, hl], [hw, hl]]) {
-    addM(zoneGroup, UNIT_CYL, pillarMat, [cx, 11.5, cz], [0.28, 23.0, 0.28], [0, 0, 0], false);
-    addHalo(zoneGroup, 0x22ff90, [cx, 22.5, cz], 6.2, 0.95);
+  const barT = 0.16;
+  const cornerLen = Math.min(4.2, zoneW * 0.42);
+  // Subtle corner L-brackets + slim dashed-feel perimeter lines on water
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      addM(zoneGroup, UNIT_BOX, frameMat, [sx * (hw - cornerLen * 0.5), 0.12, sz * hl], [cornerLen, 0.08, barT], [0, 0, 0], false);
+      addM(zoneGroup, UNIT_BOX, frameMat, [sx * hw, 0.12, sz * (hl - cornerLen * 0.5)], [barT, 0.08, cornerLen], [0, 0, 0], false);
+    }
   }
-  const markerGeo = new THREE.OctahedronGeometry(2.2, 0);
-  const markerMat = new THREE.MeshBasicMaterial({ color: 0x2eff98, transparent: true, opacity: 0.9 });
-  const berthMarker = new THREE.Mesh(markerGeo, markerMat);
-  berthMarker.position.set(0, 17.5, 0);
-  zoneGroup.add(berthMarker);
-  addHalo(zoneGroup, 0x26ff9a, [0, 17.5, 0], 11.0, 0.9);
+  const edgeMat = new THREE.MeshBasicMaterial({
+    color: 0x10b981, transparent: true, opacity: 0.30, depthWrite: false,
+  });
+  addM(zoneGroup, UNIT_BOX, edgeMat, [-hw, 0.10, 0], [0.09, 0.05, zoneL], [0, 0, 0], false);
+  addM(zoneGroup, UNIT_BOX, edgeMat, [ hw, 0.10, 0], [0.09, 0.05, zoneL], [0, 0, 0], false);
 
+  // 2) Two Realistic Dockside Alignment Stanchions on the Quay Edge marking Bow & Stern Berth Limits
+  const postMetal = new THREE.MeshStandardMaterial({ color: 0x2a3542, roughness: 0.45, metalness: 0.65 });
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+  const quayEdgeLocalX = (harbor.x + sideSign * 38.6) - bx;
+  const berthBeacons = [];
+  for (const sz of [-hl * 0.88, hl * 0.88]) {
+    addM(zoneGroup, UNIT_CYL, postMetal, [quayEdgeLocalX, 4.3, sz], [0.10, 2.8, 0.10], [0, 0, 0], false);
+    addM(zoneGroup, UNIT_BOX, postMetal, [quayEdgeLocalX, 5.5, sz], [0.22, 0.72, 0.22], [0, 0, 0], false);
+    addM(zoneGroup, UNIT_SPH, beaconMat, [quayEdgeLocalX, 5.95, sz], [0.18, 0.18, 0.18], [0, 0, 0], false);
+    const h = addHalo(zoneGroup, 0x10b981, [quayEdgeLocalX, 5.95, sz], 3.2, 0.65);
+    berthBeacons.push(h);
+  }
+
+  // 3) Subtle Translucent Waterline Berth Projection Pad (Tasteful Maritime Telemetry, never loud!)
   const floorMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
     uniforms: { uColor: colorUniform, uTime: timeUniform },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
@@ -472,44 +447,46 @@ export function createDockingGuide3D(harbor, shipClass) {
       varying vec2 vUv;
       void main() {
         float xDist = abs(vUv.x - 0.5) * 2.0;
-        float chev = fract(vUv.y * 4.0 + xDist * 0.65 - uTime * 0.95);
-        float chevMask = smoothstep(0.08, 0.18, chev) * smoothstep(0.42, 0.30, chev) * smoothstep(0.95, 0.72, xDist);
-        float border = smoothstep(0.84, 0.98, max(xDist, abs(vUv.y - 0.5) * 2.0));
-        gl_FragColor = vec4(uColor * 1.15, 0.16 + chevMask * 0.56 + border * 0.62);
+        float yDist = abs(vUv.y - 0.5) * 2.0;
+        float border = smoothstep(0.90, 0.99, max(xDist, yDist));
+        float centerLine = smoothstep(0.06, 0.0, xDist) * smoothstep(0.85, 0.65, yDist) * 0.35;
+        float pulse = 0.78 + 0.22 * sin(uTime * 2.2);
+        float alpha = (0.07 + border * 0.34 + centerLine) * pulse;
+        gl_FragColor = vec4(uColor, alpha);
       }
     `,
   });
-  const floorPad = new THREE.Mesh(new THREE.PlaneGeometry(zoneW - 0.4, zoneL - 0.4), floorMat);
+  const floorPad = new THREE.Mesh(new THREE.PlaneGeometry(zoneW - 0.2, zoneL - 0.2), floorMat);
   floorPad.rotation.x = -Math.PI * 0.5;
-  floorPad.position.y = 0.45;
+  floorPad.position.y = 0.18;
   zoneGroup.add(floorPad);
 
-  // Floating Approach Path Chevrons curving LEFT (West berth) OR RIGHT (East berth)!
+  // 4) Slim Understated Nautical Approach Channel Markers skimming cleanly over the water!
   const pathPoints = [
-    new THREE.Vector3(0, 1.65, -24),
-    new THREE.Vector3(0, 1.65, -52),
-    new THREE.Vector3(0, 1.65, -80),
-    new THREE.Vector3(sideSign * 4, 1.65, -108),
-    new THREE.Vector3(sideSign * 16, 1.65, -130),
-    new THREE.Vector3(bx - sideSign * 2, 1.65, -146),
+    new THREE.Vector3(0, 0.65, -28),
+    new THREE.Vector3(0, 0.65, -58),
+    new THREE.Vector3(0, 0.65, -88),
+    new THREE.Vector3(sideSign * 5, 0.65, -114),
+    new THREE.Vector3(sideSign * 16, 0.65, -134),
+    new THREE.Vector3(bx - sideSign * 2, 0.65, -148),
   ];
   const chevrons = [];
   const chevShape = new THREE.Shape();
-  chevShape.moveTo(0, 3.4);
-  chevShape.lineTo(3.8, -1.8);
-  chevShape.lineTo(2.0, -1.8);
-  chevShape.lineTo(0, 1.0);
-  chevShape.lineTo(-2.0, -1.8);
-  chevShape.lineTo(-3.8, -1.8);
+  chevShape.moveTo(0, 2.0);
+  chevShape.lineTo(2.1, -0.9);
+  chevShape.lineTo(1.35, -0.9);
+  chevShape.lineTo(0, 0.9);
+  chevShape.lineTo(-1.35, -0.9);
+  chevShape.lineTo(-2.1, -0.9);
   chevShape.closePath();
   const chevGeo = new THREE.ShapeGeometry(chevShape);
   chevGeo.rotateX(-Math.PI * 0.5);
 
   for (let i = 0; i < pathPoints.length; i++) {
     const p = pathPoints[i];
-    const next = i < pathPoints.length - 1 ? pathPoints[i + 1] : new THREE.Vector3(bx, 1.65, bz);
+    const next = i < pathPoints.length - 1 ? pathPoints[i + 1] : new THREE.Vector3(bx, 0.65, bz);
     const mat = new THREE.MeshBasicMaterial({
-      color: 0x26ff9a, transparent: true, opacity: 0.78, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+      color: 0x34d399, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false,
     });
     const m = new THREE.Mesh(chevGeo, mat);
     m.position.copy(p);
@@ -524,20 +501,19 @@ export function createDockingGuide3D(harbor, shipClass) {
       timeUniform.value = time;
       root.visible = !moored;
       if (moored) return;
-      let targetHex = 0x1ae898;
-      if (telemetry && telemetry.ready) targetHex = 0x2aff6a;
-      else if (telemetry && telemetry.nearZone) targetHex = 0xffb824;
+      let targetHex = 0x10b981;
+      if (telemetry && telemetry.ready) targetHex = 0x22c55e;
+      else if (telemetry && telemetry.nearZone) targetHex = 0xf59e0b;
       colorUniform.value.setHex(targetHex);
       frameMat.color.setHex(targetHex);
-      pillarMat.color.setHex(targetHex);
-      markerMat.color.setHex(targetHex);
-      berthMarker.rotation.y = time * 1.8;
-      berthMarker.position.y = 17.5 + Math.sin(time * 2.6) * 1.4;
+      edgeMat.color.setHex(targetHex);
+      beaconMat.color.setHex(targetHex);
+      for (const h of berthBeacons) h.material.color.setHex(targetHex);
       for (let i = 0; i < chevrons.length; i++) {
         const ch = chevrons[i];
-        const wave = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(time * 3.8 - ch.userData.phase), 2.0);
+        const wave = 0.16 + 0.34 * Math.pow(0.5 + 0.5 * Math.sin(time * 2.8 - ch.userData.phase), 2.0);
         ch.material.opacity = (telemetry && telemetry.nearZone) ? wave * 0.25 : wave;
-        ch.position.y = 1.55 + Math.sin(time * 2.2 + i) * 0.22;
+        ch.position.y = 0.62 + Math.sin(time * 1.8 + i) * 0.10;
       }
     },
   };
@@ -799,9 +775,24 @@ export function createHarbor3D(portId, hx, hz) {
   addM(g, UNIT_BOX, quayMat, [46, qH * 0.5 - 0.5, -6], [16, qH + 1.0, 98]);
   addM(g, UNIT_BOX, asphaltMat, [46, qH + 0.04, -6], [15.4, 0.08, 97.2], [0, 0, 0], false);
 
-  // Breakwater Entrance Arms (SW & SE)
+  // Breakwater Entrance Arms (SW & SE) + Natural Granite Armor-Stone Rip-Rap!
   addM(g, UNIT_BOX, quayMat, [-34, qH * 0.5 - 0.5, 41], [24, qH + 1.0, 8]);
   addM(g, UNIT_BOX, quayMat, [ 34, qH * 0.5 - 0.5, 41], [24, qH + 1.0, 8]);
+  const ripRapMat = new THREE.MeshStandardMaterial({ color: 0x5c6066, roughness: 0.94, flatShading: true });
+  const rockGeo = new THREE.DodecahedronGeometry(1.75, 0);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 9; i++) {
+      const rx = s * (23.5 + i * 2.8);
+      const rz = 45.8 + (i % 2) * 0.9;
+      const rk = new THREE.Mesh(rockGeo, ripRapMat);
+      rk.position.set(rx, 0.85 + (i % 3) * 0.25, rz);
+      rk.scale.set(1.2 + (i % 3) * 0.22, 0.72 + (i % 2) * 0.2, 1.15);
+      rk.rotation.set(i * 0.7, i * 1.1, i * 0.4);
+      rk.castShadow = true;
+      rk.receiveShadow = true;
+      g.add(rk);
+    }
+  }
 
   // Crisp Yellow Safety Curb Line along the Active Berth Quay
   const berthEdgeX = berthSign * 38.4;
@@ -810,63 +801,86 @@ export function createHarbor3D(portId, hx, hz) {
   // Glowing Quay-Wall LED Berthing Approach Display Board (Real Maritime Docking Aid!)
   const boardGroup = new THREE.Group();
   boardGroup.position.set(berthSign * 40.4, qH, -6);
-  addM(boardGroup, UNIT_CYL, darkMetal, [0, 2.2, -2.6], [0.18, 4.4, 0.18]);
-  addM(boardGroup, UNIT_CYL, darkMetal, [0, 2.2,  2.6], [0.18, 4.4, 0.18]);
-  addM(boardGroup, UNIT_BOX, darkMetal, [0, 4.4, 0], [0.65, 2.8, 6.8]);
-  const berthLedMat = new THREE.MeshBasicMaterial({ color: 0x1ae898 });
-  addM(boardGroup, UNIT_BOX, berthLedMat, [-berthSign * 0.36, 4.4, 0], [0.08, 2.1, 6.0], [0, 0, 0], false);
-  const boardHalo = addHalo(boardGroup, 0x1ae898, [-berthSign * 0.6, 4.4, 0], 11.5, 0.72);
-  addM(boardGroup, UNIT_SPH, berthLedMat, [0, 6.05, -2.4], [0.24, 0.24, 0.24], [0, 0, 0], false);
-  addM(boardGroup, UNIT_SPH, berthLedMat, [0, 6.05,  2.4], [0.24, 0.24, 0.24], [0, 0, 0], false);
+  addM(boardGroup, UNIT_CYL, darkMetal, [0, 2.2, -2.6], [0.16, 4.4, 0.16]);
+  addM(boardGroup, UNIT_CYL, darkMetal, [0, 2.2,  2.6], [0.16, 4.4, 0.16]);
+  addM(boardGroup, UNIT_BOX, darkMetal, [0, 4.4, 0], [0.55, 2.4, 6.4]);
+  const berthLedMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+  addM(boardGroup, UNIT_BOX, berthLedMat, [-berthSign * 0.30, 4.4, 0], [0.06, 1.7, 5.6], [0, 0, 0], false);
+  const boardHalo = addHalo(boardGroup, 0x10b981, [-berthSign * 0.5, 4.4, 0], 6.5, 0.45);
+  addM(boardGroup, UNIT_SPH, berthLedMat, [0, 5.85, -2.4], [0.18, 0.18, 0.18], [0, 0, 0], false);
+  addM(boardGroup, UNIT_SPH, berthLedMat, [0, 5.85,  2.4], [0.18, 0.18, 0.18], [0, 0, 0], false);
   g.add(boardGroup);
 
   // Black Rubber Marine Fenders + Yellow Mooring Bollards along Both Inner Quays
   for (let z = -44; z <= 32; z += 9.5) {
     for (const s of [-1, 1]) {
       addM(g, UNIT_BOX, rubberMat, [s * 37.65, 1.55, z], [0.75, 2.2, 1.55]);
-      addM(g, UNIT_CYL, bollardMat, [s * 39.2, qH + 0.42, z], [0.32, 0.85, 0.32]);
-      addM(g, UNIT_CYL, bollardMat, [s * 39.2, qH + 0.84, z], [0.44, 0.16, 0.44]);
+      addM(g, UNIT_CYL, bollardMat, [s * 39.2, qH + 0.42, z], [0.30, 0.82, 0.30]);
+      addM(g, UNIT_CYL, bollardMat, [s * 39.2, qH + 0.82, z], [0.42, 0.14, 0.42]);
     }
   }
   for (let x = -30; x <= 30; x += 12) {
     addM(g, UNIT_BOX, rubberMat, [x, 1.55, -50.65], [1.6, 2.2, 0.75]);
-    addM(g, UNIT_CYL, bollardMat, [x, qH + 0.42, -52.2], [0.32, 0.85, 0.32]);
+    addM(g, UNIT_CYL, bollardMat, [x, qH + 0.42, -52.2], [0.30, 0.82, 0.30]);
   }
 
-  // Pierhead Red (Port) & Green (Starboard) Entrance Navigation Beacons
-  addM(g, UNIT_CYL, whiteMat, [-22.5, qH + 2.2, 41], [0.42, 4.4, 0.42]);
-  addM(g, UNIT_SPH, glowRed, [-22.5, qH + 4.5, 41], [0.45, 0.45, 0.45], [0, 0, 0], false);
-  addHalo(g, 0xff2824, [-22.5, qH + 4.5, 41], 6.0, 0.9);
+  // Authentic Painted Masonry Pierhead Entrance Light Towers (Port Red / Starboard Green!)
+  const pierRedMat = new THREE.MeshStandardMaterial({ color: 0xc22b26, roughness: 0.48 });
+  const pierGreenMat = new THREE.MeshStandardMaterial({ color: 0x16804a, roughness: 0.48 });
+  for (const [px, topMat, glowMat, haloHex] of [
+    [-22.5, pierRedMat, glowRed, 0xff2824],
+    [ 22.5, pierGreenMat, glowGreen, 0x22ff78],
+  ]) {
+    addM(g, new THREE.CylinderGeometry(1.15, 1.45, 2.4, 8), whiteMat, [px, qH + 1.2, 41]);
+    addM(g, new THREE.CylinderGeometry(0.95, 1.12, 2.6, 8), topMat, [px, qH + 3.7, 41]);
+    addM(g, new THREE.CylinderGeometry(1.22, 1.22, 0.24, 8), whiteMat, [px, qH + 5.1, 41]);
+    addM(g, new THREE.CylinderGeometry(0.62, 0.62, 1.1, 8), glowMat, [px, qH + 5.75, 41], [1, 1, 1], [0, 0, 0], false);
+    addM(g, new THREE.ConeGeometry(0.85, 0.85, 8), topMat, [px, qH + 6.65, 41]);
+    addHalo(g, haloHex, [px, qH + 5.75, 41], 6.4, 0.88);
+  }
 
-  addM(g, UNIT_CYL, whiteMat, [22.5, qH + 2.2, 41], [0.42, 4.4, 0.42]);
-  addM(g, UNIT_SPH, glowGreen, [22.5, qH + 4.5, 41], [0.45, 0.45, 0.45], [0, 0, 0], false);
-  addHalo(g, 0x22ff78, [22.5, qH + 4.5, 41], 6.0, 0.9);
-
-  // Sleek Warm Sodium Quay Street Lamps (Low-profile, real port atmosphere!)
+  // Sleek Warm Sodium Quay Street Lamps + REAL Warm Harbor Apron Floodlight PointLights!
+  const quayLights = [];
   for (const lz of [-36, -12, 12, 30]) {
     for (const s of [-1, 1]) {
       const lx = s * 42.5;
       addM(g, UNIT_CYL, darkMetal, [lx, qH + 4.8, lz], [0.14, 9.6, 0.14]);
       addM(g, UNIT_BOX, darkMetal, [lx - s * 0.9, qH + 9.5, lz], [1.9, 0.18, 0.35]);
       addM(g, UNIT_BOX, glowAmber, [lx - s * 1.5, qH + 9.35, lz], [0.55, 0.12, 0.28], [0, 0, 0], false);
-      addHalo(g, 0xffce73, [lx - s * 1.5, qH + 9.2, lz], 7.0, 0.72);
+      addHalo(g, 0xffce73, [lx - s * 1.5, qH + 9.2, lz], 6.8, 0.68);
     }
   }
+  for (const [qx, qz] of [[berthSign * 36, -18], [berthSign * 36, 14], [oppSign * 36, -6]]) {
+    const ql = new THREE.PointLight(0xffcf88, 28, 62, 1.35);
+    ql.position.set(qx, qH + 11.5, qz);
+    ql.userData.baseIntensity = 28;
+    g.add(ql);
+    quayLights.push(ql);
+  }
 
-  // 3) SIDE-MOUNTED ANIMATED STS GANTRY CRANES & CONTAINER STACKS (Center Panorama 100% Open!)
+  // 3) SIDE-MOUNTED ANIMATED STS GANTRY CRANES, WAREHOUSE & CONTAINER STACKS
   const craneRotY = isEast ? Math.PI : 0;
   addSTSGantryCrane(g, craneMat, whiteMat, darkMetal, glowRed, berthSign * 47.0, qH, -24, craneRotY, craneTrolleys);
   addSTSGantryCrane(g, craneMat, whiteMat, darkMetal, glowRed, berthSign * 47.0, qH,  14, craneRotY, craneTrolleys);
+
+  // Architectural Port Terminal Logistics Warehouse on Opposite Outer Apron
+  const whTex = getWarehouseTextures();
+  const whMat = new THREE.MeshStandardMaterial({
+    map: whTex.map, emissive: new THREE.Color(0xffc870), emissiveMap: whTex.emissiveMap, emissiveIntensity: 0.45, roughness: 0.56, metalness: 0.22,
+  });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x62707e, roughness: 0.55, metalness: 0.42 });
+  addM(g, UNIT_BOX, whMat, [oppSign * 50.8, qH + 3.8, -36], [7.2, 7.6, 28.0]);
+  addM(g, UNIT_BOX, roofMat, [oppSign * 50.8, qH + 7.75, -36], [7.8, 0.35, 28.8]);
 
   // Realistic 40ft Container Stacks tucked neatly along the outer apron edge
   const lineCount = getContainerLineCount();
   const cMats = [];
   for (let i = 0; i < lineCount; i++) {
     const ct = getContainerTextures(i);
-    cMats.push(new THREE.MeshStandardMaterial({ map: ct.map, bumpMap: ct.bumpMap, bumpScale: 0.04, roughness: 0.62, metalness: 0.28 }));
+    cMats.push(new THREE.MeshStandardMaterial({ map: ct.map, bumpMap: ct.bumpMap, bumpScale: 0.04, roughness: 0.58, metalness: 0.28 }));
   }
   const stackPositions = [
-    [oppSign * 47, -28], [oppSign * 47, -18], [oppSign * 47, -8], [oppSign * 47, 10], [oppSign * 47, 20],
+    [oppSign * 47.5, -14], [oppSign * 47.5, -4], [oppSign * 47.5, 10], [oppSign * 47.5, 20],
     [berthSign * 50.5, -42], [berthSign * 50.5, 28],
   ];
   stackPositions.forEach(([sx, sz], idx) => {
@@ -887,41 +901,83 @@ export function createHarbor3D(portId, hx, hz) {
   addM(capGroup, UNIT_BOX, whiteMat, [0, 11.4, 0], [7.2, 0.45, 7.2]);
   const hRadar = new THREE.Group();
   hRadar.position.set(0, 12.6, 0);
-  addM(hRadar, UNIT_CYL, darkMetal, [0, -0.5, 0], [0.22, 1.0, 0.22], [0, 0, 0], false);
-  addM(hRadar, UNIT_BOX, whiteMat, [0, 0, 0], [3.6, 0.30, 0.35], [0, 0, 0], false);
+  addM(hRadar, UNIT_CYL, darkMetal, [0, -0.5, 0], [0.20, 1.0, 0.20], [0, 0, 0], false);
+  addM(hRadar, UNIT_BOX, whiteMat, [0, 0, 0], [3.6, 0.26, 0.32], [0, 0, 0], false);
   capGroup.add(hRadar);
   harborRadars.push(hRadar);
   // Orange-white port windsock pole
   addM(capGroup, UNIT_CYL, whiteMat, [4.2, 3.2, 2.0], [0.08, 6.4, 0.08], [0, 0, 0], false);
   const sockMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55 });
-  addM(capGroup, new THREE.ConeGeometry(0.32, 2.2, 10), sockMat, [5.1, 6.1, 2.0], [1, 1, 1], [0, 0, -Math.PI * 0.46], false);
+  addM(capGroup, new THREE.ConeGeometry(0.30, 2.1, 10), sockMat, [5.1, 6.1, 2.0], [1, 1, 1], [0, 0, -Math.PI * 0.46], false);
   g.add(capGroup);
 
-  // 3c) MOVING 3D PORT CONTAINER TRUCKS DRIVING ALONG THE QUAY APRONS!
-  const cabMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.42, metalness: 0.3 });
+  // 3c) MOVING 3D PORT SEMI-TRAILER CONTAINER TRUCKS (With Rubber Wheels & Dark Cab Glass!)
+  const cabMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.38, metalness: 0.32 });
+  const cabGlassMat = new THREE.MeshStandardMaterial({ color: 0x0f1f30, roughness: 0.12, metalness: 0.55 });
   const headMat = new THREE.MeshBasicMaterial({ color: 0xfff4c2 });
   for (let i = 0; i < 2; i++) {
     const tr = new THREE.Group();
     const laneX = (i === 0 ? oppSign : berthSign) * 41.2;
-    addM(tr, UNIT_BOX, darkMetal, [0, 0.65, 0], [1.9, 0.55, 7.6]);
-    addM(tr, UNIT_BOX, cabMat, [0, 1.55, 3.0], [1.95, 1.55, 1.85]);
-    addM(tr, UNIT_BOX, cMats[i % cMats.length], [0, 2.05, -0.8], [1.95, 2.15, 5.4]);
-    addM(tr, UNIT_BOX, headMat, [-0.65, 1.15, 3.96], [0.32, 0.22, 0.08], [0, 0, 0], false);
-    addM(tr, UNIT_BOX, headMat, [ 0.65, 1.15, 3.96], [0.32, 0.22, 0.08], [0, 0, 0], false);
-    addHalo(tr, 0xffc83d, [0, 2.55, 3.0], 3.2, 0.78);
-    tr.position.set(laneX, qH + 0.08, -20 + i * 32);
+    // Skeletal trailer chassis frame
+    addM(tr, UNIT_BOX, darkMetal, [0, 0.72, -0.4], [1.78, 0.34, 7.6]);
+    // Rubber wheels (3 axles!)
+    for (const wz of [-2.8, -1.5, 2.7]) {
+      for (const wx of [-0.92, 0.92]) {
+        addM(tr, UNIT_CYL, rubberMat, [wx, 0.42, wz], [0.42, 0.28, 0.42], [0, 0, Math.PI * 0.5], false);
+      }
+    }
+    // Sleek cab with dark wrap windshield + roof fairing
+    addM(tr, UNIT_BOX, cabMat, [0, 1.48, 2.85], [1.90, 1.48, 1.75]);
+    addM(tr, UNIT_BOX, cabGlassMat, [0, 1.72, 3.74], [1.74, 0.56, 0.06], [0, 0, 0], false);
+    addM(tr, UNIT_BOX, whiteMat, [0, 2.34, 2.65], [1.78, 0.26, 1.25], [-0.22, 0, 0], false);
+    // Detailed 20ft corrugated shipping container on trailer
+    addM(tr, UNIT_BOX, cMats[i % cMats.length], [0, 1.98, -0.85], [1.92, 2.10, 5.2]);
+    addM(tr, UNIT_BOX, headMat, [-0.65, 1.05, 3.76], [0.28, 0.18, 0.06], [0, 0, 0], false);
+    addM(tr, UNIT_BOX, headMat, [ 0.65, 1.05, 3.76], [0.28, 0.18, 0.06], [0, 0, 0], false);
+    addHalo(tr, 0xffc83d, [0, 2.55, 2.85], 2.4, 0.68);
+    tr.position.set(laneX, qH + 0.04, -20 + i * 32);
     g.add(tr);
     quayTrucks.push({ mesh: tr, x: laneX, zMin: -42, zMax: 28, speed: (i === 0 ? 5.2 : 4.4), dir: i === 0 ? 1 : -1, z: -20 + i * 32 });
   }
 
-  // 3d) CRUISING 3D HARBOR PILOT LAUNCH / VEDETTE PATROLLING THE OUTER ENTRANCE!
+  // 3d) SCULPTED V-HULL HARBOR PILOT LAUNCH / VEDETTE RIB (Pointed Bow + Inflatable Collar + Raked Glass Cabin!)
   const pilotLaunch = new THREE.Group();
-  const launchHullMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45, metalness: 0.15 });
-  addM(pilotLaunch, UNIT_BOX, launchHullMat, [0, 0.45, 0], [2.4, 0.95, 6.8]);
-  addM(pilotLaunch, UNIT_BOX, whiteMat, [0, 1.45, -0.5], [1.85, 1.25, 2.8]);
-  addM(pilotLaunch, UNIT_BOX, glowAmber, [0, 1.60, 0.92], [1.45, 0.55, 0.08], [0, 0, 0], false);
-  addHalo(pilotLaunch, 0xffe28a, [0, 2.35, -0.5], 3.8, 0.72);
-  pilotLaunch.position.set(0, 0.05, 56);
+  const launchHullShape = new THREE.Shape();
+  launchHullShape.moveTo(0, 3.8); // sharp pointed bow (+Z)
+  launchHullShape.quadraticCurveTo(1.22, 1.8, 1.18, -0.6);
+  launchHullShape.lineTo(1.06, -3.4);
+  launchHullShape.lineTo(-1.06, -3.4);
+  launchHullShape.lineTo(-1.18, -0.6);
+  launchHullShape.quadraticCurveTo(-1.22, 1.8, 0, 3.8);
+  const launchHullGeo = new THREE.ExtrudeGeometry(launchHullShape, {
+    depth: 0.78, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.08, bevelSegments: 2, curveSegments: 10,
+  });
+  launchHullGeo.rotateX(Math.PI * 0.5); // maps shape +Y -> +Z (forward!) and depth -> -Y
+  const launchHullMat = new THREE.MeshPhysicalMaterial({ color: 0xea580c, roughness: 0.34, metalness: 0.18, clearcoat: 0.45 });
+  const lhMesh = new THREE.Mesh(launchHullGeo, launchHullMat);
+  lhMesh.position.y = 0.76;
+  lhMesh.castShadow = true;
+  pilotLaunch.add(lhMesh);
+  // Black heavy-duty rubber RIB fender strake wrapping bow & gunwales
+  const collarGeo = new THREE.ExtrudeGeometry(launchHullShape, { depth: 0.22, bevelEnabled: false, curveSegments: 10 });
+  collarGeo.rotateX(Math.PI * 0.5);
+  const collarMesh = new THREE.Mesh(collarGeo, rubberMat);
+  collarMesh.scale.set(1.06, 1.0, 1.03);
+  collarMesh.position.y = 0.80;
+  pilotLaunch.add(collarMesh);
+  // Streamlined White Wheelhouse + Forward-Raked Dark Marine Glass Windshield + Radar Arch
+  addM(pilotLaunch, UNIT_BOX, whiteMat, [0, 1.24, -0.55], [1.48, 0.82, 2.35]);
+  const lWind = addM(pilotLaunch, UNIT_BOX, cabGlassMat, [0, 1.44, 0.62], [1.38, 0.54, 0.16], [-0.26, 0, 0], false);
+  addM(pilotLaunch, UNIT_BOX, cabGlassMat, [-0.75, 1.42, -0.35], [0.06, 0.42, 1.55], [0, 0, 0], false);
+  addM(pilotLaunch, UNIT_BOX, cabGlassMat, [ 0.75, 1.42, -0.35], [0.06, 0.42, 1.55], [0, 0, 0], false);
+  addM(pilotLaunch, UNIT_BOX, whiteMat, [0, 1.72, -0.62], [1.56, 0.12, 2.48]);
+  // Aft radar arch + white/red pilot identification lights
+  addBeamStrut(pilotLaunch, whiteMat, [-0.66, 1.72, -1.65], [-0.46, 2.48, -1.95], 0.06);
+  addBeamStrut(pilotLaunch, whiteMat, [ 0.66, 1.72, -1.65], [ 0.46, 2.48, -1.95], 0.06);
+  addBeamStrut(pilotLaunch, whiteMat, [-0.48, 2.48, -1.95], [ 0.48, 2.48, -1.95], 0.06);
+  addM(pilotLaunch, UNIT_SPH, glowAmber, [0, 2.66, -1.95], [0.12, 0.12, 0.12], [0, 0, 0], false);
+  addHalo(pilotLaunch, 0xffe28a, [0, 2.66, -1.95], 2.8, 0.65);
+  pilotLaunch.position.set(0, 0.05, 58);
   g.add(pilotLaunch);
 
   // Subtle spinning offshore wind turbines on the outer left flank for Rotterdam & Le Havre!
@@ -992,6 +1048,8 @@ export function createHarbor3D(portId, hx, hz) {
       if (aiMesh && aiMesh.userData && aiMesh.userData.updateLighting) {
         aiMesh.userData.updateLighting(mode);
       }
+      const qMult = mode === 2 ? 1.55 : mode === 0 ? 1.05 : 0.15;
+      for (const ql of quayLights) ql.intensity = (ql.userData.baseIntensity || 28) * qMult;
       g.traverse((obj) => {
         if (obj.isSprite && obj.userData && obj.userData.isLightHalo) {
           const mult = mode === 2 ? 1.15 : mode === 0 ? 0.65 : 0.14;

@@ -1048,84 +1048,53 @@ window.CAP_DATA = (() => {
       id: 'hull_kit',
       icon: '🧰',
       name: 'Kit Coque & Carénage',
-      short: 'Coque +30 %',
+      label: 'Kit Coque & Carénage',
+      short: 'Coque +35 %',
       price: 1200,
-      effects: { hull: 30 },
-      desc: 'Plaques d’acier, résine marine & antifouling : répare +30 % de coque partout (même en mer).',
+      target: 'hull',
+      restore: 35,
+      effects: { hull: 35 },
+      desc: 'Plaques d’acier, résine marine & antifouling : répare +35 % de coque partout (même en mer).',
     },
     {
       id: 'engine_kit',
       icon: '⚙️',
       name: 'Pièces Moteur & Injecteurs',
-      short: 'Moteurs +35 %',
+      label: 'Pièces Moteur & Injecteurs',
+      short: 'Moteurs +40 %',
       price: 1600,
-      effects: { engineHealth: 35 },
-      desc: 'Injecteurs, filtres et joints haute pression : restaure +35 % d’état moteur partout.',
+      target: 'engine',
+      restore: 40,
+      effects: { engineHealth: 40 },
+      desc: 'Injecteurs, filtres et joints haute pression : restaure +40 % d’état moteur partout.',
     },
     {
       id: 'thruster_kit',
       icon: '🎛️',
       name: 'Module Propulseurs & Radar',
-      short: 'Prop. +40 %',
+      label: 'Module Propulseurs & Radar',
+      short: 'Prop. +45 %',
       price: 1400,
-      effects: { thrusterHealth: 40 },
-      desc: 'Vérins hydrauliques & capteurs passerelle : restaure +40 % de réactivité propulseurs.',
+      target: 'thruster',
+      restore: 45,
+      effects: { thrusterHealth: 45 },
+      desc: 'Vérins hydrauliques & capteurs passerelle : restaure +45 % de réactivité propulseurs.',
     },
     {
       id: 'master_crate',
       icon: '🔧',
       name: 'Caisse Atelier Naval Complète',
+      label: 'Caisse Atelier Naval Complète',
       short: 'Tout +35 %',
       price: 3600,
+      target: 'all',
+      restore: 35,
       effects: { hull: 35, engineHealth: 35, thrusterHealth: 35 },
       desc: 'Lot complet d’urgence : répare +35 % Coque, Moteurs et Propulseurs en un seul clic !',
     },
   ];
 
   const getRepairItem = (id) => REPAIR_ITEMS.find((x) => x.id === id) || REPAIR_ITEMS[0];
-
-  const AUCTION_RIVALS = [
-    'Breizh Offshore', 'MedLink Maritime', 'Pacific Bulk', 'Atlas Tankers', 'Nordic Line', 'Nippon LNG',
-  ];
-
-  let auctionSeq = 1;
-  function generateAuctionLots(count = 4) {
-    const lotTemplates = [
-      { itemId: 'hull_kit',     qtyMin: 2, qtyMax: 4, label: 'Lot Déstockage Coque' },
-      { itemId: 'engine_kit',   qtyMin: 2, qtyMax: 4, label: 'Lot Pièces Moteurs Diesel' },
-      { itemId: 'thruster_kit', qtyMin: 2, qtyMax: 4, label: 'Lot Vérins & Propulseurs' },
-      { itemId: 'master_crate', qtyMin: 1, qtyMax: 3, label: 'Caisse Surplus Chantier Naval' },
-    ];
-    const lots = [];
-    for (let i = 0; i < count; i++) {
-      const tpl = lotTemplates[i % lotTemplates.length];
-      const item = getRepairItem(tpl.itemId);
-      const qty = tpl.qtyMin + Math.floor(Math.random() * (tpl.qtyMax - tpl.qtyMin + 1));
-      const marketValue = item.price * qty;
-      const startPrice = Math.round((marketValue * (0.42 + Math.random() * 0.10)) / 50) * 50;
-      const minStep = Math.max(100, Math.round((marketValue * 0.07) / 50) * 50);
-      const maxRivalBid = Math.round((marketValue * (0.64 + Math.random() * 0.20)) / 50) * 50;
-      const rivalName = AUCTION_RIVALS[Math.floor(Math.random() * AUCTION_RIVALS.length)];
-      const port = PORTS[Math.floor(Math.random() * PORTS.length)];
-      lots.push({
-        id: 'auc_' + Date.now() + '_' + (auctionSeq++),
-        title: `${tpl.label} (×${qty})`,
-        portName: port.name.split('·')[0].trim(),
-        itemId: item.id,
-        qty,
-        marketValue,
-        startPrice,
-        currentBid: startPrice,
-        minStep,
-        highestBidder: null, // null | 'player' | rivalName
-        rivalName,
-        maxRivalBid,
-        timeLeftSec: 45 + i * 15,
-        status: 'open', // 'open' | 'won' | 'lost'
-      });
-    }
-    return lots;
-  }
 
   const MEGA_HUBS = new Set(['rotterdam', 'singapore', 'shanghai', 'newyork', 'dubai', 'tokyo', 'hongkong', 'losangeles']);
   const MAJOR_HUBS = new Set(['marseille', 'alger', 'barcelona', 'hamburg', 'lehavre', 'suez', 'panama', 'sydney', 'genoa', 'piraeus', 'tangier']);
@@ -1134,6 +1103,143 @@ window.CAP_DATA = (() => {
     if (MEGA_HUBS.has(portId)) return 75000;
     if (MAJOR_HUBS.has(portId)) return 42000;
     return 25000;
+  }
+
+  function getDockPassiveIncome(portId, isDrydock = false) {
+    const base = MEGA_HUBS.has(portId) ? 1650 : (MAJOR_HUBS.has(portId) ? 1050 : 650);
+    return isDrydock ? Math.round(base * 0.85) : base;
+  }
+
+  const AUCTION_RIVALS = [
+    'Breizh Offshore', 'MedLink Maritime', 'Pacific Bulk', 'Atlas Tankers', 'Nordic Line', 'Nippon LNG',
+  ];
+
+  const SEIZED_SHIP_NAMES = [
+    'ATLANTIC SPIRIT', 'MED EXPRESS', 'MASSILIA STAR', 'CASBAH TRADER', 'BREIZH FALCON',
+    'NORDIC HORIZON', 'PACIFIC DAWN', 'LEVANT CARRIER', 'GIBRALTAR WAVE', 'SANTOS VENTURE',
+    'CORSICA PRIDE', 'ROTTERDAM GIANT', 'ALGERIA GLORY', 'SOLARIS MARINER',
+  ];
+
+  let auctionSeq = 1;
+  function generateAuctionLots(companyOrCount = null, countArg = 4) {
+    const co = (companyOrCount && typeof companyOrCount === 'object') ? companyOrCount : null;
+    const count = typeof companyOrCount === 'number' ? companyOrCount : countArg;
+    const ownedTerms = new Set((co && co.ownedTerminals) || []);
+    const ownedDrys = new Set((co && co.ownedDrydocks) || []);
+    const wealth = co ? Math.max(4500, (co.cash || 0) + companyValuation(co) * 0.35) : 12000;
+    const lots = [];
+
+    // 1) Lot #1: Private Dock / Terminal Concession (Mise à prix -45% to -55%!)
+    const availDockPorts = PORTS.filter((p) => !ownedTerms.has(p.id));
+    const dockPool = availDockPorts.length > 0 ? availDockPorts : PORTS;
+    // Prefer affordable regional/major ports early on so players can actually bid!
+    const affordableDocks = dockPool.filter((p) => getTerminalPrice(p.id) <= Math.max(42000, wealth * 2.2));
+    const dockPort = (affordableDocks.length ? affordableDocks : dockPool)[Math.floor(Math.random() * (affordableDocks.length || dockPool.length))];
+    if (dockPort) {
+      const marketValue = getTerminalPrice(dockPort.id);
+      const startPrice = Math.round((marketValue * (0.44 + Math.random() * 0.08)) / 250) * 250;
+      const minStep = Math.max(500, Math.round((marketValue * 0.06) / 250) * 250);
+      const maxRivalBid = Math.round((marketValue * (0.64 + Math.random() * 0.16)) / 250) * 250;
+      const shortName = dockPort.name.split('·')[0].trim();
+      const dockNum = 2 + (auctionSeq % 7);
+      lots.push({
+        id: 'auc_' + Date.now() + '_' + (auctionSeq++),
+        kind: 'dock',
+        icon: '🏢',
+        title: `Dock & Terminal n°${dockNum} · ${shortName}`,
+        portId: dockPort.id,
+        portName: shortName,
+        perkSummary: `+${getDockPassiveIncome(dockPort.id, false)} €/cycle · +15 % Fret · -50 % Pilote · -40 % Cale`,
+        marketValue,
+        startPrice,
+        currentBid: startPrice,
+        minStep,
+        highestBidder: null,
+        rivalName: AUCTION_RIVALS[Math.floor(Math.random() * AUCTION_RIVALS.length)],
+        maxRivalBid,
+        timeLeftSec: 55,
+        status: 'open',
+      });
+    }
+
+    // 2) Lot #2: Private Dry-Dock / Naval Shipyard Slipway Concession!
+    const availDryPorts = PORTS.filter((p) => !ownedDrys.has(p.id) && (!dockPort || p.id !== dockPort.id));
+    const dryPool = availDryPorts.length > 0 ? availDryPorts : PORTS;
+    const dryPort = dryPool[Math.floor(Math.random() * dryPool.length)];
+    if (dryPort && lots.length < count) {
+      const marketValue = Math.round(getTerminalPrice(dryPort.id) * 0.85 / 500) * 500;
+      const startPrice = Math.round((marketValue * (0.42 + Math.random() * 0.10)) / 250) * 250;
+      const minStep = Math.max(500, Math.round((marketValue * 0.06) / 250) * 250);
+      const maxRivalBid = Math.round((marketValue * (0.62 + Math.random() * 0.18)) / 250) * 250;
+      const shortName = dryPort.name.split('·')[0].trim();
+      lots.push({
+        id: 'auc_' + Date.now() + '_' + (auctionSeq++),
+        kind: 'drydock',
+        icon: '⚓',
+        title: `Cale Sèche Privée · ${shortName}`,
+        portId: dryPort.id,
+        portName: shortName,
+        perkSummary: `Réparations -85 % à ${shortName} · +${getDockPassiveIncome(dryPort.id, true)} €/cycle atelier`,
+        marketValue,
+        startPrice,
+        currentBid: startPrice,
+        minStep,
+        highestBidder: null,
+        rivalName: AUCTION_RIVALS[Math.floor(Math.random() * AUCTION_RIVALS.length)],
+        maxRivalBid,
+        timeLeftSec: 70,
+        status: 'open',
+      });
+    }
+
+    // 3) Lots #3 & #4: Seized Second-Hand Vessels at Huge Auction Discounts (-40% to -52%)!
+    const eligibleNear = SHIP_CLASSES.filter((sc) => sc.price <= Math.max(18000, wealth * 2.4));
+    const eligibleHigher = SHIP_CLASSES.filter((sc) => sc.price >= Math.max(12000, wealth * 0.8) && sc.price <= Math.max(120000, wealth * 6.0));
+    const shipPicks = [
+      eligibleNear[Math.floor(Math.random() * Math.max(1, eligibleNear.length))] || SHIP_CLASSES[0],
+      eligibleHigher[Math.floor(Math.random() * Math.max(1, eligibleHigher.length))] || SHIP_CLASSES[Math.min(4, SHIP_CLASSES.length - 1)],
+    ];
+    for (let i = 0; i < shipPicks.length && lots.length < count; i++) {
+      const sc = shipPicks[i];
+      const port = PORTS[Math.floor(Math.random() * PORTS.length)];
+      const shortName = port.name.split('·')[0].trim();
+      const liv = SHIP_LIVERIES[Math.floor(Math.random() * SHIP_LIVERIES.length)];
+      const shipName = SEIZED_SHIP_NAMES[(auctionSeq + i * 3) % SEIZED_SHIP_NAMES.length];
+      const condHull = 76 + Math.floor(Math.random() * 16);
+      const condEng = 74 + Math.floor(Math.random() * 16);
+      const condThr = 78 + Math.floor(Math.random() * 15);
+      const marketValue = sc.price;
+      const startPrice = Math.max(1200, Math.round((marketValue * (0.46 + Math.random() * 0.08)) / 100) * 100);
+      const minStep = Math.max(150, Math.round((marketValue * 0.05) / 100) * 100);
+      const maxRivalBid = Math.round((marketValue * (0.66 + Math.random() * 0.14)) / 100) * 100;
+      lots.push({
+        id: 'auc_' + Date.now() + '_' + (auctionSeq++),
+        kind: 'ship',
+        icon: '🚢',
+        title: `Navire Saisi · ${sc.name}`,
+        shipClassId: sc.id,
+        shipClassName: sc.name,
+        shipName,
+        liveryId: liv.id,
+        condHull,
+        condEng,
+        condThr,
+        portId: port.id,
+        portName: shortName,
+        perkSummary: `"${shipName}" · ${sc.capacityLabel} · État ${condHull}% Coque / ${condEng}% Mot. · Livré à ${shortName}`,
+        marketValue,
+        startPrice,
+        currentBid: startPrice,
+        minStep,
+        highestBidder: null,
+        rivalName: AUCTION_RIVALS[Math.floor(Math.random() * AUCTION_RIVALS.length)],
+        maxRivalBid,
+        timeLeftSec: 85 + i * 20,
+        status: 'open',
+      });
+    }
+
+    return lots;
   }
 
   function createFreshCompany() {
@@ -1150,6 +1256,7 @@ window.CAP_DATA = (() => {
       totalPayrollSpent: 0,
       totalUpkeepSpent: 0,
       upkeepTimer: 0,
+      dockIncomeTimer: 0,
       manualDockings: 0,
       sRankCount: 0,
       stormTrips: 0,
@@ -1165,6 +1272,7 @@ window.CAP_DATA = (() => {
       candidates: generateStaffCandidates(7),
       inventory: { hull_kit: 1, engine_kit: 1, thruster_kit: 0, master_crate: 0 },
       ownedTerminals: [],
+      ownedDrydocks: [],
       auctions: generateAuctionLots(4),
       payrollTimer: 0,
       staffLog: [],
@@ -1195,7 +1303,11 @@ window.CAP_DATA = (() => {
         parsed.inventory = { hull_kit: 1, engine_kit: 1, thruster_kit: 0, master_crate: 0 };
       }
       if (!Array.isArray(parsed.ownedTerminals)) parsed.ownedTerminals = [];
-      if (!Array.isArray(parsed.auctions) || parsed.auctions.length === 0) parsed.auctions = generateAuctionLots(4);
+      if (!Array.isArray(parsed.ownedDrydocks)) parsed.ownedDrydocks = [];
+      if (typeof parsed.dockIncomeTimer !== 'number') parsed.dockIncomeTimer = 0;
+      if (!Array.isArray(parsed.auctions) || parsed.auctions.length === 0 || !parsed.auctions[0].kind) {
+        parsed.auctions = generateAuctionLots(parsed, 4);
+      }
       for (const s of parsed.fleet) {
         if (typeof s.hull !== 'number') s.hull = 100;
         if (typeof s.engineHealth !== 'number') s.engineHealth = 100;
@@ -1236,7 +1348,8 @@ window.CAP_DATA = (() => {
   function companyValuation(company) {
     const fleetVal = (company.fleet || []).reduce((sum, s) => sum + Math.round(shipValue(s) * 0.85), 0);
     const termVal = (company.ownedTerminals || []).reduce((sum, pid) => sum + Math.round(getTerminalPrice(pid) * 0.75), 0);
-    return Math.max(0, Math.round((company.cash || 0) + fleetVal + termVal - (company.loanDebt || 0)));
+    const dryVal = (company.ownedDrydocks || []).reduce((sum, pid) => sum + Math.round(getTerminalPrice(pid) * 0.60), 0);
+    return Math.max(0, Math.round((company.cash || 0) + fleetVal + termVal + dryVal - (company.loanDebt || 0)));
   }
 
   const PORT_PHOTO_MAP = {
@@ -1297,6 +1410,7 @@ window.CAP_DATA = (() => {
     getUpgradeCost,
     getRepairItem,
     getTerminalPrice,
+    getDockPassiveIncome,
     generateAuctionLots,
     computeContractForShip,
     shipValue,
