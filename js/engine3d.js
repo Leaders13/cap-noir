@@ -1484,9 +1484,11 @@ window.CAP_ENGINE = (() => {
 
         // 5) Environmental Crosswind & Harbor Current (damped inside sheltered harbor!)
         const envFactor = 0.25 + 0.75 * calm;
-        const windSpeed = (port.windKnots * 0.045) * sc.windage * envFactor / Math.sqrt(sc.mass);
-        const wx = Math.sin(port.windDir) * windSpeed;
-        const wz = Math.cos(port.windDir) * windSpeed;
+        const wKnots = Number.isFinite(port.windKnots) ? port.windKnots : 12;
+        const wDir = Number.isFinite(port.windDir) ? port.windDir : 1.15;
+        const windSpeed = (wKnots * 0.045) * sc.windage * envFactor / Math.sqrt(sc.mass);
+        const wx = Math.sin(wDir) * windSpeed;
+        const wz = Math.cos(wDir) * windSpeed;
         // Project world wind into ship local axes (forward = (-sin yaw, -cos yaw), right = (cos yaw, -sin yaw))
         const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw);
         const rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw);

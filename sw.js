@@ -1,14 +1,14 @@
-const CACHE = 'cap-noir-v6';
+const CACHE = 'cap-noir-v7';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './icon.svg',
-  './js/data.js?v=6',
-  './js/audio.js?v=6',
-  './js/engine3d.js?v=6',
-  './js/worldmap.js?v=6',
-  './js/main.js?v=6',
+  './js/data.js?v=7',
+  './js/audio.js?v=7',
+  './js/engine3d.js?v=7',
+  './js/worldmap.js?v=7',
+  './js/main.js?v=7',
 ];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

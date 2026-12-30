@@ -243,6 +243,9 @@ window.CAP_DATA = (() => {
       desc: 'Silos à grains géants et premier port d’Amérique du Sud.',
     },
   ];
+  PORTS.forEach((p, idx) => {
+    if (!Number.isFinite(p.windDir)) p.windDir = 0.45 + ((idx * 1.13) % 2.4);
+  });
 
   // =========================================================================
   // REAL OPEN-OCEAN NAVIGATION WAYPOINTS (Ships NEVER cross dry land!)
