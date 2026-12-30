@@ -1,8 +1,17 @@
 // ============================================================================
-// CAP NOIR — ARMATEUR MONDIAL : 28 World Ports, 9 Ship Classes, Market & Rivals
+// CAP NOIR — ARMATEUR MONDIAL : Real GPS 28 World Ports, Sea-Route Graph, 9 Ships
 // ============================================================================
 window.CAP_DATA = (() => {
   'use strict';
+
+  const STAGES = {
+    1: { title: 'Maquette Brute', sub: 'Géométrie 3D simple, océan plat' },
+    2: { title: 'Houle & Écume', sub: 'Vagues Gerstner + embruns' },
+    3: { title: 'Textures PBR', sub: 'Acier, bois, béton et grues détaillés' },
+    4: { title: 'Nuit & Bloom', sub: 'Reflets Fresnel + halos lumineux' },
+    5: { title: 'Pluie & Phare', sub: 'Faisceau volumétrique + averse' },
+    6: { title: 'Rendu Cinéma', sub: 'Étalonnage ACES Filmic complet' },
+  };
 
   const CARGO_TYPES = {
     fishing:    { label: 'Pêche & Marée',    icon: '🐟', baseRate: 1.00, color: '#38bdf8' },
@@ -14,47 +23,57 @@ window.CAP_DATA = (() => {
     lng:        { label: 'Gaz Liquéfié GNL', icon: '❄️', baseRate: 3.65, color: '#67e8f9' },
   };
 
-  // 28 Iconic World Port Cities with Realistic Map Coordinates & Bespoke 3D Styles!
+  // Custom Hull Liveries selectable during Ship Baptism!
+  const SHIP_LIVERIES = [
+    { id: 'navy',     name: 'Bleu Marine',   hex: '#1e40af', rgb: [0.65, 0.88, 1.30] },
+    { id: 'crimson',  name: 'Rouge Armateur',hex: '#b91c1c', rgb: [1.35, 0.60, 0.55] },
+    { id: 'obsidian', name: 'Noir Pétrolier',hex: '#1e293b', rgb: [0.55, 0.60, 0.66] },
+    { id: 'emerald',  name: 'Vert Émeraude', hex: '#047857', rgb: [0.45, 1.25, 0.88] },
+    { id: 'amber',    name: 'Or & Cuivre',   hex: '#b45309', rgb: [1.35, 0.95, 0.45] },
+    { id: 'white',    name: 'Blanc Prestige',hex: '#cbd5e1', rgb: [1.30, 1.30, 1.30] },
+  ];
+
+  // 28 Iconic World Ports with EXACT REAL GPS Coordinates (lat, lon) + nearest ocean waypoint!
   const PORTS = [
     // --- MÉDITERRANÉE & AFRIQUE DU NORD ---
     {
       id: 'marseille', name: 'Marseille · Joliette', country: 'France', region: 'Méditerranée',
-      x: 0.506, y: 0.348, windKnots: 14, waveScale: 0.72, pilotFee: 360,
+      lat: 43.30, lon: 5.36, wp: 'wp_med_nw', windKnots: 14, waveScale: 0.72, pilotFee: 360,
       style: 'marseille', berthLabel: 'Môle de la Joliette',
       exports: ['general', 'containers', 'oil', 'offshore'],
       desc: 'Docks ocre, MuCEM, Tour CMA CGM et Notre-Dame de la Garde.',
     },
     {
       id: 'alger', name: 'Alger · Port d’Alger', country: 'Algérie', region: 'Méditerranée',
-      x: 0.500, y: 0.382, windKnots: 12, waveScale: 0.65, pilotFee: 330,
+      lat: 36.76, lon: 3.07, wp: 'wp_med_w', windKnots: 12, waveScale: 0.65, pilotFee: 330,
       style: 'alger', berthLabel: 'Quai d’El Djazaïr',
       exports: ['general', 'oil', 'lng', 'containers'],
       desc: 'Casbah blanche en terrasses, Makam Echahid et Gare Maritime.',
     },
     {
       id: 'barcelona', name: 'Barcelone · Port Vell', country: 'Espagne', region: 'Méditerranée',
-      x: 0.491, y: 0.357, windKnots: 11, waveScale: 0.62, pilotFee: 340,
+      lat: 41.35, lon: 2.18, wp: 'wp_med_nw', windKnots: 11, waveScale: 0.62, pilotFee: 340,
       style: 'med', berthLabel: 'Moll de Barcelona',
       exports: ['containers', 'general', 'bulk'],
       desc: 'Façade méditerranéenne, hôtel voile et grand hub ibérique.',
     },
     {
       id: 'genoa', name: 'Gênes · Porto Antico', country: 'Italie', region: 'Méditerranée',
-      x: 0.520, y: 0.345, windKnots: 13, waveScale: 0.68, pilotFee: 350,
+      lat: 44.40, lon: 8.92, wp: 'wp_med_nw', windKnots: 13, waveScale: 0.68, pilotFee: 350,
       style: 'med', berthLabel: 'Calata Sanità',
       exports: ['general', 'containers', 'bulk'],
       desc: 'Grand port historique italien adossé aux montagnes de Ligurie.',
     },
     {
       id: 'tangier', name: 'Tanger-Med', country: 'Maroc', region: 'Méditerranée',
-      x: 0.471, y: 0.380, windKnots: 15, waveScale: 0.80, pilotFee: 380,
+      lat: 35.88, lon: -5.50, wp: 'wp_gibraltar', windKnots: 15, waveScale: 0.80, pilotFee: 380,
       style: 'container', berthLabel: 'Terminal TC4',
       exports: ['containers', 'general', 'bulk'],
       desc: 'Premier hub à conteneurs d’Afrique à l’entrée du détroit.',
     },
     {
       id: 'piraeus', name: 'Le Pirée · Athènes', country: 'Grèce', region: 'Méditerranée',
-      x: 0.558, y: 0.369, windKnots: 14, waveScale: 0.70, pilotFee: 360,
+      lat: 37.94, lon: 23.64, wp: 'wp_med_e', windKnots: 14, waveScale: 0.70, pilotFee: 360,
       style: 'med', berthLabel: 'Jetée II · Pirée',
       exports: ['containers', 'general', 'bulk', 'offshore'],
       desc: 'Carrefour historique de la mer Égée et porte de l’Europe du Sud.',
@@ -63,35 +82,35 @@ window.CAP_DATA = (() => {
     // --- EUROPE ATLANTIQUE & MER DU NORD ---
     {
       id: 'brest', name: 'Brest · Port de Commerce', country: 'France', region: 'Europe',
-      x: 0.472, y: 0.312, windKnots: 16, waveScale: 0.90, pilotFee: 320,
+      lat: 48.38, lon: -4.49, wp: 'wp_biscay', windKnots: 16, waveScale: 0.90, pilotFee: 320,
       style: 'brest', berthLabel: 'Quai de la Criée',
       exports: ['fishing', 'general', 'offshore'],
       desc: 'Port atlantique en granit et ardoise face aux houles d’Iroise.',
     },
     {
       id: 'lehavre', name: 'Le Havre · Port 2000', country: 'France', region: 'Europe',
-      x: 0.487, y: 0.301, windKnots: 17, waveScale: 0.88, pilotFee: 410,
+      lat: 49.47, lon: 0.11, wp: 'wp_channel', windKnots: 17, waveScale: 0.88, pilotFee: 410,
       style: 'brest', berthLabel: 'Quai de France',
       exports: ['containers', 'oil', 'general'],
       desc: 'Porte maritime de Paris sur la Manche, grand terminal conteneurs.',
     },
     {
       id: 'rotterdam', name: 'Rotterdam · Europort', country: 'Pays-Bas', region: 'Europe',
-      x: 0.506, y: 0.283, windKnots: 18, waveScale: 0.92, pilotFee: 520,
+      lat: 51.95, lon: 4.13, wp: 'wp_northsea', windKnots: 18, waveScale: 0.92, pilotFee: 520,
       style: 'container', berthLabel: 'Terminal Maasvlakte',
       exports: ['containers', 'oil', 'bulk', 'general'],
       desc: 'Plus grand port d’Europe : portiques géants et trafic intense.',
     },
     {
       id: 'hamburg', name: 'Hambourg · Elbe', country: 'Allemagne', region: 'Europe',
-      x: 0.525, y: 0.273, windKnots: 15, waveScale: 0.78, pilotFee: 480,
+      lat: 53.54, lon: 9.96, wp: 'wp_northsea', windKnots: 15, waveScale: 0.78, pilotFee: 480,
       style: 'container', berthLabel: 'Burchardkai',
       exports: ['containers', 'bulk', 'general'],
       desc: 'Porte maritime de l’Allemagne du Nord sur l’estuaire de l’Elbe.',
     },
     {
       id: 'gibraltar', name: 'Gibraltar · Détroit', country: 'UK', region: 'Europe',
-      x: 0.471, y: 0.368, windKnots: 19, waveScale: 0.95, pilotFee: 420,
+      lat: 36.14, lon: -5.36, wp: 'wp_gibraltar', windKnots: 19, waveScale: 0.95, pilotFee: 420,
       style: 'gibraltar', berthLabel: 'Môle du Rocher',
       exports: ['oil', 'offshore', 'general'],
       desc: 'Le gigantesque Rocher de Gibraltar surplombe les quais.',
@@ -100,21 +119,21 @@ window.CAP_DATA = (() => {
     // --- MOYEN-ORIENT & MER ROUGE ---
     {
       id: 'suez', name: 'Port-Saïd · Suez', country: 'Égypte', region: 'Moyen-Orient',
-      x: 0.585, y: 0.399, windKnots: 13, waveScale: 0.62, pilotFee: 480,
+      lat: 31.26, lon: 32.31, wp: 'wp_suez_n', windKnots: 13, waveScale: 0.62, pilotFee: 480,
       style: 'container', berthLabel: 'Quai du Canal',
       exports: ['containers', 'oil', 'bulk', 'general'],
       desc: 'Entrée nord du Canal de Suez, passage clé Europe-Asie.',
     },
     {
       id: 'jeddah', name: 'Djeddah · Mer Rouge', country: 'Arabie Saoudite', region: 'Moyen-Orient',
-      x: 0.606, y: 0.460, windKnots: 12, waveScale: 0.58, pilotFee: 470,
+      lat: 21.48, lon: 39.17, wp: 'wp_redsea', windKnots: 12, waveScale: 0.58, pilotFee: 470,
       style: 'oil', berthLabel: 'Terminal Islamique',
       exports: ['oil', 'lng', 'containers'],
       desc: 'Grand hub énergétique et commercial au cœur de la mer Rouge.',
     },
     {
       id: 'dubai', name: 'Dubaï · Jebel Ali', country: 'Émirats', region: 'Moyen-Orient',
-      x: 0.649, y: 0.438, windKnots: 10, waveScale: 0.52, pilotFee: 560,
+      lat: 25.01, lon: 55.06, wp: 'wp_hormuz', windKnots: 10, waveScale: 0.52, pilotFee: 560,
       style: 'oil', berthLabel: 'Terminal Pétrolier T3',
       exports: ['oil', 'lng', 'containers'],
       desc: 'Cuves pétrolières, torchère embrasée et skyline futuriste.',
@@ -123,21 +142,21 @@ window.CAP_DATA = (() => {
     // --- AFRIQUE ---
     {
       id: 'dakar', name: 'Dakar · Port Autonome', country: 'Sénégal', region: 'Afrique',
-      x: 0.440, y: 0.494, windKnots: 14, waveScale: 0.80, pilotFee: 340,
+      lat: 14.68, lon: -17.43, wp: 'wp_dakar', windKnots: 14, waveScale: 0.80, pilotFee: 340,
       style: 'bulk', berthLabel: 'Môle 2 · Dakar',
       exports: ['fishing', 'bulk', 'general', 'containers'],
       desc: 'Carrefour stratégique de l’Atlantique Ouest-Africain.',
     },
     {
       id: 'abidjan', name: 'Abidjan · Vridi', country: 'Côte d’Ivoire', region: 'Afrique',
-      x: 0.478, y: 0.556, windKnots: 12, waveScale: 0.76, pilotFee: 360,
+      lat: 5.29, lon: -4.02, wp: 'wp_guinea', windKnots: 12, waveScale: 0.76, pilotFee: 360,
       style: 'bulk', berthLabel: 'Quai Fruitier & Vrac',
       exports: ['bulk', 'containers', 'oil', 'general'],
       desc: 'Poumon maritime de l’Afrique de l’Ouest : cacao, vrac et conteneurs.',
     },
     {
       id: 'capetown', name: 'Le Cap · Table Bay', country: 'Afrique du Sud', region: 'Afrique',
-      x: 0.542, y: 0.752, windKnots: 22, waveScale: 1.15, pilotFee: 490,
+      lat: -33.91, lon: 18.43, wp: 'wp_cape', windKnots: 22, waveScale: 1.15, pilotFee: 490,
       style: 'capetown', berthLabel: 'Duncan Dock',
       exports: ['bulk', 'containers', 'offshore', 'fishing'],
       desc: 'Dominé par la célèbre Montagne de la Table et des vents soutenus.',
@@ -146,42 +165,42 @@ window.CAP_DATA = (() => {
     // --- ASIE & OCÉANIE ---
     {
       id: 'mumbai', name: 'Mumbai · Nhava Sheva', country: 'Inde', region: 'Asie',
-      x: 0.696, y: 0.474, windKnots: 14, waveScale: 0.76, pilotFee: 460,
+      lat: 18.95, lon: 72.95, wp: 'wp_arabian', windKnots: 14, waveScale: 0.76, pilotFee: 460,
       style: 'container', berthLabel: 'Terminal JNPT',
       exports: ['containers', 'oil', 'bulk', 'general'],
       desc: 'Premier port à conteneurs d’Inde sur la mer d’Arabie.',
     },
     {
       id: 'singapore', name: 'Singapour · Tuas', country: 'Singapour', region: 'Asie',
-      x: 0.784, y: 0.562, windKnots: 11, waveScale: 0.55, pilotFee: 620,
+      lat: 1.26, lon: 103.82, wp: 'wp_malacca', windKnots: 11, waveScale: 0.55, pilotFee: 620,
       style: 'singapore', berthLabel: 'Méga-Quai Marina',
       exports: ['containers', 'oil', 'lng', 'general'],
       desc: 'Skyline Marina Bay Sands aux 3 tours et hub mondial n°1.',
     },
     {
       id: 'hongkong', name: 'Hong Kong · Victoria', country: 'Chine', region: 'Asie',
-      x: 0.818, y: 0.456, windKnots: 14, waveScale: 0.72, pilotFee: 580,
+      lat: 22.33, lon: 114.12, wp: 'wp_scs', windKnots: 14, waveScale: 0.72, pilotFee: 580,
       style: 'shanghai', berthLabel: 'Kwai Tsing T9',
       exports: ['containers', 'general', 'bulk'],
       desc: 'Forêt de gratte-ciels illuminés surplombant la rade Victoria.',
     },
     {
       id: 'shanghai', name: 'Shanghai · Yangshan', country: 'Chine', region: 'Asie',
-      x: 0.840, y: 0.398, windKnots: 16, waveScale: 0.82, pilotFee: 640,
+      lat: 30.63, lon: 122.07, wp: 'wp_ecs', windKnots: 16, waveScale: 0.82, pilotFee: 640,
       style: 'shanghai', berthLabel: 'Terminal Yangshan',
       exports: ['containers', 'bulk', 'general', 'lng'],
       desc: 'Tour Perle de l’Orient et plus grand port à conteneurs du monde.',
     },
     {
       id: 'tokyo', name: 'Tokyo · Baie de Tokyo', country: 'Japon', region: 'Asie',
-      x: 0.892, y: 0.365, windKnots: 16, waveScale: 0.85, pilotFee: 600,
+      lat: 35.61, lon: 139.78, wp: 'wp_japan', windKnots: 16, waveScale: 0.85, pilotFee: 600,
       style: 'shanghai', berthLabel: 'Quai Oi Terminal',
       exports: ['containers', 'lng', 'general'],
       desc: 'Baie industrielle haute technologie et porte maritime du Japon.',
     },
     {
       id: 'sydney', name: 'Sydney · Port Botany', country: 'Australie', region: 'Océanie',
-      x: 0.916, y: 0.774, windKnots: 15, waveScale: 0.84, pilotFee: 560,
+      lat: -33.97, lon: 151.22, wp: 'wp_tasman', windKnots: 15, waveScale: 0.84, pilotFee: 560,
       style: 'sydney', berthLabel: 'Quai Circular & Botany',
       exports: ['bulk', 'lng', 'containers', 'general'],
       desc: 'Voiles blanches de l’Opéra de Sydney et arche du Harbour Bridge !',
@@ -190,40 +209,180 @@ window.CAP_DATA = (() => {
     // --- AMÉRIQUES ---
     {
       id: 'newyork', name: 'New York · Newark', country: 'USA', region: 'Amériques',
-      x: 0.278, y: 0.342, windKnots: 18, waveScale: 0.90, pilotFee: 580,
+      lat: 40.68, lon: -74.14, wp: 'wp_us_e', windKnots: 18, waveScale: 0.90, pilotFee: 580,
       style: 'newyork', berthLabel: 'Port Elizabeth · Hudson',
       exports: ['containers', 'general', 'oil'],
       desc: 'Skyline de Manhattan, flèche illuminée et trafic transatlantique.',
     },
     {
       id: 'miami', name: 'Miami · Dodge Island', country: 'USA', region: 'Amériques',
-      x: 0.258, y: 0.432, windKnots: 13, waveScale: 0.68, pilotFee: 450,
+      lat: 25.77, lon: -80.17, wp: 'wp_caribbean', windKnots: 13, waveScale: 0.68, pilotFee: 450,
       style: 'newyork', berthLabel: 'Terminal Biscayne',
       exports: ['containers', 'general', 'offshore'],
       desc: 'Porte des Caraïbes, gratte-ciels blancs et fret express.',
     },
     {
       id: 'panama', name: 'Panama · Balboa', country: 'Panama', region: 'Amériques',
-      x: 0.244, y: 0.514, windKnots: 11, waveScale: 0.58, pilotFee: 520,
+      lat: 8.95, lon: -79.56, wp: 'wp_panama_c', windKnots: 11, waveScale: 0.58, pilotFee: 520,
       style: 'container', berthLabel: 'Quai des Écluses',
       exports: ['containers', 'bulk', 'lng', 'oil'],
       desc: 'Point névralgique entre Atlantique et Pacifique.',
     },
     {
       id: 'losangeles', name: 'Los Angeles · San Pedro', country: 'USA', region: 'Amériques',
-      x: 0.145, y: 0.376, windKnots: 14, waveScale: 0.80, pilotFee: 570,
+      lat: 33.74, lon: -118.26, wp: 'wp_us_w', windKnots: 14, waveScale: 0.80, pilotFee: 570,
       style: 'newyork', berthLabel: 'Pier 400 · Pacifique',
       exports: ['containers', 'oil', 'general'],
       desc: 'Plus grand port des États-Unis ouvert sur tout le Pacifique.',
     },
     {
       id: 'santos', name: 'Santos · São Paulo', country: 'Brésil', region: 'Amériques',
-      x: 0.354, y: 0.694, windKnots: 14, waveScale: 0.78, pilotFee: 440,
+      lat: -23.96, lon: -46.30, wp: 'wp_brazil', windKnots: 14, waveScale: 0.78, pilotFee: 440,
       style: 'bulk', berthLabel: 'Terminal Céréalier Sud',
       exports: ['bulk', 'oil', 'general', 'containers'],
       desc: 'Silos à grains géants et premier port d’Amérique du Sud.',
     },
   ];
+
+  // =========================================================================
+  // REAL OPEN-OCEAN NAVIGATION WAYPOINTS (Ships NEVER cross dry land!)
+  // =========================================================================
+  const WAYPOINTS = {
+    wp_northsea:  { lat: 53.6,  lon: 3.2 },
+    wp_channel:   { lat: 50.1,  lon: -1.6 },
+    wp_biscay:    { lat: 46.2,  lon: -7.5 },
+    wp_finisterre:{ lat: 42.8,  lon: -10.4 },
+    wp_stvincent: { lat: 36.7,  lon: -9.6 },
+    wp_gibraltar: { lat: 35.98, lon: -5.45 },
+    wp_med_w:     { lat: 37.8,  lon: 2.5 },
+    wp_med_nw:    { lat: 41.6,  lon: 5.8 },
+    wp_sicily:    { lat: 36.6,  lon: 13.5 },
+    wp_med_e:     { lat: 35.2,  lon: 22.8 },
+    wp_suez_n:    { lat: 31.4,  lon: 32.35 },
+    wp_suez_s:    { lat: 29.8,  lon: 32.55 },
+    wp_redsea:    { lat: 21.2,  lon: 38.4 },
+    wp_aden:      { lat: 12.6,  lon: 44.5 },
+    wp_socotra:   { lat: 13.5,  lon: 54.5 },
+    wp_hormuz:    { lat: 26.2,  lon: 56.4 },
+    wp_arabian:   { lat: 17.5,  lon: 68.0 },
+    wp_srilanka:  { lat: 5.4,   lon: 80.5 },
+    wp_malacca_w: { lat: 5.8,   lon: 97.5 },
+    wp_malacca:   { lat: 1.2,   lon: 103.9 },
+    wp_scs:       { lat: 15.5,  lon: 114.5 },
+    wp_ecs:       { lat: 28.5,  lon: 124.5 },
+    wp_japan:     { lat: 34.0,  lon: 139.0 },
+    wp_java:      { lat: -8.5,  lon: 115.0 },
+    wp_coralsea:  { lat: -18.0, lon: 153.5 },
+    wp_tasman:    { lat: -34.2, lon: 152.5 },
+    wp_canary:    { lat: 27.5,  lon: -17.5 },
+    wp_dakar:     { lat: 14.5,  lon: -18.5 },
+    wp_guinea:    { lat: 2.0,   lon: -4.5 },
+    wp_namibia:   { lat: -20.0, lon: 8.5 },
+    wp_cape:      { lat: -35.6, lon: 18.6 },
+    wp_indian_sw: { lat: -25.0, lon: 55.0 },
+    wp_atlantic_n:{ lat: 43.0,  lon: -38.0 },
+    wp_us_e:      { lat: 39.8,  lon: -72.0 },
+    wp_caribbean: { lat: 23.5,  lon: -75.0 },
+    wp_panama_n:  { lat: 9.7,   lon: -79.8 },
+    wp_panama_c:  { lat: 8.5,   lon: -79.6 },
+    wp_mexico_w:  { lat: 17.5,  lon: -105.0 },
+    wp_us_w:      { lat: 33.2,  lon: -119.0 },
+    wp_brazil_n:  { lat: -5.5,  lon: -33.0 },
+    wp_brazil:    { lat: -24.5, lon: -44.5 },
+  };
+
+  const SEA_EDGES = [
+    ['wp_northsea','wp_channel'],['wp_channel','wp_biscay'],['wp_biscay','wp_finisterre'],
+    ['wp_finisterre','wp_stvincent'],['wp_stvincent','wp_gibraltar'],
+    ['wp_gibraltar','wp_med_w'],['wp_med_w','wp_med_nw'],['wp_med_nw','wp_sicily'],
+    ['wp_med_w','wp_sicily'],['wp_sicily','wp_med_e'],['wp_med_e','wp_suez_n'],
+    ['wp_suez_n','wp_suez_s'],['wp_suez_s','wp_redsea'],['wp_redsea','wp_aden'],
+    ['wp_aden','wp_socotra'],['wp_socotra','wp_hormuz'],['wp_socotra','wp_arabian'],
+    ['wp_hormuz','wp_arabian'],['wp_arabian','wp_srilanka'],['wp_srilanka','wp_malacca_w'],
+    ['wp_malacca_w','wp_malacca'],['wp_malacca','wp_scs'],['wp_scs','wp_ecs'],
+    ['wp_ecs','wp_japan'],['wp_malacca','wp_java'],['wp_java','wp_coralsea'],
+    ['wp_coralsea','wp_tasman'],['wp_japan','wp_coralsea'],
+    ['wp_stvincent','wp_canary'],['wp_canary','wp_dakar'],['wp_dakar','wp_guinea'],
+    ['wp_guinea','wp_namibia'],['wp_namibia','wp_cape'],['wp_cape','wp_indian_sw'],
+    ['wp_indian_sw','wp_srilanka'],['wp_indian_sw','wp_java'],['wp_indian_sw','wp_socotra'],
+    ['wp_biscay','wp_atlantic_n'],['wp_finisterre','wp_atlantic_n'],['wp_atlantic_n','wp_us_e'],
+    ['wp_canary','wp_caribbean'],['wp_us_e','wp_caribbean'],['wp_caribbean','wp_panama_n'],
+    ['wp_panama_n','wp_panama_c'],['wp_panama_c','wp_mexico_w'],['wp_mexico_w','wp_us_w'],
+    ['wp_dakar','wp_brazil_n'],['wp_caribbean','wp_brazil_n'],['wp_brazil_n','wp_brazil'],
+    ['wp_brazil','wp_cape'],
+  ];
+
+  // Build adjacency list with Haversine nautical miles!
+  function haversineNm(lat1, lon1, lat2, lon2) {
+    const R = 3440.065; // Earth radius in nautical miles
+    const toR = Math.PI / 180;
+    const dLat = (lat2 - lat1) * toR;
+    const dLon = (lon2 - lon1) * toR;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * toR) * Math.cos(lat2 * toR) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+
+  const SEA_ADJ = {};
+  for (const k of Object.keys(WAYPOINTS)) SEA_ADJ[k] = [];
+  for (const [a, b] of SEA_EDGES) {
+    const d = haversineNm(WAYPOINTS[a].lat, WAYPOINTS[a].lon, WAYPOINTS[b].lat, WAYPOINTS[b].lon);
+    SEA_ADJ[a].push({ to: b, d });
+    SEA_ADJ[b].push({ to: a, d });
+  }
+
+  const routeCache = new Map();
+  function getSeaRoute(portAId, portBId) {
+    const key = `${portAId}->${portBId}`;
+    if (routeCache.has(key)) return routeCache.get(key);
+    const pA = getPort(portAId), pB = getPort(portBId);
+    if (portAId === portBId) return [{ lat: pA.lat, lon: pA.lon }];
+
+    // Direct open-sea shortcuts within the same basin (e.g., Marseille <-> Alger!)
+    const directPairs = new Set([
+      'marseille-alger','alger-marseille','marseille-barcelona','barcelona-marseille',
+      'marseille-genoa','genoa-marseille','barcelona-alger','alger-barcelona',
+      'gibraltar-tangier','tangier-gibraltar','rotterdam-hamburg','hamburg-rotterdam',
+      'brest-lehavre','lehavre-brest','lehavre-rotterdam','rotterdam-lehavre',
+      'shanghai-hongkong','hongkong-shanghai','shanghai-tokyo','tokyo-shanghai',
+    ]);
+    if (directPairs.has(`${portAId}-${portBId}`)) {
+      const pts = [{ lat: pA.lat, lon: pA.lon }, { lat: pB.lat, lon: pB.lon }];
+      routeCache.set(key, pts);
+      return pts;
+    }
+
+    // Dijkstra shortest open-ocean route between pA.wp and pB.wp!
+    const start = pA.wp, goal = pB.wp;
+    const dist = {}, prev = {}, unvisited = new Set(Object.keys(WAYPOINTS));
+    for (const k of unvisited) dist[k] = Infinity;
+    dist[start] = 0;
+
+    while (unvisited.size > 0) {
+      let u = null, best = Infinity;
+      for (const k of unvisited) { if (dist[k] < best) { best = dist[k]; u = k; } }
+      if (!u || u === goal) break;
+      unvisited.delete(u);
+      for (const edge of SEA_ADJ[u]) {
+        if (!unvisited.has(edge.to)) continue;
+        const alt = dist[u] + edge.d;
+        if (alt < dist[edge.to]) { dist[edge.to] = alt; prev[edge.to] = u; }
+      }
+    }
+
+    const wpPath = [];
+    let cur = goal;
+    while (cur) { wpPath.unshift(WAYPOINTS[cur]); cur = prev[cur]; }
+    const full = [{ lat: pA.lat, lon: pA.lon }, ...wpPath, { lat: pB.lat, lon: pB.lon }];
+    routeCache.set(key, full);
+    return full;
+  }
+
+  function routeDistanceNm(portAId, portBId) {
+    const pts = getSeaRoute(portAId, portBId);
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) total += haversineNm(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon);
+    return Math.max(120, Math.round(total));
+  }
 
   // 9 Progressive 3D Ship Classes (from Starter Coaster to Mega LNG Carrier!)
   const SHIP_CLASSES = [
@@ -235,7 +394,7 @@ window.CAP_DATA = (() => {
       price: 2500,
       capacityLabel: '140 t',
       cargos: ['fishing', 'general'],
-      length: 13.5, beam: 4.5, scale: 1.0,
+      length: 13.5, beam: 4.5, mapScale: 0.56,
       maxKnots: 12.5, maxRevKnots: 5.5,
       twinScrew: false,
       hasBowThruster: true, hasSternThruster: false,
@@ -252,7 +411,7 @@ window.CAP_DATA = (() => {
       price: 4200,
       capacityLabel: '80 t traction',
       cargos: ['offshore', 'general'],
-      length: 12.6, beam: 5.2, scale: 1.0,
+      length: 12.6, beam: 5.2, mapScale: 0.58,
       maxKnots: 14.0, maxRevKnots: 8.5,
       twinScrew: true,
       hasBowThruster: true, hasSternThruster: true,
@@ -269,7 +428,7 @@ window.CAP_DATA = (() => {
       price: 7800,
       capacityLabel: '2 400 t',
       cargos: ['general', 'bulk', 'fishing'],
-      length: 18.5, beam: 5.2, scale: 1.0,
+      length: 18.5, beam: 5.2, mapScale: 0.72,
       maxKnots: 14.5, maxRevKnots: 5.5,
       twinScrew: false,
       hasBowThruster: true, hasSternThruster: false,
@@ -286,7 +445,7 @@ window.CAP_DATA = (() => {
       price: 13500,
       capacityLabel: '4 200 t pont',
       cargos: ['offshore', 'general', 'bulk'],
-      length: 19.5, beam: 5.6, scale: 1.0,
+      length: 19.5, beam: 5.6, mapScale: 0.76,
       maxKnots: 16.0, maxRevKnots: 7.2,
       twinScrew: true,
       hasBowThruster: true, hasSternThruster: true,
@@ -303,7 +462,7 @@ window.CAP_DATA = (() => {
       price: 24000,
       capacityLabel: '38 000 t',
       cargos: ['bulk', 'general'],
-      length: 25.0, beam: 6.4, scale: 1.0,
+      length: 25.0, beam: 6.4, mapScale: 0.94,
       maxKnots: 15.5, maxRevKnots: 5.0,
       twinScrew: false,
       hasBowThruster: true, hasSternThruster: false,
@@ -320,7 +479,7 @@ window.CAP_DATA = (() => {
       price: 42000,
       capacityLabel: '2 800 EVP',
       cargos: ['containers', 'general'],
-      length: 24.0, beam: 6.2, scale: 1.0,
+      length: 24.0, beam: 6.2, mapScale: 0.92,
       maxKnots: 19.5, maxRevKnots: 6.2,
       twinScrew: true,
       hasBowThruster: true, hasSternThruster: true,
@@ -337,7 +496,7 @@ window.CAP_DATA = (() => {
       price: 75000,
       capacityLabel: '18 000 EVP',
       cargos: ['containers', 'general'],
-      length: 30.0, beam: 7.0, scale: 1.0,
+      length: 30.0, beam: 7.0, mapScale: 1.16,
       maxKnots: 22.0, maxRevKnots: 6.4,
       twinScrew: true,
       hasBowThruster: true, hasSternThruster: true,
@@ -354,7 +513,7 @@ window.CAP_DATA = (() => {
       price: 120000,
       capacityLabel: '250 000 t brut',
       cargos: ['oil'],
-      length: 34.0, beam: 7.8, scale: 1.0,
+      length: 34.0, beam: 7.8, mapScale: 1.32,
       maxKnots: 16.5, maxRevKnots: 5.0,
       twinScrew: true,
       hasBowThruster: true, hasSternThruster: true,
@@ -371,7 +530,7 @@ window.CAP_DATA = (() => {
       price: 185000,
       capacityLabel: '174 000 m³ GNL',
       cargos: ['lng', 'oil'],
-      length: 35.0, beam: 7.8, scale: 1.0,
+      length: 35.0, beam: 7.8, mapScale: 1.36,
       maxKnots: 20.0, maxRevKnots: 6.0,
       twinScrew: true,
       hasBowThruster: true, hasSternThruster: true,
@@ -382,14 +541,12 @@ window.CAP_DATA = (() => {
     },
   ];
 
-  // Ship Upgrades (Buyable per vessel in Fleet tab!)
   const UPGRADES = {
     engine: { id: 'engine', label: 'Moteurs +18%', icon: '⚙️', costPct: 0.22, desc: 'Traversée plus rapide + meilleure poussée 3D' },
     cargo:  { id: 'cargo',  label: 'Cales +22%',   icon: '📦', costPct: 0.26, desc: '+22 % de revenus sur chaque contrat' },
     eco:    { id: 'eco',    label: 'Éco-Fuel -30%',icon: '⛽', costPct: 0.16, desc: '-30 % sur les coûts de carburant' },
   };
 
-  // Dynamic Rotating Global Market Booms (encourages sending ships worldwide!)
   const MARKET_EVENTS = [
     { title: '🔥 Boom Conteneurs Asie-Pacifique (+35 %)', region: 'Asie', cargoType: 'containers', mult: 1.35 },
     { title: '🔥 Pic Pétrole & GNL Moyen-Orient (+35 %)', region: 'Moyen-Orient', cargoType: 'oil', mult: 1.35 },
@@ -402,13 +559,8 @@ window.CAP_DATA = (() => {
 
   const getPort = (id) => PORTS.find((p) => p.id === id) || PORTS[0];
   const getShipClass = (id) => SHIP_CLASSES.find((s) => s.id === id) || SHIP_CLASSES[0];
+  const getLivery = (id) => SHIP_LIVERIES.find((l) => l.id === id) || SHIP_LIVERIES[0];
   const getUpgradeCost = (shipClass, upgKey) => Math.round((shipClass.price * UPGRADES[upgKey].costPct) / 50) * 50;
-
-  function portDistanceNm(pA, pB) {
-    const dx = (pA.x - pB.x) * 21600;
-    const dy = (pA.y - pB.y) * 10800;
-    return Math.max(160, Math.round(Math.hypot(dx, dy)));
-  }
 
   let contractSeq = 1;
   function generateContractsForPort(portId, count = 8, marketEvent = null) {
@@ -425,16 +577,13 @@ window.CAP_DATA = (() => {
       lng:        ['Gaz naturel liquéfié (-162°C)', 'Cargaison GNL prioritaire', 'Approvisionnement terminal GNL'],
     };
 
-    // Sort others by distance to guarantee a rich mix of Regional, Medium, and Long-Haul World routes!
-    const byDist = [...others].sort((a, b) => portDistanceNm(origin, a) - portDistanceNm(origin, b));
+    const byDist = [...others].sort((a, b) => routeDistanceNm(origin.id, a.id) - routeDistanceNm(origin.id, b.id));
     const nearPool = byDist.slice(0, 7).sort(() => Math.random() - 0.5);
     const midPool  = byDist.slice(7, 17).sort(() => Math.random() - 0.5);
     const farPool  = byDist.slice(17).sort(() => Math.random() - 0.5);
 
-    // Pick balanced destinations across the globe!
     const chosen = [];
     const pushUnique = (p) => { if (p && !chosen.includes(p)) chosen.push(p); };
-    // 3 regional/nearby, 3 medium continental, 2 long-haul intercontinental
     nearPool.slice(0, 3).forEach(pushUnique);
     midPool.slice(0, 3).forEach(pushUnique);
     farPool.slice(0, 2).forEach(pushUnique);
@@ -444,7 +593,7 @@ window.CAP_DATA = (() => {
 
     for (let i = 0; i < Math.min(count, chosen.length); i++) {
       const dest = chosen[i];
-      const dist = portDistanceNm(origin, dest);
+      const dist = routeDistanceNm(origin.id, dest.id);
       let cargoType;
       if (i === 0) cargoType = 'general';
       else if (i === 1) cargoType = origin.exports[0] || 'general';
@@ -460,17 +609,15 @@ window.CAP_DATA = (() => {
       const titles = cargoTitles[cargoType];
       const title = titles[Math.floor(Math.random() * titles.length)];
 
-      // Market event bonus check
-      let boom = false;
-      let eventMult = 1.0;
+      let boom = false, eventMult = 1.0;
       if (marketEvent && (origin.region === marketEvent.region || dest.region === marketEvent.region || cargoType === marketEvent.cargoType)) {
         eventMult = marketEvent.mult;
         boom = true;
       }
 
-      const reward = Math.round((780 + dist * 0.48) * cMeta.baseRate * eventMult * (0.92 + Math.random() * 0.22) / 10) * 10;
-      const fuelCost = Math.round(dist * 0.052 * (0.78 + cMeta.baseRate * 0.24));
-      const transitSec = Math.max(9, Math.min(38, Math.round(7 + dist / 340)));
+      const reward = Math.round((820 + dist * 0.42) * cMeta.baseRate * eventMult * (0.92 + Math.random() * 0.22) / 10) * 10;
+      const fuelCost = Math.round(dist * 0.045 * (0.78 + cMeta.baseRate * 0.24));
+      const transitSec = Math.max(9, Math.min(40, Math.round(7 + dist / 360)));
 
       list.push({
         id: 'c_' + (contractSeq++),
@@ -489,40 +636,62 @@ window.CAP_DATA = (() => {
     return list;
   }
 
-  // Persistent Company State
-  const SAVE_KEY = 'cap_noir_armateur_v5';
+  const SAVE_KEY = 'cap_noir_armateur_v6';
 
   function createInitialRivals() {
     return [
       {
         id: 'r_breizh', name: 'Breizh Offshore SAS', color: '#fb923c', specialty: 'Cabotage & Offshore',
         cash: 8500, fleetCount: 2,
-        ships: [{ from: 'brest', to: 'lehavre', progress: 0.35, speed: 0.036 }, { from: 'dakar', to: 'tangier', progress: 0.55, speed: 0.028 }],
+        ships: [
+          { from: 'brest', to: 'lehavre', progress: 0.35, speed: 0.032, classId: 'psv' },
+          { from: 'dakar', to: 'tangier', progress: 0.55, speed: 0.025, classId: 'coaster' },
+        ],
       },
       {
         id: 'r_medlink', name: 'MedLink Maritime', color: '#4ade80', specialty: 'Méditerranée & Afrique',
         cash: 22000, fleetCount: 3,
-        ships: [{ from: 'marseille', to: 'alger', progress: 0.45, speed: 0.038 }, { from: 'barcelona', to: 'piraeus', progress: 0.2, speed: 0.031 }, { from: 'genoa', to: 'suez', progress: 0.65, speed: 0.029 }],
+        ships: [
+          { from: 'marseille', to: 'alger', progress: 0.45, speed: 0.036, classId: 'coaster' },
+          { from: 'barcelona', to: 'piraeus', progress: 0.20, speed: 0.028, classId: 'feeder' },
+          { from: 'genoa', to: 'suez', progress: 0.65, speed: 0.026, classId: 'feeder' },
+        ],
       },
       {
         id: 'r_pacific', name: 'Pacific Bulk Corp', color: '#a78bfa', specialty: 'Vrac & Minerais Mondiaux',
         cash: 56000, fleetCount: 4,
-        ships: [{ from: 'santos', to: 'capetown', progress: 0.25, speed: 0.021 }, { from: 'sydney', to: 'shanghai', progress: 0.6, speed: 0.023 }, { from: 'abidjan', to: 'rotterdam', progress: 0.4, speed: 0.024 }],
+        ships: [
+          { from: 'santos', to: 'capetown', progress: 0.25, speed: 0.019, classId: 'bulker' },
+          { from: 'sydney', to: 'shanghai', progress: 0.60, speed: 0.021, classId: 'bulker' },
+          { from: 'abidjan', to: 'rotterdam', progress: 0.40, speed: 0.022, classId: 'bulker' },
+        ],
       },
       {
         id: 'r_atlas', name: 'Atlas Oil Tankers', color: '#f87171', specialty: 'Pétrole Brut VLCC',
         cash: 118000, fleetCount: 5,
-        ships: [{ from: 'dubai', to: 'mumbai', progress: 0.3, speed: 0.030 }, { from: 'jeddah', to: 'suez', progress: 0.5, speed: 0.034 }, { from: 'alger', to: 'newyork', progress: 0.2, speed: 0.020 }],
+        ships: [
+          { from: 'dubai', to: 'mumbai', progress: 0.30, speed: 0.027, classId: 'tanker' },
+          { from: 'jeddah', to: 'suez', progress: 0.50, speed: 0.030, classId: 'tanker' },
+          { from: 'alger', to: 'newyork', progress: 0.20, speed: 0.018, classId: 'tanker' },
+        ],
       },
       {
         id: 'r_nord', name: 'Nordic Container Line', color: '#38bdf8', specialty: 'Méga Conteneurs',
         cash: 215000, fleetCount: 6,
-        ships: [{ from: 'rotterdam', to: 'newyork', progress: 0.52, speed: 0.024 }, { from: 'singapore', to: 'hamburg', progress: 0.15, speed: 0.019 }, { from: 'losangeles', to: 'tokyo', progress: 0.7, speed: 0.022 }],
+        ships: [
+          { from: 'rotterdam', to: 'newyork', progress: 0.52, speed: 0.022, classId: 'container' },
+          { from: 'singapore', to: 'rotterdam', progress: 0.15, speed: 0.017, classId: 'container' },
+          { from: 'losangeles', to: 'panama', progress: 0.70, speed: 0.024, classId: 'container' },
+        ],
       },
       {
         id: 'r_nippon', name: 'Nippon LNG Express', color: '#facc15', specialty: 'GNL & Asie-Pacifique',
         cash: 340000, fleetCount: 7,
-        ships: [{ from: 'tokyo', to: 'sydney', progress: 0.4, speed: 0.024 }, { from: 'dubai', to: 'hongkong', progress: 0.65, speed: 0.022 }, { from: 'panama', to: 'miami', progress: 0.3, speed: 0.036 }],
+        ships: [
+          { from: 'tokyo', to: 'sydney', progress: 0.40, speed: 0.021, classId: 'lng' },
+          { from: 'dubai', to: 'hongkong', progress: 0.65, speed: 0.019, classId: 'lng' },
+          { from: 'panama', to: 'miami', progress: 0.30, speed: 0.032, classId: 'lng' },
+        ],
       },
     ];
   }
@@ -540,6 +709,7 @@ window.CAP_DATA = (() => {
       completedContracts: 0,
       stage: 6,
       timeScale: 1,
+      mapLayer: 'satellite', // 'satellite' (Real Earth) | 'nautical' (Dark Pro Radar)
       selectedShipUid: null,
       fleet: [],
       rivals: createInitialRivals(),
@@ -564,6 +734,7 @@ window.CAP_DATA = (() => {
       if (!parsed.contractsByPort) parsed.contractsByPort = {};
       if (!Array.isArray(parsed.rivals) || parsed.rivals.length === 0) parsed.rivals = createInitialRivals();
       if (!parsed.homePortId) parsed.homePortId = 'marseille';
+      if (!parsed.mapLayer) parsed.mapLayer = 'satellite';
       if (typeof parsed.loanDebt !== 'number') parsed.loanDebt = 0;
       if (!parsed.marketEvent) parsed.marketEvent = MARKET_EVENTS[0];
       return parsed;
@@ -573,18 +744,14 @@ window.CAP_DATA = (() => {
   }
 
   function saveCompany(company) {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(company));
-    } catch {}
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(company)); } catch {}
   }
 
   function shipValue(ship) {
     const sc = getShipClass(ship.classId);
     let val = sc.price;
     const up = ship.upgrades || {};
-    for (const k of Object.keys(UPGRADES)) {
-      if (up[k]) val += getUpgradeCost(sc, k);
-    }
+    for (const k of Object.keys(UPGRADES)) if (up[k]) val += getUpgradeCost(sc, k);
     return Math.round(val);
   }
 
@@ -593,27 +760,21 @@ window.CAP_DATA = (() => {
     return Math.max(0, Math.round((company.cash || 0) + fleetVal - (company.loanDebt || 0)));
   }
 
-  const STAGES = {
-    1: { title: 'Maquette Brute', sub: 'Géométrie 3D simple, océan plat' },
-    2: { title: 'Houle & Écume', sub: 'Vagues Gerstner + embruns' },
-    3: { title: 'Textures PBR', sub: 'Acier, bois, béton et grues détaillés' },
-    4: { title: 'Nuit & Bloom', sub: 'Reflets Fresnel + halos lumineux' },
-    5: { title: 'Pluie & Phare', sub: 'Faisceau volumétrique + averse' },
-    6: { title: 'Rendu Cinéma', sub: 'Étalonnage ACES Filmic complet' },
-  };
-
   return {
     STAGES,
     CARGO_TYPES,
+    SHIP_LIVERIES,
     PORTS,
     SHIP_CLASSES,
     UPGRADES,
     MARKET_EVENTS,
     getPort,
     getShipClass,
+    getLivery,
     getUpgradeCost,
     shipValue,
-    portDistanceNm,
+    getSeaRoute,
+    routeDistanceNm,
     generateContractsForPort,
     createFreshCompany,
     loadCompany,

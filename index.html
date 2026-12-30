@@ -371,6 +371,34 @@
     .choice-btn:active { transform: scale(0.98); }
     .choice-h { font-size: 14px; font-weight: 900; }
     .choice-s { font-size: 11.5px; opacity: 0.85; }
+    .bap-preview-box {
+      width: 100%; height: 92px; border-radius: 13px;
+      background: radial-gradient(circle at 50% 50%, #0d2b40 0%, #061522 100%);
+      border: 1px solid rgba(103, 232, 249, 0.25);
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .bap-input {
+      width: 100%; box-sizing: border-box; padding: 11px 13px; border-radius: 11px;
+      border: 1.5px solid rgba(255, 211, 102, 0.48); background: rgba(4, 13, 22, 0.92);
+      color: #fff; font-size: 15px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+      outline: none;
+    }
+    .bap-input:focus { border-color: #ffd366; box-shadow: 0 0 0 3px rgba(255, 211, 102, 0.16); }
+    .livery-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; }
+    .livery-swatch {
+      appearance: none; height: 34px; border-radius: 10px; border: 2px solid rgba(255, 255, 255, 0.18);
+      cursor: pointer; transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+    .livery-swatch.active { border-color: #ffd366; transform: scale(1.08); box-shadow: 0 0 12px rgba(255, 211, 102, 0.45); }
+    .hq-company-btn {
+      appearance: none; border: none; background: none; padding: 0; margin: 0; text-align: left;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .ship-mini-canvas { border-radius: 8px; background: rgba(6, 20, 34, 0.85); border: 1px solid rgba(255,255,255,0.08); flex-shrink: 0; }
+    .rename-mini {
+      appearance: none; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06);
+      color: #cbd5e1; border-radius: 7px; padding: 2px 6px; font-size: 10px; font-weight: 800; cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -381,10 +409,13 @@
 
     <div class="hq-top">
       <div class="hq-brand">
-        <span class="hq-kicker" id="hq-company-name">CAP NOIR · ARMATEUR</span>
+        <button id="hq-company-btn" class="hq-company-btn" type="button" title="Renommer votre compagnie">
+          <span class="hq-kicker" id="hq-company-name">MA COMPAGNIE MARITIME</span>
+          <span style="font-size:10px;opacity:0.75;">✏️</span>
+        </button>
         <div class="hq-cash-row">
           <span class="hq-cash" id="hq-cash">4 500 €</span>
-          <span class="hq-rank" id="hq-rank">#5 / 5</span>
+          <span class="hq-rank" id="hq-rank">#7 / 7</span>
         </div>
       </div>
       <div class="hq-controls">
@@ -398,9 +429,10 @@
       <span class="arrival-cta">ACCOSTER</span>
     </div>
 
-    <div id="market-pill" class="market-pill">🌍 Marché mondial actif · 4 compagnies concurrentes en mer</div>
+    <div id="market-pill" class="market-pill">🌍 28 grands ports mondiaux · 6 compagnies concurrentes</div>
 
     <div class="map-zoom">
+      <button id="btn-map-layer" class="pill-btn gold" type="button" title="Basculer Satellite / Radar">🛰️</button>
       <button id="btn-zoom-in" class="pill-btn" type="button">+</button>
       <button id="btn-zoom-out" class="pill-btn" type="button">−</button>
     </div>
@@ -582,10 +614,36 @@
     </div>
   </div>
 
-  <script src="./js/data.js"></script>
-  <script src="./js/audio.js"></script>
-  <script src="./js/engine3d.js"></script>
-  <script src="./js/worldmap.js"></script>
-  <script src="./js/main.js"></script>
+  <!-- ======================== SHIP BAPTISM MODAL (CUSTOM NAME + HULL LIVERY!) ======================== -->
+  <div id="baptism-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div>
+        <div class="hq-kicker">⚓ CHANTIER NAVAL · BAPTÊME DU NAVIRE</div>
+        <h2 id="bap-class-title" class="modal-title">Caboteur / Chalutier</h2>
+        <div id="bap-port-sub" class="card-sub" style="margin-top:3px;">Livraison : Marseille · 2 500 €</div>
+      </div>
+      <div class="bap-preview-box">
+        <canvas id="baptism-preview" width="320" height="92" style="width:320px;height:92px;"></canvas>
+      </div>
+      <div>
+        <div class="m-stat-lbl" style="margin-bottom:5px;">Choisissez le nom de votre navire</div>
+        <input id="bap-name-input" class="bap-input" type="text" maxlength="24" placeholder="Ex : EL DJAZAÏR, MASSILIA..." autocomplete="off" />
+      </div>
+      <div>
+        <div class="m-stat-lbl" style="margin-bottom:6px;">Couleur de coque (carte + 3D)</div>
+        <div id="bap-liveries" class="livery-row"></div>
+      </div>
+      <div class="card-actions" style="margin-top:4px;">
+        <button id="btn-bap-cancel" class="btn-secondary" type="button" style="flex:0.7;">Annuler</button>
+        <button id="btn-bap-confirm" class="btn-primary" type="button" style="flex:1.5;">⚓ BAPTISER &amp; LANCER</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./js/data.js?v=6"></script>
+  <script src="./js/audio.js?v=6"></script>
+  <script src="./js/engine3d.js?v=6"></script>
+  <script src="./js/worldmap.js?v=6"></script>
+  <script src="./js/main.js?v=6"></script>
 </body>
 </html>

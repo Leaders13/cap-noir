@@ -44,6 +44,7 @@
     }
   );
   worldMap.selectedPortId = selectedPortId;
+  worldMap.setLayer(company.mapLayer || 'satellite');
 
   const engine3d = new window.CAP_ENGINE($('gl'), {
     onDamage: () => {
@@ -162,11 +163,13 @@
   }
 
   function renderHQTop() {
+    $('hq-company-name').textContent = company.companyName || 'MA COMPAGNIE MARITIME';
     $('hq-cash').textContent = fmtEuro(company.cash);
     const ranks = getRankings();
     const myRank = ranks.findIndex((e) => e.isPlayer) + 1;
     $('hq-rank').textContent = `#${myRank} / ${ranks.length}`;
     $('btn-speed').textContent = `${company.timeScale}×`;
+    $('btn-map-layer').textContent = (company.mapLayer === 'nautical') ? '🗺️' : '🛰️';
 
     const arrived = company.fleet.find((s) => s.status === 'arrived');
     const strip = $('arrival-strip');
@@ -184,6 +187,19 @@
     $('market-pill').textContent = sailingCount > 0
       ? `🌍 ${sailingCount} navire${sailingCount > 1 ? 's' : ''} en transit · 28 ports · ${rivalCount} concurrents`
       : `${company.marketEvent ? company.marketEvent.title : '🌍 28 grands ports mondiaux actifs'}`;
+  }
+
+  function renderMiniShipCanvas(canvas, classId, liveryHex, scaleMult = 1.0) {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    const sc = D.getShipClass(classId);
+    const pxLen = Math.min(W * 0.84, 52 * sc.mapScale * scaleMult);
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    window.CAP_WORLDMAP.drawTopDownShip(ctx, sc.id, liveryHex, pxLen, true, false, 0);
+    ctx.restore();
   }
 
   function setTab(tab) {
@@ -219,7 +235,7 @@
         if (match.length > 0 && !match.some((p) => p.id === selectedPortId)) {
           selectedPortId = match[0].id;
           worldMap.selectedPortId = selectedPortId;
-          worldMap.focusOn(match[0].x, match[0].y, reg === 'Tous' ? 1.55 : 2.15);
+          worldMap.focusOnLatLon(match[0].lat, match[0].lon, reg === 'Tous' ? 2.6 : 4.2);
           ensurePortContracts(selectedPortId);
         }
         renderDrawer();
@@ -250,7 +266,7 @@
       b.onclick = () => {
         selectedPortId = p.id;
         worldMap.selectedPortId = p.id;
-        worldMap.focusOn(p.x, p.y);
+        worldMap.focusOnLatLon(p.lat, p.lon);
         ensurePortContracts(p.id);
         renderDrawer();
       };
@@ -325,11 +341,18 @@
         `;
       }
 
+      const liv = D.getLivery(ship.liveryId);
       card.innerHTML = `
         <div class="card-row">
-          <div>
-            <div class="card-title">${ship.name}</div>
-            <div class="card-sub">${sc.name} · ${sc.capacityLabel} · ${sc.twinScrew ? 'Bimoteur' : 'Monomoteur'}</div>
+          <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+            <canvas class="ship-mini-canvas" width="76" height="36" style="width:76px;height:36px;"></canvas>
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <div class="card-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${ship.name}</div>
+                <button class="rename-mini" data-act="rename" type="button" title="Renommer ce navire">✏️</button>
+              </div>
+              <div class="card-sub">${sc.name} · ${sc.capacityLabel}</div>
+            </div>
           </div>
           ${statusBadge}
         </div>
@@ -338,21 +361,31 @@
         ${actionsHtml}
       `;
       body.appendChild(card);
+      renderMiniShipCanvas(card.querySelector('.ship-mini-canvas'), sc.id, liv.hex, 0.92);
 
       const bind = (sel, fn) => { const el = card.querySelector(sel); if (el) el.onclick = fn; };
+      bind('[data-act="rename"]', () => {
+        const next = prompt('Nouveau nom pour ce navire :', ship.name);
+        if (next && next.trim()) {
+          ship.name = next.trim().toUpperCase().slice(0, 24);
+          D.saveCompany(company);
+          renderHQTop();
+          renderDrawer();
+        }
+      });
       bind('[data-act="arrive"]', () => openArrivalModal(ship.uid));
       bind('[data-act="contracts"]', () => {
         company.selectedShipUid = ship.uid;
         selectedPortId = ship.portId;
         selectedRegion = 'Tous';
         worldMap.selectedPortId = ship.portId;
-        worldMap.focusOn(curPort.x, curPort.y);
+        worldMap.focusOnLatLon(curPort.lat, curPort.lon);
         setTab('contracts');
       });
       bind('[data-act="practice"]', () => launch3DManoeuvre(ship, null, curPort, true));
       bind('[data-act="focus"]', () => {
         const pB = D.getPort(ship.contract.to);
-        worldMap.focusOn(pB.x, pB.y, 2.0);
+        worldMap.focusOnLatLon(pB.lat, pB.lon, 4.0);
       });
       bind('[data-act="repair"]', () => {
         const rc = Math.round((100 - ship.hull) * 8);
@@ -402,7 +435,7 @@
         selectedRegion = ev.region;
         selectedPortId = target.id;
         worldMap.selectedPortId = target.id;
-        worldMap.focusOn(target.x, target.y, 2.0);
+        worldMap.focusOnLatLon(target.lat, target.lon, 4.0);
         ensurePortContracts(target.id);
         renderDrawer();
       };
@@ -469,13 +502,85 @@
           company.contractsByPort[selectedPortId] = contracts.filter((x) => x.id !== c.id);
           ensurePortContracts(selectedPortId);
           D.saveCompany(company);
-          worldMap.focusOn((origin.x + dest.x) * 0.5, (origin.y + dest.y) * 0.5, 1.55);
+          worldMap.focusOnLatLon((origin.lat + dest.lat) * 0.5, (origin.lon + dest.lon) * 0.5, c.distNm > 3500 ? 2.6 : 3.8);
           renderHQTop();
           setTab('fleet');
         };
       }
     }
   }
+
+  // --- Ship Baptism Modal (Custom Ship Name + Hull Livery Color!) ---
+  let pendingBaptismClass = null;
+  let selectedLiveryId = 'navy';
+
+  function paintBaptismPreview() {
+    if (!pendingBaptismClass) return;
+    const liv = D.getLivery(selectedLiveryId);
+    renderMiniShipCanvas($('baptism-preview'), pendingBaptismClass.id, liv.hex, 2.35);
+  }
+
+  function openBaptismModal(sc) {
+    pendingBaptismClass = sc;
+    selectedLiveryId = sc.id === 'tanker' ? 'obsidian' : (sc.id === 'bulker' ? 'crimson' : 'navy');
+    const port = D.getPort(selectedPortId);
+    const sameCount = company.fleet.filter((s) => s.classId === sc.id).length;
+    const defaultName = sameCount === 0 ? sc.defaultShipName : `${sc.defaultShipName} ${sameCount + 1}`;
+
+    $('bap-class-title').textContent = sc.name;
+    $('bap-port-sub').textContent = `Livraison : ${port.name} · ${fmtEuro(sc.price)} · ${sc.capacityLabel}`;
+    $('bap-name-input').value = defaultName;
+
+    const livRow = $('bap-liveries');
+    livRow.innerHTML = '';
+    for (const liv of D.SHIP_LIVERIES) {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = 'livery-swatch' + (liv.id === selectedLiveryId ? ' active' : '');
+      sw.style.background = liv.hex;
+      sw.title = liv.name;
+      sw.onclick = () => {
+        selectedLiveryId = liv.id;
+        livRow.querySelectorAll('.livery-swatch').forEach((el, i) => el.classList.toggle('active', D.SHIP_LIVERIES[i].id === selectedLiveryId));
+        paintBaptismPreview();
+      };
+      livRow.appendChild(sw);
+    }
+
+    paintBaptismPreview();
+    $('baptism-modal').classList.add('open');
+    setTimeout(() => $('bap-name-input').select(), 80);
+  }
+
+  $('btn-bap-cancel').onclick = () => $('baptism-modal').classList.remove('open');
+  $('btn-bap-confirm').onclick = () => {
+    const sc = pendingBaptismClass;
+    if (!sc || company.cash < sc.price) return;
+    const customName = ($('bap-name-input').value || sc.defaultShipName).trim().toUpperCase().slice(0, 24) || sc.defaultShipName;
+    Audio.init();
+    Audio.playBell();
+    company.cash -= sc.price;
+    const newShip = {
+      uid: 'ship_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+      classId: sc.id,
+      name: customName,
+      liveryId: selectedLiveryId,
+      portId: selectedPortId,
+      hull: 100,
+      status: 'idle',
+      contract: null,
+      progress: 0,
+      trips: 0,
+      upgrades: {},
+    };
+    company.fleet.push(newShip);
+    company.selectedShipUid = newShip.uid;
+    ensurePortContracts(selectedPortId);
+    D.saveCompany(company);
+    $('baptism-modal').classList.remove('open');
+    renderHQTop();
+    setTab('contracts');
+  };
 
   function renderShipyardTab(body) {
     buildRegionAndPortStrips(body, false);
@@ -485,7 +590,7 @@
       intro.className = 'hq-card starter';
       intro.innerHTML = `
         <div class="card-title">⚓ Lancez votre empire maritime mondial !</div>
-        <div class="card-sub">Vous démarrez avec <strong>${fmtEuro(company.cash)}</strong>. Choisissez n’importe quelle grande ville (<strong>28 ports</strong>), achetez votre premier bateau et montez en gamme jusqu’aux géants des mers !</div>
+        <div class="card-sub">Vous démarrez avec <strong>${fmtEuro(company.cash)}</strong>. Choisissez n’importe quelle grande ville (<strong>28 ports</strong>), <strong>baptisez votre premier navire</strong> et développez votre flotte jusqu’aux géants des mers !</div>
       `;
       body.appendChild(intro);
     }
@@ -494,13 +599,17 @@
     for (const sc of D.SHIP_CLASSES) {
       const canBuy = company.cash >= sc.price;
       const cargosTxt = sc.cargos.map((k) => `${D.CARGO_TYPES[k].icon} ${D.CARGO_TYPES[k].label.split(' ')[0]}`).join(' · ');
+      const defaultLiv = sc.id === 'tanker' ? '#1e293b' : (sc.id === 'bulker' ? '#b91c1c' : '#1e40af');
       const card = document.createElement('div');
       card.className = 'hq-card';
       card.innerHTML = `
         <div class="card-row">
-          <div>
-            <div class="card-title">${sc.name}</div>
-            <div class="card-sub">${sc.role} · ${sc.capacityLabel}</div>
+          <div style="display:flex;align-items:center;gap:9px;">
+            <canvas class="ship-mini-canvas" width="82" height="38" style="width:82px;height:38px;"></canvas>
+            <div>
+              <div class="card-title">${sc.name}</div>
+              <div class="card-sub">${sc.role} · ${sc.capacityLabel}</div>
+            </div>
           </div>
           <span class="badge ${canBuy ? 'gold' : ''}">${fmtEuro(sc.price)}</span>
         </div>
@@ -513,38 +622,16 @@
         <div class="card-sub" style="font-size:10.5px;">Cargaisons : ${cargosTxt}</div>
         <div class="card-actions">
           <button class="btn-primary" data-buy="${sc.id}" ${canBuy ? '' : 'disabled'} type="button">
-            ${canBuy ? `Acheter à ${selPortShort}` : `Manque ${fmtEuro(sc.price - company.cash)}`}
+            ${canBuy ? `Baptiser & Commander à ${selPortShort}` : `Manque ${fmtEuro(sc.price - company.cash)}`}
           </button>
         </div>
       `;
       body.appendChild(card);
+      renderMiniShipCanvas(card.querySelector('.ship-mini-canvas'), sc.id, defaultLiv, 1.0);
 
       const buyBtn = card.querySelector(`[data-buy="${sc.id}"]`);
       if (buyBtn && canBuy) {
-        buyBtn.onclick = () => {
-          Audio.init();
-          Audio.playBell();
-          company.cash -= sc.price;
-          const sameCount = company.fleet.filter((s) => s.classId === sc.id).length;
-          const newShip = {
-            uid: 'ship_' + Date.now() + '_' + Math.floor(Math.random() * 999),
-            classId: sc.id,
-            name: sameCount === 0 ? sc.defaultShipName : `${sc.defaultShipName} ${sameCount + 1}`,
-            portId: selectedPortId,
-            hull: 100,
-            status: 'idle',
-            contract: null,
-            progress: 0,
-            trips: 0,
-            upgrades: {},
-          };
-          company.fleet.push(newShip);
-          company.selectedShipUid = newShip.uid;
-          ensurePortContracts(selectedPortId);
-          D.saveCompany(company);
-          renderHQTop();
-          setTab('contracts');
-        };
+        buyBtn.onclick = () => openBaptismModal(sc);
       }
     }
   }
@@ -979,6 +1066,21 @@
   $('btn-collapse').onclick = () => {
     const d = $('hq-drawer'); d.classList.toggle('collapsed');
     $('btn-collapse').textContent = d.classList.contains('collapsed') ? '▴' : '▾';
+  };
+  $('btn-map-layer').onclick = () => {
+    company.mapLayer = (company.mapLayer === 'nautical') ? 'satellite' : 'nautical';
+    worldMap.setLayer(company.mapLayer);
+    $('btn-map-layer').textContent = company.mapLayer === 'nautical' ? '🗺️' : '🛰️';
+    D.saveCompany(company);
+  };
+  $('hq-company-btn').onclick = () => {
+    const next = prompt('Nom de votre compagnie maritime :', company.companyName);
+    if (next && next.trim()) {
+      company.companyName = next.trim().toUpperCase().slice(0, 26);
+      D.saveCompany(company);
+      renderHQTop();
+      if (activeTab === 'rivals') renderDrawer();
+    }
   };
   $('btn-zoom-in').onclick = () => worldMap.zoomBy(1.25);
   $('btn-zoom-out').onclick = () => worldMap.zoomBy(0.80);

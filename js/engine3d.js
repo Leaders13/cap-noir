@@ -1796,14 +1796,16 @@ window.CAP_ENGINE = (() => {
       gl.uniform3fv(this.objProg.u.uQuayLightPos, new Float32Array([...qL1, ...qL2, ...qL3]));
       gl.uniform3fv(this.objProg.u.uLhLightPos, lhLantern); gl.uniform1f(this.objProg.u.uLightning, this.lightning);
 
-      // Active Ship
+      // Active Ship (with player's chosen custom hull livery!)
       this.matModel.set(this.matBoat);
-      for (const p of shipModel.parts) {
+      const customLivery = (this.mission && this.mission.ship && this.mission.ship.liveryId && window.CAP_DATA)
+        ? window.CAP_DATA.getLivery(this.mission.ship.liveryId).rgb : null;
+      shipModel.parts.forEach((p, idx) => {
         this._drawMesh(this.objProg, p.mesh, p.tex, {
-          flatColor: p.flatColor, tint: p.tint, rough: p.rough, metal: p.metal,
+          flatColor: p.flatColor, tint: (idx === 0 && customLivery) ? customLivery : p.tint, rough: p.rough, metal: p.metal,
           emissive: p.nightEmissive || [0,0,0], emissiveStrength: this.stage >= 4 ? (p.nightEmissiveStrength || 0) : 0,
         });
-      }
+      });
 
       // 3D Mooring Lines when Moored!
       if (b.moored) {
