@@ -1352,4 +1352,134 @@ export function getLightPoolTexture() {
   return tex;
 }
 
+// ============================================================================
+// 18. REAL PORT TERMINAL SIGNAGE, PASSENGER TERMINAL GLASS & BRICK WAREHOUSE (v23!)
+// ============================================================================
+export function createPortSignTexture(title = 'PORT MARITIME', subtitle = 'TERMINAL', accentHex = '#38bdf8') {
+  const key = `port_sign_${title}_${subtitle}_${accentHex}`;
+  if (texCache.has(key)) return texCache.get(key);
+  const W = 512, H = 128;
+  const c = makeCanvas(W, H), ctx = c.getContext('2d');
+  ctx.fillStyle = '#091829';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(0, 0, W, 10);
+  ctx.fillRect(0, H - 8, W, 8);
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(6, 14, W - 12, H - 26);
+
+  const t1 = (title || 'PORT').toUpperCase().slice(0, 26);
+  let fs = 38;
+  ctx.font = `900 ${fs}px "Segoe UI", system-ui, sans-serif`;
+  while (ctx.measureText(t1).width > W - 36 && fs > 20) {
+    fs -= 2;
+    ctx.font = `900 ${fs}px "Segoe UI", system-ui, sans-serif`;
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText(t1, W * 0.5, H * 0.44);
+
+  ctx.font = '800 18px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = accentHex;
+  ctx.fillText((subtitle || 'TERMINAL MARITIME').toUpperCase().slice(0, 34), W * 0.5, H * 0.77);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  texCache.set(key, tex);
+  return tex;
+}
+
+export function getTerminalGlassTextures() {
+  if (texCache.has('term_glass_v23')) return texCache.get('term_glass_v23');
+  const W = 512, H = 256;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
+
+  // Modern steel-and-glass cruise/ferry maritime terminal facade
+  ctx.fillStyle = '#dce4ec';
+  ctx.fillRect(0, 0, W, H);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, W, H);
+
+  // Horizontal aluminum floor slabs
+  for (let y = 0; y < H; y += 64) {
+    ctx.fillStyle = '#c5d1dc';
+    ctx.fillRect(0, y, W, 12);
+    ctx.fillStyle = '#9aa8b6';
+    ctx.fillRect(0, y + 12, W, 3);
+  }
+  // Tall curtain-wall blue-tinted glass bays with warm interior passenger halls
+  for (let row = 0; row < 4; row++) {
+    const y = row * 64 + 16;
+    for (let x = 8; x < W - 8; x += 32) {
+      const lit = ((row * 7 + x) % 5) !== 0;
+      const grad = ctx.createLinearGradient(x, y, x, y + 44);
+      grad.addColorStop(0, '#1e3a5f');
+      grad.addColorStop(0.5, '#2b557e');
+      grad.addColorStop(1, '#12263e');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, 26, 44);
+      if (lit) {
+        ectx.fillStyle = row >= 2 ? '#ffd280' : '#bde0fe';
+        ectx.fillRect(x + 2, y + 6, 22, 32);
+      }
+    }
+  }
+  const res = {
+    map: toTex(cMap, { repeatX: 2, repeatY: 1, srgb: true }),
+    emissiveMap: toTex(cEm, { repeatX: 2, repeatY: 1, srgb: true }),
+  };
+  texCache.set('term_glass_v23', res);
+  return res;
+}
+
+export function getBrickWarehouseTextures() {
+  if (texCache.has('brick_wh_v23')) return texCache.get('brick_wh_v23');
+  const W = 512, H = 256;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
+
+  // Historic Hanseatic / European red brick waterfront masonry
+  ctx.fillStyle = '#7c2d23';
+  ctx.fillRect(0, 0, W, H);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, W, H);
+
+  for (let y = 0; y < H; y += 8) {
+    const off = ((y / 8) % 2) * 10;
+    for (let x = -10; x < W; x += 20) {
+      const shade = ((x * 5 + y * 11) % 24) - 12;
+      ctx.fillStyle = `rgb(${122 + shade}, ${46 + Math.floor(shade * 0.4)}, ${36 + Math.floor(shade * 0.3)})`;
+      ctx.fillRect(x + off + 1, y + 1, 18, 6);
+    }
+  }
+  // Stone cornice bands + arched industrial windows
+  ctx.fillStyle = '#9ca3af';
+  ctx.fillRect(0, 0, W, 10);
+  ctx.fillRect(0, 126, W, 8);
+  for (let row = 0; row < 2; row++) {
+    const wy = row === 0 ? 32 : 154;
+    for (let x = 22; x < W - 22; x += 56) {
+      ctx.fillStyle = '#1b2430';
+      ctx.fillRect(x, wy + 12, 28, 44);
+      ctx.beginPath(); ctx.arc(x + 14, wy + 12, 14, Math.PI, 0); ctx.fill();
+      if (((x + row * 17) % 3) !== 0) {
+        ectx.fillStyle = '#ffcf78';
+        ectx.fillRect(x + 3, wy + 14, 22, 38);
+      }
+    }
+  }
+  const res = {
+    map: toTex(cMap, { repeatX: 2, repeatY: 1, srgb: true }),
+    emissiveMap: toTex(cEm, { repeatX: 2, repeatY: 1, srgb: true }),
+  };
+  texCache.set('brick_wh_v23', res);
+  return res;
+}
+
+
 

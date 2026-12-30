@@ -10,9 +10,9 @@ import { EffectComposer } from '../vendor/three/EffectComposer.js';
 import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
-import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=20';
-import { createShip3D } from './shipbuilder3d.js?v=21';
-import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=21';
+import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=23';
+import { createShip3D } from './shipbuilder3d.js?v=23';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=23';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -1099,8 +1099,9 @@ class MaritimeEngine3D {
     this.harborMesh = this.harborCache.get(portId);
     this.worldGroup.add(this.harborMesh);
 
-    if (!this.lighthouseMesh) {
-      this.lighthouseMesh = createLighthouse3D(this.lighthouse.x, this.lighthouse.z);
+    if (!this.lighthouseMesh || this.lighthousePortId !== portId) {
+      this.lighthouseMesh = createLighthouse3D(this.lighthouse.x, this.lighthouse.z, portId);
+      this.lighthousePortId = portId;
     } else {
       this.lighthouseMesh.position.set(this.lighthouse.x, 0, this.lighthouse.z);
     }
