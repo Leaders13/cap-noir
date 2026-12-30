@@ -394,9 +394,9 @@ window.CAP_DATA = (() => {
       name: 'Caboteur / Chalutier',
       defaultShipName: 'CAP NOIR I',
       role: 'Pêche & Fret Côtier',
-      price: 2500,
+      price: 3500,
       capacityLabel: '140 t',
-      capacityMult: 1.0, fuelMult: 1.0, pilotMult: 0.70, tugsNeeded: 0,
+      capacityMult: 1.0, fuelMult: 1.0, pilotMult: 0.75, tugsNeeded: 0, upkeep: 90,
       cargos: ['fishing', 'general'],
       length: 13.5, beam: 4.5, realLengthM: 28, realBeamM: 8, mapScale: 0.56,
       maxKnots: 12.5, maxRevKnots: 5.5,
@@ -412,9 +412,9 @@ window.CAP_DATA = (() => {
       name: 'Remorqueur Portuaire',
       defaultShipName: 'ABEILLE BREIZH',
       role: 'Assistance & Offshore',
-      price: 4200,
+      price: 9500,
       capacityLabel: '80 t traction',
-      capacityMult: 1.45, fuelMult: 1.25, pilotMult: 0.85, tugsNeeded: 0,
+      capacityMult: 1.45, fuelMult: 1.35, pilotMult: 0.90, tugsNeeded: 0, upkeep: 160,
       cargos: ['offshore', 'general'],
       length: 12.6, beam: 5.2, realLengthM: 34, realBeamM: 12, mapScale: 0.58,
       maxKnots: 14.0, maxRevKnots: 8.5,
@@ -430,9 +430,9 @@ window.CAP_DATA = (() => {
       name: 'Cargo Côtier',
       defaultShipName: 'MEDITERRANEA',
       role: 'Fret Général & Petit Vrac',
-      price: 7800,
+      price: 22000,
       capacityLabel: '2 400 t',
-      capacityMult: 1.95, fuelMult: 1.55, pilotMult: 1.15, tugsNeeded: 1,
+      capacityMult: 2.10, fuelMult: 1.85, pilotMult: 1.35, tugsNeeded: 1, upkeep: 320,
       cargos: ['general', 'bulk', 'fishing'],
       length: 18.5, beam: 5.2, realLengthM: 82, realBeamM: 13, mapScale: 0.72,
       maxKnots: 14.5, maxRevKnots: 5.5,
@@ -448,9 +448,9 @@ window.CAP_DATA = (() => {
       name: 'Navire Offshore PSV',
       defaultShipName: 'IROISE SUPPLY',
       role: 'Ravitaillement Plateformes',
-      price: 13500,
+      price: 52000,
       capacityLabel: '4 200 t pont',
-      capacityMult: 2.75, fuelMult: 1.95, pilotMult: 1.35, tugsNeeded: 1,
+      capacityMult: 3.00, fuelMult: 2.45, pilotMult: 1.75, tugsNeeded: 1, upkeep: 580,
       cargos: ['offshore', 'general', 'bulk'],
       length: 19.5, beam: 5.6, realLengthM: 89, realBeamM: 20, mapScale: 0.76,
       maxKnots: 16.0, maxRevKnots: 7.2,
@@ -466,9 +466,9 @@ window.CAP_DATA = (() => {
       name: 'Cargo Ro-Ro (Véhicules)',
       defaultShipName: 'MED CARRIER',
       role: 'Transport Véhicules & Remorques',
-      price: 19000,
+      price: 120000,
       capacityLabel: '3 800 véhicules',
-      capacityMult: 3.65, fuelMult: 2.45, pilotMult: 1.85, tugsNeeded: 2,
+      capacityMult: 4.40, fuelMult: 3.35, pilotMult: 2.50, tugsNeeded: 2, upkeep: 1150,
       cargos: ['general', 'containers'],
       length: 23.0, beam: 6.2, realLengthM: 192, realBeamM: 32, mapScale: 0.88,
       maxKnots: 18.5, maxRevKnots: 6.0,
@@ -484,9 +484,9 @@ window.CAP_DATA = (() => {
       name: 'Cargo Vraquier Panamax',
       defaultShipName: 'ARMOR BULK',
       role: 'Vrac (Minerai / Céréales)',
-      price: 26000,
+      price: 240000,
       capacityLabel: '38 000 t',
-      capacityMult: 4.85, fuelMult: 2.95, pilotMult: 2.15, tugsNeeded: 2,
+      capacityMult: 6.00, fuelMult: 4.20, pilotMult: 3.10, tugsNeeded: 2, upkeep: 1950,
       cargos: ['bulk', 'general'],
       length: 25.0, beam: 6.4, realLengthM: 190, realBeamM: 30, mapScale: 0.94,
       maxKnots: 15.5, maxRevKnots: 5.0,
@@ -502,9 +502,9 @@ window.CAP_DATA = (() => {
       name: 'Grand Ferry Express',
       defaultShipName: 'EL DJAZAÏR II',
       role: 'Passagers, Véhicules & Fret Express',
-      price: 35000,
+      price: 460000,
       capacityLabel: '2 200 pass. + Fret',
-      capacityMult: 6.10, fuelMult: 3.60, pilotMult: 2.40, tugsNeeded: 2,
+      capacityMult: 8.00, fuelMult: 5.40, pilotMult: 3.80, tugsNeeded: 2, upkeep: 3200,
       cargos: ['general', 'containers', 'offshore'],
       length: 27.0, beam: 6.6, realLengthM: 206, realBeamM: 30, mapScale: 1.02,
       maxKnots: 23.0, maxRevKnots: 7.5,
@@ -520,9 +520,9 @@ window.CAP_DATA = (() => {
       name: 'Feeder Porte-Conteneurs',
       defaultShipName: 'ATLAS FEEDER',
       role: 'Lignes Conteneurs Rapides',
-      price: 46000,
+      price: 850000,
       capacityLabel: '2 800 EVP',
-      capacityMult: 7.60, fuelMult: 4.25, pilotMult: 2.75, tugsNeeded: 2,
+      capacityMult: 10.80, fuelMult: 6.80, pilotMult: 4.80, tugsNeeded: 2, upkeep: 4900,
       cargos: ['containers', 'general'],
       length: 24.0, beam: 6.2, realLengthM: 212, realBeamM: 32, mapScale: 0.92,
       maxKnots: 19.5, maxRevKnots: 6.2,
@@ -538,9 +538,9 @@ window.CAP_DATA = (() => {
       name: 'Chimiquier / Tanker Produits',
       defaultShipName: 'MED CHEMIST',
       role: 'Carburants & Produits Chimiques',
-      price: 62000,
+      price: 1550000,
       capacityLabel: '55 000 t',
-      capacityMult: 9.60, fuelMult: 5.10, pilotMult: 3.10, tugsNeeded: 2,
+      capacityMult: 14.50, fuelMult: 8.60, pilotMult: 6.20, tugsNeeded: 2, upkeep: 7600,
       cargos: ['oil', 'general'],
       length: 26.5, beam: 6.6, realLengthM: 184, realBeamM: 32, mapScale: 1.00,
       maxKnots: 16.5, maxRevKnots: 5.5,
@@ -556,9 +556,9 @@ window.CAP_DATA = (() => {
       name: 'Méga Porte-Conteneurs',
       defaultShipName: 'BRETAGNE EXPRESS',
       role: 'Fret Conteneurs Intercontinental',
-      price: 82000,
+      price: 3200000,
       capacityLabel: '18 000 EVP',
-      capacityMult: 13.20, fuelMult: 6.60, pilotMult: 3.85, tugsNeeded: 3,
+      capacityMult: 19.50, fuelMult: 11.40, pilotMult: 8.20, tugsNeeded: 3, upkeep: 13500,
       cargos: ['containers', 'general'],
       length: 30.0, beam: 7.0, realLengthM: 399, realBeamM: 59, mapScale: 1.16,
       maxKnots: 22.0, maxRevKnots: 6.4,
@@ -574,9 +574,9 @@ window.CAP_DATA = (() => {
       name: 'Supertanker Pétrolier VLCC',
       defaultShipName: 'OCÉAN TITAN',
       role: 'Transport Pétrole Brut',
-      price: 125000,
+      price: 5800000,
       capacityLabel: '250 000 t brut',
-      capacityMult: 17.50, fuelMult: 8.20, pilotMult: 4.40, tugsNeeded: 3,
+      capacityMult: 25.50, fuelMult: 14.50, pilotMult: 10.20, tugsNeeded: 3, upkeep: 21000,
       cargos: ['oil'],
       length: 34.0, beam: 7.8, realLengthM: 333, realBeamM: 60, mapScale: 1.32,
       maxKnots: 16.5, maxRevKnots: 5.0,
@@ -592,9 +592,9 @@ window.CAP_DATA = (() => {
       name: 'Méthanier GNL Géant',
       defaultShipName: 'ARMORIQUE LNG',
       role: 'Gaz Naturel Liquéfié',
-      price: 185000,
+      price: 9500000,
       capacityLabel: '174 000 m³ GNL',
-      capacityMult: 23.50, fuelMult: 10.20, pilotMult: 5.00, tugsNeeded: 4,
+      capacityMult: 34.00, fuelMult: 18.50, pilotMult: 12.50, tugsNeeded: 4, upkeep: 32000,
       cargos: ['lng', 'oil'],
       length: 35.0, beam: 7.8, realLengthM: 298, realBeamM: 48, mapScale: 1.36,
       maxKnots: 20.0, maxRevKnots: 6.0,
@@ -691,9 +691,10 @@ window.CAP_DATA = (() => {
       else if (i === 7) { vipMinLengthM = 280; vipMult = 1.55; }
 
       const stormMult = stormBonus ? 1.30 : 1.0;
-      const reward = Math.round((760 + dist * 0.36) * cMeta.baseRate * eventMult * stormMult * vipMult * (0.92 + Math.random() * 0.20) / 10) * 10;
-      const fuelCost = Math.round(dist * 0.048 * (0.78 + cMeta.baseRate * 0.24));
-      const transitSec = Math.max(9, Math.min(42, Math.round(7 + dist / 350)));
+      // Harder, realistic shipping margins: fuel eats ~25-35%, manual 3D docking saves big tug fees!
+      const reward = Math.round((480 + dist * 0.23) * cMeta.baseRate * eventMult * stormMult * vipMult * (0.92 + Math.random() * 0.18) / 10) * 10;
+      const fuelCost = Math.round((95 + dist * 0.088) * (0.80 + cMeta.baseRate * 0.24));
+      const transitSec = Math.max(10, Math.min(48, Math.round(8 + dist / 300)));
 
       list.push({
         id: 'c_' + (contractSeq++),
@@ -707,9 +708,9 @@ window.CAP_DATA = (() => {
         transitSec,
         boom,
         stormBonus,
-        stormWear,
+        stormWear: stormBonus ? (10 + Math.floor(Math.random() * 7)) : (2 + Math.floor(Math.random() * 3)),
         vipMinLengthM,
-        pilotFee: Math.round(dest.pilotFee * (0.75 + cMeta.baseRate * 0.3)),
+        pilotFee: Math.round(dest.pilotFee * (0.95 + cMeta.baseRate * 0.35)),
       });
     }
     return list;
@@ -732,7 +733,7 @@ window.CAP_DATA = (() => {
     const fuelCost = Math.round((contract.fuelCost * fuelMult * ecoCut) / 10) * 10;
     const pilotFee = Math.round((contract.pilotFee * pilotMult) / 10) * 10;
     const speedRatio = 15.0 / Math.max(8, (sc.maxKnots || 14) * engBoost * hullSpeedFactor);
-    const transitSec = Math.max(6, Math.min(48, Math.round((contract.transitSec || 14) * speedRatio)));
+    const transitSec = Math.max(7, Math.min(54, Math.round((contract.transitSec || 15) * speedRatio)));
     const vipOk = !contract.vipMinLengthM || (sc.realLengthM || 30) >= contract.vipMinLengthM;
     const cargoOk = sc.cargos.includes(contract.cargoType);
 
@@ -752,23 +753,23 @@ window.CAP_DATA = (() => {
     };
   }
 
-  // Maritime Bank Loan Tiers (auto-repaid 20% from completed voyages)
+  // Maritime Bank Loan Tiers (stricter unlock & 25% auto-repayment from voyages!)
   const BANK_LOANS = [
-    { id: 'loan_coastal', label: 'Prêt Côtier',      principal: 10000,  repayTotal: 11500,  minFleet: 0, desc: 'Idéal pour acheter un Cargo Côtier ou un PSV rapidement.' },
-    { id: 'loan_armateur',label: 'Prêt Armateur',    principal: 35000,  repayTotal: 40500,  minFleet: 1, desc: 'Financez un Vraquier Panamax, Ro-Ro ou Grand Ferry !' },
-    { id: 'loan_mega',    label: 'Prêt Méga-Flotte', principal: 100000, repayTotal: 116000, minFleet: 3, desc: 'Accélérez vers les géants 399 m, VLCC et Méthaniers GNL.' },
+    { id: 'loan_coastal', label: 'Prêt Côtier',      principal: 12000,  repayTotal: 14800,  minFleet: 1, desc: 'Crédit de trésorerie pour accélérer vers le Cargo Côtier.' },
+    { id: 'loan_armateur',label: 'Prêt Armateur',    principal: 65000,  repayTotal: 79500,  minFleet: 2, desc: 'Financez un Ro-Ro, Vraquier Panamax ou Grand Ferry.' },
+    { id: 'loan_mega',    label: 'Prêt Méga-Flotte', principal: 320000, repayTotal: 390000, minFleet: 4, desc: 'Levier bancaire pour les géants 399 m, VLCC et GNL.' },
   ];
 
-  // Career Milestones & Instant Cash Bonuses!
+  // Career Milestones & Realistic Progressive Cash Bonuses!
   const CAREER_GOALS = [
-    { id: 'g_first_ship',  icon: '🚢', title: 'Premier Armement',       desc: 'Acheter votre premier navire au Chantier.',              reward: 1200,  check: (c) => (c.fleet || []).length >= 1 },
-    { id: 'g_first_trip',  icon: '📜', title: 'Baptême Commercial',     desc: 'Terminer votre premier contrat maritime.',               reward: 1500,  check: (c) => (c.completedContracts || 0) >= 1 },
-    { id: 'g_med_shuttle', icon: '⚓', title: 'Pont Marseille–Alger',   desc: 'Réussir une traversée entre Marseille et Alger.',        reward: 3500,  check: (c) => !!c.medShuttleDone },
-    { id: 'g_s_rank_3',    icon: '🏆', title: 'Capitaine d’Élite',      desc: 'Réussir 3 accostages manuels 3D Rang S.',                reward: 4500,  check: (c) => (c.sRankCount || 0) >= 3 },
-    { id: 'g_staff_2',     icon: '👔', title: 'Patron d’Affréteurs',    desc: 'Recruter 2 affréteurs dans l’onglet Équipe.',            reward: 5000,  check: (c) => (c.staff || []).length >= 2 },
-    { id: 'g_storm_2',     icon: '⛈️', title: 'Chasseur de Tempêtes',   desc: 'Livrer 2 contrats en zone de Tempête (+30 %).',          reward: 6500,  check: (c) => (c.stormTrips || 0) >= 2 },
-    { id: 'g_fleet_3',     icon: '🌍', title: 'Armateur Confirmé',      desc: 'Posséder au moins 3 navires dans votre flotte.',         reward: 8000,  check: (c) => (c.fleet || []).length >= 3 },
-    { id: 'g_val_100k',    icon: '💎', title: 'Cap sur les 100 000 €',  desc: 'Atteindre 100 000 € de valorisation de compagnie.',      reward: 15000, check: (c) => companyValuation(c) >= 100000 },
+    { id: 'g_first_ship',  icon: '🚢', title: 'Premier Armement',        desc: 'Acheter votre premier navire au Chantier.',              reward: 900,    check: (c) => (c.fleet || []).length >= 1 },
+    { id: 'g_first_trip',  icon: '📜', title: 'Baptême Commercial',      desc: 'Terminer votre premier contrat maritime.',               reward: 1200,   check: (c) => (c.completedContracts || 0) >= 1 },
+    { id: 'g_med_shuttle', icon: '⚓', title: 'Pont Marseille–Alger',    desc: 'Réussir une traversée entre Marseille et Alger.',        reward: 3000,   check: (c) => !!c.medShuttleDone },
+    { id: 'g_s_rank_3',    icon: '🏆', title: 'Capitaine d’Élite',       desc: 'Réussir 3 accostages manuels 3D Rang S.',                reward: 5500,   check: (c) => (c.sRankCount || 0) >= 3 },
+    { id: 'g_staff_2',     icon: '👔', title: 'Patron d’Affréteurs',     desc: 'Recruter 2 affréteurs dans l’onglet Équipe.',            reward: 6500,   check: (c) => (c.staff || []).length >= 2 },
+    { id: 'g_storm_2',     icon: '⛈️', title: 'Chasseur de Tempêtes',    desc: 'Livrer 2 contrats en zone de Tempête (+30 %).',          reward: 8500,   check: (c) => (c.stormTrips || 0) >= 2 },
+    { id: 'g_fleet_4',     icon: '🌍', title: 'Armateur Confirmé',       desc: 'Posséder au moins 4 navires dans votre flotte.',         reward: 25000,  check: (c) => (c.fleet || []).length >= 4 },
+    { id: 'g_val_1m',      icon: '💎', title: 'Premier Million (1 M €)', desc: 'Atteindre 1 000 000 € de valorisation de compagnie.',    reward: 90000,  check: (c) => companyValuation(c) >= 1000000 },
   ];
 
   const SAVE_KEY = 'cap_noir_armateur_v6';
@@ -777,7 +778,7 @@ window.CAP_DATA = (() => {
     return [
       {
         id: 'r_breizh', name: 'Breizh Offshore SAS', color: '#fb923c', specialty: 'Cabotage & Offshore',
-        cash: 8500, fleetCount: 2,
+        cash: 38000, fleetCount: 2,
         ships: [
           { from: 'brest', to: 'lehavre', progress: 0.35, speed: 0.032, classId: 'psv' },
           { from: 'dakar', to: 'tangier', progress: 0.55, speed: 0.025, classId: 'coaster' },
@@ -785,7 +786,7 @@ window.CAP_DATA = (() => {
       },
       {
         id: 'r_medlink', name: 'MedLink Maritime', color: '#4ade80', specialty: 'Méditerranée & Afrique',
-        cash: 22000, fleetCount: 3,
+        cash: 145000, fleetCount: 3,
         ships: [
           { from: 'marseille', to: 'alger', progress: 0.45, speed: 0.036, classId: 'coaster' },
           { from: 'barcelona', to: 'piraeus', progress: 0.20, speed: 0.028, classId: 'feeder' },
@@ -794,7 +795,7 @@ window.CAP_DATA = (() => {
       },
       {
         id: 'r_pacific', name: 'Pacific Bulk Corp', color: '#a78bfa', specialty: 'Vrac & Minerais Mondiaux',
-        cash: 56000, fleetCount: 4,
+        cash: 480000, fleetCount: 4,
         ships: [
           { from: 'santos', to: 'capetown', progress: 0.25, speed: 0.019, classId: 'bulker' },
           { from: 'sydney', to: 'shanghai', progress: 0.60, speed: 0.021, classId: 'bulker' },
@@ -803,7 +804,7 @@ window.CAP_DATA = (() => {
       },
       {
         id: 'r_atlas', name: 'Atlas Oil Tankers', color: '#f87171', specialty: 'Pétrole Brut VLCC',
-        cash: 118000, fleetCount: 5,
+        cash: 1650000, fleetCount: 5,
         ships: [
           { from: 'dubai', to: 'mumbai', progress: 0.30, speed: 0.027, classId: 'tanker' },
           { from: 'jeddah', to: 'suez', progress: 0.50, speed: 0.030, classId: 'tanker' },
@@ -812,7 +813,7 @@ window.CAP_DATA = (() => {
       },
       {
         id: 'r_nord', name: 'Nordic Container Line', color: '#38bdf8', specialty: 'Méga Conteneurs',
-        cash: 215000, fleetCount: 6,
+        cash: 4800000, fleetCount: 6,
         ships: [
           { from: 'rotterdam', to: 'newyork', progress: 0.52, speed: 0.022, classId: 'container' },
           { from: 'singapore', to: 'rotterdam', progress: 0.15, speed: 0.017, classId: 'container' },
@@ -821,7 +822,7 @@ window.CAP_DATA = (() => {
       },
       {
         id: 'r_nippon', name: 'Nippon LNG Express', color: '#facc15', specialty: 'GNL & Asie-Pacifique',
-        cash: 340000, fleetCount: 7,
+        cash: 12500000, fleetCount: 8,
         ships: [
           { from: 'tokyo', to: 'sydney', progress: 0.40, speed: 0.021, classId: 'lng' },
           { from: 'dubai', to: 'hongkong', progress: 0.65, speed: 0.019, classId: 'lng' },
@@ -864,30 +865,30 @@ window.CAP_DATA = (() => {
   const STAFF_TIERS = {
     poor: {
       tier: 'poor', label: 'Débutant (Moyen)', color: '#94a3b8', stars: 1,
-      hireMin: 550, hireMax: 1100, salMin: 110, salMax: 210,
-      negMin: -0.08, negMax: 0.02, speedMin: 14, speedMax: 22,
+      hireMin: 1200, hireMax: 2400, salMin: 220, salMax: 380,
+      negMin: -0.08, negMax: 0.02, speedMin: 15, speedMax: 24,
       pilotDisc: 0.0, maxShips: 1,
       bio: 'Peu expérimenté : lent à trouver du fret, négocie parfois sous le prix du marché.',
     },
     good: {
       tier: 'good', label: 'Bon Affréteur', color: '#38bdf8', stars: 3,
-      hireMin: 1800, hireMax: 3400, salMin: 260, salMax: 440,
-      negMin: 0.08, negMax: 0.16, speedMin: 7, speedMax: 11,
+      hireMin: 5500, hireMax: 9500, salMin: 550, salMax: 900,
+      negMin: 0.08, negMax: 0.15, speedMin: 8, speedMax: 12,
       pilotDisc: 0.18, maxShips: 2,
       bio: 'Fiable et sérieux : place rapidement 2 navires avec de bonnes marges.',
     },
     great: {
       tier: 'great', label: 'Très Bon (Senior)', color: '#c084fc', stars: 4,
-      hireMin: 5500, hireMax: 9500, salMin: 580, salMax: 880,
-      negMin: 0.20, negMax: 0.30, speedMin: 4, speedMax: 6.5,
-      pilotDisc: 0.32, maxShips: 3,
+      hireMin: 22000, hireMax: 38000, salMin: 1400, salMax: 2200,
+      negMin: 0.18, negMax: 0.28, speedMin: 4.5, speedMax: 7.0,
+      pilotDisc: 0.30, maxShips: 3,
       bio: 'Fin négociateur : cible les booms régionaux et réduit les frais portuaires.',
     },
     elite: {
       tier: 'elite', label: 'Directeur Élite', color: '#fbbf24', stars: 5,
-      hireMin: 14000, hireMax: 24000, salMin: 1150, salMax: 1650,
-      negMin: 0.34, negMax: 0.46, speedMin: 2.2, speedMax: 3.8,
-      pilotDisc: 0.48, maxShips: 5,
+      hireMin: 68000, hireMax: 110000, salMin: 3600, salMax: 5200,
+      negMin: 0.32, negMax: 0.44, speedMin: 2.5, speedMax: 4.0,
+      pilotDisc: 0.45, maxShips: 5,
       bio: 'Légende du fret mondial : gère 5 navires, contrats VIP ultra-rentables.',
     },
   };
@@ -922,13 +923,13 @@ window.CAP_DATA = (() => {
         stars,
         hireCost,
         salary,
-        negotiation, // -0.08 .. +0.46
+        negotiation, // -0.08 .. +0.44
         speedSec,    // seconds between auto-dispatches
         pilotDiscount: cfg.pilotDisc,
         maxShips: cfg.maxShips,
         bio: cfg.bio,
         autoCharter: true,
-        autoDock: true,
+        autoDock: false, // Par défaut, le Capitaine choisit à l'arrivée s'il manœuvre en 3D ou paie le pilote!
         workTimer: 1.5,
         contractsSigned: 0,
         revenueGenerated: 0,
@@ -950,6 +951,8 @@ window.CAP_DATA = (() => {
       totalFuelSpent: 0,
       totalPilotSpent: 0,
       totalPayrollSpent: 0,
+      totalUpkeepSpent: 0,
+      upkeepTimer: 0,
       manualDockings: 0,
       sRankCount: 0,
       stormTrips: 0,
@@ -996,6 +999,8 @@ window.CAP_DATA = (() => {
       if (typeof parsed.totalFuelSpent !== 'number') parsed.totalFuelSpent = 0;
       if (typeof parsed.totalPilotSpent !== 'number') parsed.totalPilotSpent = 0;
       if (typeof parsed.totalPayrollSpent !== 'number') parsed.totalPayrollSpent = 0;
+      if (typeof parsed.totalUpkeepSpent !== 'number') parsed.totalUpkeepSpent = 0;
+      if (typeof parsed.upkeepTimer !== 'number') parsed.upkeepTimer = 0;
       if (typeof parsed.sRankCount !== 'number') parsed.sRankCount = 0;
       if (typeof parsed.stormTrips !== 'number') parsed.stormTrips = 0;
       if (!Array.isArray(parsed.claimedGoals)) parsed.claimedGoals = [];

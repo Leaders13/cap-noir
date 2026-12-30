@@ -10,9 +10,9 @@ import { EffectComposer } from '../vendor/three/EffectComposer.js';
 import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
-import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=15';
-import { createShip3D } from './shipbuilder3d.js?v=15';
-import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=15';
+import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=16';
+import { createShip3D } from './shipbuilder3d.js?v=16';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=16';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -549,26 +549,26 @@ class MaritimeEngine3D {
 
           // Physically-inspired Schlick Fresnel (grazing angles reflect mirror sky!)
           float NdotV = max(dot(N, V), 0.001);
-          float fresnel = 0.04 + 0.96 * pow(1.0 - NdotV, 4.2);
+          float fresnel = 0.05 + 0.95 * pow(1.0 - NdotV, 4.0);
 
           // Reflected Sky Color
           vec3 R = reflect(-V, N);
           float rY = clamp(R.y, 0.0, 1.0);
-          vec3 skyRefl = mix(uSkyHoriz, uSkyTop, pow(rY, 0.55));
+          vec3 skyRefl = mix(uSkyHoriz, uSkyTop, pow(rY, 0.52));
 
           // Deep Ocean Body Color + Subsurface Turquoise Wave-Crest Scattering!
           vec3 L = normalize(uSunDir);
-          float sss = pow(max(dot(V, -L + N * 0.65), 0.0), 3.0) * (0.35 + 0.65 * vCrest);
-          vec3 waterBody = mix(uWaterDeep, uWaterShallow, clamp(vCrest * 0.55 + 0.22, 0.0, 1.0));
-          waterBody += uWaterShallow * sss * 0.75;
+          float sss = pow(max(dot(V, -L + N * 0.65), 0.0), 3.0) * (0.38 + 0.68 * vCrest);
+          vec3 waterBody = mix(uWaterDeep, uWaterShallow, clamp(vCrest * 0.58 + 0.22, 0.0, 1.0));
+          waterBody += uWaterShallow * sss * 0.82;
 
-          vec3 col = mix(waterBody, skyRefl, clamp(fresnel * 0.92, 0.06, 0.92));
+          vec3 col = mix(waterBody, skyRefl, clamp(fresnel * 0.94, 0.07, 0.94));
 
           // Crisp GGX-like Sun / Moon Shimmering Liquid Path!
           vec3 H = normalize(L + V);
-          float specTight = pow(max(dot(N, H), 0.0), 320.0) * 1.45;
-          float specBroad = pow(max(dot(N, H), 0.0), 42.0) * 0.24;
-          col += uSunCol * min(specTight + specBroad, 1.25);
+          float specTight = pow(max(dot(N, H), 0.0), 340.0) * 1.65;
+          float specBroad = pow(max(dot(N, H), 0.0), 46.0) * 0.28;
+          col += uSunCol * min(specTight + specBroad, 1.38);
 
           // DYNAMIC MULTI-LIGHT SHIMMERING STREAKS ON WAVES (Buoys, Lighthouse, Ship Deck Floodlights!)
           vec3 lightAccum = vec3(0.0);
@@ -666,8 +666,8 @@ class MaritimeEngine3D {
     this.rainLines.visible = false;
     this.scene.add(this.rainLines);
 
-    // 2) Spray & Thruster Cavitation Wash Particle Pool (Points with Soft Sprite!)
-    const maxP = 180;
+    // 2) Spray, Stern Prop-Wash & Thruster Cavitation Wash Particle Pool!
+    const maxP = 280;
     this.maxParticles = maxP;
     const pPos = new Float32Array(maxP * 3);
     const pCol = new Float32Array(maxP * 3);
@@ -675,11 +675,11 @@ class MaritimeEngine3D {
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
     pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
     this.sprayPoints = new THREE.Points(pGeo, new THREE.PointsMaterial({
-      size: 2.8,
+      size: 3.6,
       map: getGlowSpriteTexture(),
       vertexColors: true,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.84,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
@@ -1170,37 +1170,59 @@ class MaritimeEngine3D {
         }
       }
 
-      // Spawn 3D Thruster Lateral Cavitation Water-Wash Jets & Bow Spray!
+      // Spawn 3D Thruster Lateral Cavitation Water-Wash Jets, Stern Prop-Wash & Bow Spray!
       const bowZ = (this.currentShipMesh && this.currentShipMesh.userData.bowZ) || (-sc.length * 0.4);
       const sternZ = (this.currentShipMesh && this.currentShipMesh.userData.sternZ) || (sc.length * 0.4);
-      if (Math.abs(b.bowThruster) > 0.12 && sc.hasBowThruster && Math.random() < dt * 36) {
+      if (Math.abs(b.bowThruster) > 0.12 && sc.hasBowThruster && Math.random() < dt * 62) {
         const jetSide = -Math.sign(b.bowThruster);
-        this.particles.push({
-          x: b.x + fx * (-bowZ) + rx * jetSide * (halfB + 0.3),
-          y: b.y + 0.2,
-          z: b.z + fz * (-bowZ) + rz * jetSide * (halfB + 0.3),
-          vx: rx * jetSide * (4.5 + Math.random() * 3.5), vy: 0.25 + Math.random() * 0.4, vz: rz * jetSide * (4.5 + Math.random() * 3.5),
-          life: 0, maxLife: 0.48 + Math.random() * 0.24, isWash: true,
-        });
+        for (let k = 0; k < 2; k++) {
+          this.particles.push({
+            x: b.x + fx * (-bowZ + (Math.random() - 0.5) * 0.9) + rx * jetSide * (halfB + 0.35),
+            y: b.y + 0.18 + Math.random() * 0.28,
+            z: b.z + fz * (-bowZ + (Math.random() - 0.5) * 0.9) + rz * jetSide * (halfB + 0.35),
+            vx: rx * jetSide * (5.6 + Math.random() * 4.2) + fx * (Math.random() - 0.5) * 1.4,
+            vy: 0.22 + Math.random() * 0.48,
+            vz: rz * jetSide * (5.6 + Math.random() * 4.2) + fz * (Math.random() - 0.5) * 1.4,
+            life: 0, maxLife: 0.58 + Math.random() * 0.28, isWash: true,
+          });
+        }
       }
-      if (Math.abs(b.sternThruster) > 0.12 && sc.hasSternThruster && Math.random() < dt * 36) {
+      if (Math.abs(b.sternThruster) > 0.12 && sc.hasSternThruster && Math.random() < dt * 62) {
         const jetSide = -Math.sign(b.sternThruster);
+        for (let k = 0; k < 2; k++) {
+          this.particles.push({
+            x: b.x + fx * (-sternZ + (Math.random() - 0.5) * 0.9) + rx * jetSide * (halfB + 0.35),
+            y: b.y + 0.18 + Math.random() * 0.28,
+            z: b.z + fz * (-sternZ + (Math.random() - 0.5) * 0.9) + rz * jetSide * (halfB + 0.35),
+            vx: rx * jetSide * (5.6 + Math.random() * 4.2) + fx * (Math.random() - 0.5) * 1.4,
+            vy: 0.22 + Math.random() * 0.48,
+            vz: rz * jetSide * (5.6 + Math.random() * 4.2) + fz * (Math.random() - 0.5) * 1.4,
+            life: 0, maxLife: 0.58 + Math.random() * 0.28, isWash: true,
+          });
+        }
+      }
+      // Churning Stern Propeller Wash Foam whenever engines are working!
+      if (Math.abs(avgTh) > 0.20 && Math.random() < dt * (28 + Math.abs(avgTh) * 28)) {
+        const washDir = avgTh >= 0 ? -1 : 1;
+        const spread = (Math.random() - 0.5) * halfB * 0.85;
         this.particles.push({
-          x: b.x + fx * (-sternZ) + rx * jetSide * (halfB + 0.3),
-          y: b.y + 0.2,
-          z: b.z + fz * (-sternZ) + rz * jetSide * (halfB + 0.3),
-          vx: rx * jetSide * (4.5 + Math.random() * 3.5), vy: 0.25 + Math.random() * 0.4, vz: rz * jetSide * (4.5 + Math.random() * 3.5),
-          life: 0, maxLife: 0.48 + Math.random() * 0.24, isWash: true,
+          x: b.x - fx * (halfL * 0.98) + rx * spread,
+          y: b.y + 0.15,
+          z: b.z - fz * (halfL * 0.98) + rz * spread,
+          vx: fx * washDir * (3.2 + Math.abs(avgTh) * 4.0) + rx * (Math.random() - 0.5) * 1.8,
+          vy: 0.18 + Math.random() * 0.32,
+          vz: fz * washDir * (3.2 + Math.abs(avgTh) * 4.0) + rz * (Math.random() - 0.5) * 1.8,
+          life: 0, maxLife: 0.62 + Math.random() * 0.35, isWash: true,
         });
       }
-      if (b.u > 2.8 && Math.random() < dt * 24) {
+      if (b.u > 2.4 && Math.random() < dt * 32) {
         const side = Math.random() > 0.5 ? 1 : -1;
         this.particles.push({
-          x: b.x + fx * (halfL * 0.85) + rx * side * (halfB * 0.65),
-          y: b.y + 0.5,
-          z: b.z + fz * (halfL * 0.85) + rz * side * (halfB * 0.65),
-          vx: rx * side * (2.2 + Math.random() * 2.2), vy: 1.8 + Math.random() * 2.0, vz: rz * side * (2.2 + Math.random() * 2.2),
-          life: 0, maxLife: 0.45 + Math.random() * 0.3, isWash: false,
+          x: b.x + fx * (halfL * 0.88) + rx * side * (halfB * 0.62),
+          y: b.y + 0.55,
+          z: b.z + fz * (halfL * 0.88) + rz * side * (halfB * 0.62),
+          vx: rx * side * (2.6 + Math.random() * 2.5), vy: 2.0 + Math.random() * 2.2, vz: rz * side * (2.6 + Math.random() * 2.5),
+          life: 0, maxLife: 0.48 + Math.random() * 0.32, isWash: false,
         });
       }
     }
@@ -1314,8 +1336,14 @@ class MaritimeEngine3D {
     this.sunLight.target.position.set(b.x, 0, b.z);
     this.sunLight.target.updateMatrixWorld();
 
-    if (!this.showroomMode && this.dockingGuide && this.dockingGuide.userData.update) {
-      this.dockingGuide.userData.update(this.time, this.getDockingTelemetry(), b.moored);
+    if (!this.showroomMode) {
+      const tel = this.getDockingTelemetry();
+      if (this.dockingGuide && this.dockingGuide.userData.update) {
+        this.dockingGuide.userData.update(this.time, tel, b.moored);
+      }
+      if (this.harborMesh && this.harborMesh.userData && this.harborMesh.userData.updateBerthBoard) {
+        this.harborMesh.userData.updateBerthBoard(tel, b.moored);
+      }
     }
 
     // 3) Compute Camera Position (Widescreen Landscape & Portrait-aware AAA framing!)
@@ -1479,9 +1507,9 @@ class MaritimeEngine3D {
         const p = this.particles[i];
         const fade = Math.max(0, 1 - p.life / p.maxLife);
         pArr[i * 3] = p.x; pArr[i * 3 + 1] = p.y; pArr[i * 3 + 2] = p.z;
-        const mult = fade * (p.isWash ? 0.95 : 0.78);
-        cArr[i * 3] = (p.isWash ? 0.72 : 0.85) * mult;
-        cArr[i * 3 + 1] = (p.isWash ? 0.92 : 0.92) * mult;
+        const mult = fade * (p.isWash ? 1.0 : 0.84);
+        cArr[i * 3] = (p.isWash ? 0.78 : 0.88) * mult;
+        cArr[i * 3 + 1] = (p.isWash ? 0.95 : 0.94) * mult;
         cArr[i * 3 + 2] = 1.0 * mult;
       } else {
         pArr[i * 3 + 1] = -999;
@@ -1490,9 +1518,30 @@ class MaritimeEngine3D {
     this.sprayPoints.geometry.attributes.position.needsUpdate = true;
     this.sprayPoints.geometry.attributes.color.needsUpdate = true;
 
-    // 7) Update Mooring Lines when Moored to East or West Quay + Spin Offshore Wind Turbines!
-    if (this.harborMesh && this.harborMesh.userData && this.harborMesh.userData.rotors) {
-      for (const hub of this.harborMesh.userData.rotors) hub.rotation.z -= 0.018;
+    // 7) Update Mooring Lines, Wind Turbines & Circling Harbor Seagulls!
+    if (this.harborMesh && this.harborMesh.userData) {
+      if (this.harborMesh.userData.rotors) {
+        for (const hub of this.harborMesh.userData.rotors) hub.rotation.z -= 0.018;
+      }
+      if (this.harborMesh.userData.gulls && !this.showroomMode) {
+        const showGulls = this.lightingMode !== 2;
+        for (const gl of this.harborMesh.userData.gulls) {
+          gl.mesh.visible = showGulls;
+          if (!showGulls) continue;
+          const ang = this.time * gl.speed + gl.phase;
+          const gx = gl.cx + Math.cos(ang) * gl.orbitR;
+          const gz = gl.cz + Math.sin(ang) * (gl.orbitR * 0.78);
+          const gy = gl.alt + Math.sin(this.time * 1.1 + gl.phase) * 1.4;
+          gl.mesh.position.set(gx, gy, gz);
+          const tx = -Math.sin(ang) * gl.speed;
+          const tz = Math.cos(ang) * gl.speed * 0.78;
+          gl.mesh.rotation.y = Math.atan2(tx, tz);
+          gl.mesh.rotation.z = gl.speed > 0 ? 0.22 : -0.22;
+          const flap = Math.sin(this.time * 5.8 + gl.phase * 2.1) * 0.42;
+          if (gl.mesh.userData.wingL) gl.mesh.userData.wingL.rotation.z = flap;
+          if (gl.mesh.userData.wingR) gl.mesh.userData.wingR.rotation.z = -flap;
+        }
+      }
     }
     this.mooringGroup.visible = !this.showroomMode && b.moored;
     if (this.mooringGroup.visible) {

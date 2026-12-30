@@ -18,8 +18,8 @@ import {
   getSkyscraperTextures,
   getCathedralStripedTextures,
   getAsphaltPortTextures,
-} from './textures3d.js?v=15';
-import { createShip3D } from './shipbuilder3d.js?v=15';
+} from './textures3d.js?v=16';
+import { createShip3D } from './shipbuilder3d.js?v=16';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_CYL = new THREE.CylinderGeometry(1, 1, 1, 16);
@@ -655,10 +655,11 @@ function createPortPanoramaBackdrop(photoKey) {
           col = col * vec3(1.03, 0.99, 0.95);
         }
 
-        // Seamless alpha feathering at top sky & side edges into 3D SkyDome
+        // Seamless alpha feathering at top sky, bottom waterline & side edges into 3D SkyDome
         float topFade = smoothstep(1.0, 0.74, uv.y);
+        float bottomFade = smoothstep(0.0, 0.06, uv.y);
         float sideFade = smoothstep(0.0, 0.13, uv.x) * smoothstep(1.0, 0.87, uv.x);
-        float alpha = topFade * sideFade * uLoaded;
+        float alpha = topFade * bottomFade * sideFade * uLoaded;
 
         gl_FragColor = vec4(col, alpha);
       }
@@ -670,6 +671,39 @@ function createPortPanoramaBackdrop(photoKey) {
   mesh.renderOrder = -2;
   mesh.userData.panoMat = mat;
   return mesh;
+}
+
+// Animated Harbor Seagull (crisp folded-V wings with independent left/right flap pivots!)
+function createSeagull3D(whiteMat, tipMat) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(UNIT_BOX, whiteMat);
+  body.scale.set(0.22, 0.16, 0.78);
+  g.add(body);
+
+  const wingL = new THREE.Group();
+  const wMeshL = new THREE.Mesh(UNIT_BOX, whiteMat);
+  wMeshL.scale.set(1.05, 0.05, 0.30);
+  wMeshL.position.set(-0.52, 0, -0.04);
+  wingL.add(wMeshL);
+  const wTipL = new THREE.Mesh(UNIT_BOX, tipMat);
+  wTipL.scale.set(0.32, 0.045, 0.22);
+  wTipL.position.set(-1.12, 0, 0.02);
+  wingL.add(wTipL);
+  g.add(wingL);
+
+  const wingR = new THREE.Group();
+  const wMeshR = new THREE.Mesh(UNIT_BOX, whiteMat);
+  wMeshR.scale.set(1.05, 0.05, 0.30);
+  wMeshR.position.set(0.52, 0, -0.04);
+  wingR.add(wMeshR);
+  const wTipR = new THREE.Mesh(UNIT_BOX, tipMat);
+  wTipR.scale.set(0.32, 0.045, 0.22);
+  wTipR.position.set(1.12, 0, 0.02);
+  wingR.add(wTipR);
+  g.add(wingR);
+
+  g.userData = { wingL, wingR };
+  return g;
 }
 
 // ============================================================================
@@ -720,6 +754,7 @@ export function createHarbor3D(portId, hx, hz) {
   const g = new THREE.Group();
   g.position.set(hx, 0, hz);
   const rotors = [];
+  const gulls = [];
 
   // 1) PHOTOREALISTIC CURVED HARBOR PANORAMA BACKDROP!
   const panoMesh = createPortPanoramaBackdrop(photoKey);
@@ -760,6 +795,19 @@ export function createHarbor3D(portId, hx, hz) {
   // Crisp Yellow Safety Curb Line along the Active Berth Quay
   const berthEdgeX = berthSign * 38.4;
   addM(g, UNIT_BOX, safetyYellowMat, [berthEdgeX, qH + 0.09, -6], [0.45, 0.05, 86], [0, 0, 0], false);
+
+  // Glowing Quay-Wall LED Berthing Approach Display Board (Real Maritime Docking Aid!)
+  const boardGroup = new THREE.Group();
+  boardGroup.position.set(berthSign * 40.4, qH, -6);
+  addM(boardGroup, UNIT_CYL, darkMetal, [0, 2.2, -2.6], [0.18, 4.4, 0.18]);
+  addM(boardGroup, UNIT_CYL, darkMetal, [0, 2.2,  2.6], [0.18, 4.4, 0.18]);
+  addM(boardGroup, UNIT_BOX, darkMetal, [0, 4.4, 0], [0.65, 2.8, 6.8]);
+  const berthLedMat = new THREE.MeshBasicMaterial({ color: 0x1ae898 });
+  addM(boardGroup, UNIT_BOX, berthLedMat, [-berthSign * 0.36, 4.4, 0], [0.08, 2.1, 6.0], [0, 0, 0], false);
+  const boardHalo = addHalo(boardGroup, 0x1ae898, [-berthSign * 0.6, 4.4, 0], 11.5, 0.72);
+  addM(boardGroup, UNIT_SPH, berthLedMat, [0, 6.05, -2.4], [0.24, 0.24, 0.24], [0, 0, 0], false);
+  addM(boardGroup, UNIT_SPH, berthLedMat, [0, 6.05,  2.4], [0.24, 0.24, 0.24], [0, 0, 0], false);
+  g.add(boardGroup);
 
   // Black Rubber Marine Fenders + Yellow Mooring Bollards along Both Inner Quays
   for (let z = -44; z <= 32; z += 9.5) {
@@ -847,9 +895,33 @@ export function createHarbor3D(portId, hx, hz) {
   aiMesh.rotation.y = Math.PI;
   g.add(aiMesh);
 
+  // 5) 6 ANIMATED CIRCLING HARBOR SEAGULLS SOARING OVER THE BASIN!
+  const gullWhite = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const gullTip = new THREE.MeshBasicMaterial({ color: 0x334155 });
+  for (let i = 0; i < 6; i++) {
+    const bird = createSeagull3D(gullWhite, gullTip);
+    const orbitR = 24 + (i % 3) * 14;
+    const alt = 14 + (i % 4) * 5.2;
+    const speed = (0.24 + (i % 3) * 0.07) * (i % 2 === 0 ? 1 : -1);
+    const cx = (i % 2 === 0 ? -12 : 14);
+    const cz = -16 + (i - 2.5) * 11;
+    bird.scale.setScalar(0.85 + (i % 3) * 0.14);
+    g.add(bird);
+    gulls.push({ mesh: bird, cx, cz, orbitR, alt, speed, phase: i * 1.15 });
+  }
+
   g.userData = {
     rotors,
+    gulls,
     panoMat: panoMesh.userData.panoMat,
+    updateBerthBoard(telemetry, moored) {
+      let hex = 0x1ae898;
+      if (moored) hex = 0x38bdf8;
+      else if (telemetry && telemetry.ready) hex = 0x2aff6a;
+      else if (telemetry && telemetry.nearZone) hex = 0xffb824;
+      berthLedMat.color.setHex(hex);
+      boardHalo.material.color.setHex(hex);
+    },
     updateLighting(mode) {
       if (panoMesh.userData.panoMat) {
         panoMesh.userData.panoMat.uniforms.uMood.value = mode;
