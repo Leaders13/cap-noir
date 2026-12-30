@@ -10,9 +10,9 @@ import { EffectComposer } from '../vendor/three/EffectComposer.js';
 import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
-import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=17';
-import { createShip3D } from './shipbuilder3d.js?v=17';
-import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=17';
+import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=18';
+import { createShip3D } from './shipbuilder3d.js?v=18';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=18';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -215,6 +215,9 @@ class MaritimeEngine3D {
     this.buoys = [];
     this.rocks = [];
     this.particles = [];
+    this.smokeParticles = [];
+    this.tugAssistActive = false;
+    this.tugMesh = null;
 
     this._initThree();
     this._initSky();
@@ -685,6 +688,27 @@ class MaritimeEngine3D {
     }));
     this.sprayPoints.frustumCulled = false;
     this.scene.add(this.sprayPoints);
+
+    // 3) Soft Normal-Blended Funnel Exhaust Smoke Particle Pool!
+    const maxS = 140;
+    this.maxSmokeParticles = maxS;
+    const sPos = new Float32Array(maxS * 3);
+    const sCol = new Float32Array(maxS * 3);
+    for (let i = 0; i < maxS; i++) sPos[i * 3 + 1] = -999;
+    const sGeo = new THREE.BufferGeometry();
+    sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+    sGeo.setAttribute('color', new THREE.BufferAttribute(sCol, 3));
+    this.smokePoints = new THREE.Points(sGeo, new THREE.PointsMaterial({
+      size: 4.4,
+      map: getGlowSpriteTexture(),
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.44,
+      blending: THREE.NormalBlending,
+      depthWrite: false,
+    }));
+    this.smokePoints.frustumCulled = false;
+    this.scene.add(this.smokePoints);
   }
 
   _initMooringLines() {
@@ -753,6 +777,9 @@ class MaritimeEngine3D {
     }
     if (this.lighthouseMesh && this.lighthouseMesh.userData.updateLighting) {
       this.lighthouseMesh.userData.updateLighting(mode);
+    }
+    if (this.tugMesh && this.tugMesh.userData && this.tugMesh.userData.updateLighting) {
+      this.tugMesh.userData.updateLighting(mode);
     }
   }
 
@@ -856,6 +883,9 @@ class MaritimeEngine3D {
     this.harbor = { x: 0, z: -600, berthX: 0, berthZ: -600, berthHalfX: 5, berthHalfZ: 10, colliders: [] };
     this.buoys = [];
     this.particles = [];
+    this.smokeParticles = [];
+    this.tugAssistActive = false;
+    if (this.tugMesh) this.tugMesh.visible = false;
     this.worldGroup.visible = false;
     this.mooringGroup.visible = false;
     this.rainLines.visible = false;
@@ -889,6 +919,9 @@ class MaritimeEngine3D {
     this.harbor = { x: 0, z: -600, berthX: 0, berthZ: -600, berthHalfX: 5, berthHalfZ: 10, colliders: [] };
     this.buoys = [];
     this.particles = [];
+    this.smokeParticles = [];
+    this.tugAssistActive = false;
+    if (this.tugMesh) this.tugMesh.visible = false;
     this.worldGroup.visible = false;
     this.mooringGroup.visible = false;
     this.rainLines.visible = false;
@@ -927,6 +960,9 @@ class MaritimeEngine3D {
     this.orbitPitch = 0.21;
     this.orbitZoom = 1.0;
     this.particles = [];
+    this.smokeParticles = [];
+    this.tugAssistActive = false;
+    if (this.tugMesh) this.tugMesh.visible = false;
     this.shake = 0;
     this.invuln = 0;
 
@@ -1028,11 +1064,68 @@ class MaritimeEngine3D {
     this._resize();
   }
 
+  callAssistTug() {
+    if (this.showroomMode || !this.active || this.boat.moored) return false;
+    if (!this.tugMesh) {
+      this.tugMesh = createShip3D({ id: 'tug', length: 10.5, beam: 4.4 }, '#c2410c', 'REMORQUEUR');
+      this.scene.add(this.tugMesh);
+    }
+    this.tugAssistActive = true;
+    this.tugMesh.visible = true;
+    if (this.tugMesh.userData && this.tugMesh.userData.updateLighting) {
+      this.tugMesh.userData.updateLighting(this.lightingMode);
+    }
+    if (window.CAP_AUDIO) window.CAP_AUDIO.playHorn(185, 0.9);
+    return true;
+  }
+
   stopSession() {
     this.active = false;
     this.showroomMode = false;
     this.titleMode = false;
+    this.tugAssistActive = false;
+    if (this.tugMesh) this.tugMesh.visible = false;
     if (window.CAP_AUDIO) window.CAP_AUDIO.setSilence();
+  }
+
+  _stepFunnelSmoke(dt, load, engHealth) {
+    const b = this.boat;
+    const tips = this.currentShipMesh && this.currentShipMesh.userData && this.currentShipMesh.userData.funnelTips;
+    const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw);
+    const rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw);
+    const wDir = (this.port && Number.isFinite(this.port.windDir)) ? this.port.windDir : 1.0;
+    const wSpd = ((this.port && Number.isFinite(this.port.windKnots)) ? this.port.windKnots : 10) * 0.085;
+    const wx = Math.sin(wDir) * wSpd;
+    const wz = Math.cos(wDir) * wSpd;
+
+    if (tips && tips.length && this.smokeParticles.length < this.maxSmokeParticles) {
+      const rate = (5.5 + load * 16.0) * (engHealth < 70 ? 1.35 : 1.0);
+      if (Math.random() < dt * rate) {
+        const tip = tips[Math.floor(Math.random() * tips.length)];
+        // Convert local funnel tip (x right, y up, z aft) into world space
+        const px = b.x + rx * tip.x - fx * tip.z + (Math.random() - 0.5) * 0.35;
+        const py = b.y + tip.y + 0.25;
+        const pz = b.z + rz * tip.x - fz * tip.z + (Math.random() - 0.5) * 0.35;
+        this.smokeParticles.push({
+          x: px, y: py, z: pz,
+          vx: wx + fx * (b.u * 0.28) + (Math.random() - 0.5) * 0.55,
+          vy: 1.65 + load * 1.65 + Math.random() * 0.55,
+          vz: wz + fz * (b.u * 0.28) + (Math.random() - 0.5) * 0.55,
+          life: 0,
+          maxLife: 1.9 + Math.random() * 1.1,
+          dark: engHealth < 70 ? (1 - engHealth / 70) : 0,
+        });
+      }
+    }
+    for (let i = this.smokeParticles.length - 1; i >= 0; i--) {
+      const s = this.smokeParticles[i];
+      s.life += dt;
+      if (s.life >= s.maxLife) { this.smokeParticles.splice(i, 1); continue; }
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.z += s.vz * dt;
+      s.vy *= Math.max(0.85, 1 - dt * 0.35);
+    }
   }
 
   // ==========================================================================
@@ -1062,6 +1155,7 @@ class MaritimeEngine3D {
       this.boat.y = Math.sin(this.time * 1.35) * 0.12 * amp;
       this.boat.roll = Math.sin(this.time * 1.02) * 0.024 * amp;
       this.boat.pitch = Math.cos(this.time * 0.86) * 0.014 * amp;
+      this._stepFunnelSmoke(dt, this.titleMode ? 0.55 : 0.18, 100);
       return;
     }
 
@@ -1078,6 +1172,11 @@ class MaritimeEngine3D {
     const b = this.boat, sc = this.shipClass, port = this.port;
     const hx = this.harbor.x, hz = this.harbor.z;
     const calm = harborCalmFactor(b.x, b.z, hx, hz);
+    const shipState = this.mission && this.mission.ship;
+    const engHealth = shipState && typeof shipState.engineHealth === 'number' ? shipState.engineHealth : 100;
+    const thrHealth = shipState && typeof shipState.thrusterHealth === 'number' ? shipState.thrusterHealth : 100;
+    const engHealthMult = 0.78 + 0.22 * Math.max(0, Math.min(1, engHealth / 100));
+    const thrHealthMult = 0.68 + 0.32 * Math.max(0, Math.min(1, thrHealth / 100));
 
     if (!b.moored) {
       const rudderSpeed = 48.0 / Math.sqrt(sc.inertia);
@@ -1085,7 +1184,7 @@ class MaritimeEngine3D {
       b.rudderDeg += Math.sign(rDiff) * Math.min(Math.abs(rDiff), rudderSpeed * dt);
       const rudRad = (b.rudderDeg * Math.PI) / 180;
 
-      const engBoost = (this.mission && this.mission.ship && this.mission.ship.upgrades && this.mission.ship.upgrades.engine) ? 1.18 : 1.0;
+      const engBoost = ((shipState && shipState.upgrades && shipState.upgrades.engine) ? 1.18 : 1.0) * engHealthMult;
       const avgTh = (b.throttlePort + b.throttleStbd) * 0.5;
       const diffTh = b.throttlePort - b.throttleStbd;
       const maxU = sc.maxKnots * 0.5144 * engBoost;
@@ -1096,8 +1195,8 @@ class MaritimeEngine3D {
       b.u += (thrustForce - b.u * dragLong * (0.42 + 0.58 * Math.min(1.5, Math.abs(b.u) / Math.max(1, maxU * 0.4)))) * dt;
       if (Math.abs(avgTh) < 0.01 && Math.abs(b.u) < 0.04) b.u = 0;
 
-      const bowF = sc.hasBowThruster ? b.bowThruster * sc.bowThrustPower : 0;
-      const sternF = sc.hasSternThruster ? b.sternThruster * sc.sternThrustPower : 0;
+      const bowF = sc.hasBowThruster ? b.bowThruster * sc.bowThrustPower * thrHealthMult : 0;
+      const sternF = sc.hasSternThruster ? b.sternThruster * sc.sternThrustPower * thrHealthMult : 0;
       const lateralThrust = (bowF + sternF) / sc.mass;
       const thrusterYawTorque = ((sternF - bowF) * 0.34) / sc.inertia;
 
@@ -1120,6 +1219,43 @@ class MaritimeEngine3D {
       if (Math.abs(lateralThrust) < 0.01 && Math.abs(b.v) < 0.02 && envFactor < 0.35) b.v *= 0.92;
 
       b.r += (rudderTorque + twinTorque + thrusterYawTorque - b.r * 2.15) * dt;
+
+      // 3D Harbor Assist Tugboat gentle guidance & wind-cancellation!
+      if (this.tugAssistActive) {
+        const toBerthX = this.harbor.berthX - b.x;
+        const toBerthZ = this.harbor.berthZ - b.z;
+        // Cancel crosswind drift and gently help lateral alignment inside the basin
+        b.v -= windLateral * 0.85 * dt;
+        const inBasin = b.z < this.harbor.z + 55;
+        if (inBasin) {
+          const latErr = toBerthX * rx + toBerthZ * rz;
+          b.v += Math.max(-0.95, Math.min(0.95, latErr * 0.08)) * dt;
+          // Gently align hull parallel to quay (yaw -> 0 or PI)
+          let yawErr = ((b.yaw % Math.PI) + Math.PI) % Math.PI;
+          if (yawErr > Math.PI * 0.5) yawErr -= Math.PI;
+          b.r += (-yawErr * 0.42 - b.r * 0.65) * dt;
+          // Gently brake excess speed when approaching the green berth
+          if (Math.hypot(toBerthX, toBerthZ) < 38 && Math.abs(b.u) > 1.5) {
+            b.u *= Math.max(0.75, 1 - dt * 0.55);
+          }
+        }
+        // Emit churning tugboat prop-wash alongside outer flank!
+        const pushSide = this.harbor.berthSide === 'east' ? -1 : 1;
+        if (Math.random() < dt * 28) {
+          const tx = b.x + rx * pushSide * (sc.beam * 0.5 + 4.4) + fx * (sc.length * 0.12);
+          const tz = b.z + rz * pushSide * (sc.beam * 0.5 + 4.4) + fz * (sc.length * 0.12);
+          this.particles.push({
+            x: tx + rx * pushSide * 4.5,
+            y: b.y + 0.18,
+            z: tz + rz * pushSide * 4.5,
+            vx: rx * pushSide * (3.8 + Math.random() * 2.4) + fx * (Math.random() - 0.5),
+            vy: 0.20 + Math.random() * 0.28,
+            vz: rz * pushSide * (3.8 + Math.random() * 2.4) + fz * (Math.random() - 0.5),
+            life: 0, maxLife: 0.55 + Math.random() * 0.25, isWash: true,
+          });
+        }
+      }
+
       b.yaw += b.r * dt;
 
       b.x += (fx * b.u + rx * b.v) * dt;
@@ -1240,7 +1376,7 @@ class MaritimeEngine3D {
     b.pitch += ((Math.atan2(bow.y - stern.y, halfL * 2) * 0.82 * damp) - b.pitch) * Math.min(1, dt * 4.5);
     b.roll += ((Math.atan2(pSide.y - sSide.y, halfB * 2) * 0.86 * damp - b.r * 0.22) - b.roll) * Math.min(1, dt * 4.5);
 
-    // Update spray particles
+    // Update spray particles & funnel exhaust smoke
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life += dt;
@@ -1248,10 +1384,11 @@ class MaritimeEngine3D {
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       if (!p.isWash) p.vy -= 6.8 * dt;
     }
+    const thLoad = (Math.abs(b.throttlePort) + Math.abs(b.throttleStbd)) * 0.5;
+    this._stepFunnelSmoke(dt, b.moored ? 0.12 : thLoad, engHealth);
 
     // Update marine audio engine
     if (window.CAP_AUDIO) {
-      const thLoad = (Math.abs(b.throttlePort) + Math.abs(b.throttleStbd)) * 0.5;
       const trLoad = Math.max(Math.abs(b.bowThruster), Math.abs(b.sternThruster));
       window.CAP_AUDIO.update3D(thLoad, trLoad, sc.engineFreq, ws, this.stage, calm);
     }
@@ -1518,14 +1655,92 @@ class MaritimeEngine3D {
     this.sprayPoints.geometry.attributes.position.needsUpdate = true;
     this.sprayPoints.geometry.attributes.color.needsUpdate = true;
 
-    // 7) Update Mooring Lines, Wind Turbines & Circling Harbor Seagulls!
-    if (this.harborMesh && this.harborMesh.userData) {
-      if (this.harborMesh.userData.rotors) {
-        for (const hub of this.harborMesh.userData.rotors) hub.rotation.z -= 0.018;
+    // 6b) Update Soft Funnel Exhaust Smoke Particles
+    const sPosArr = this.smokePoints.geometry.attributes.position.array;
+    const sColArr = this.smokePoints.geometry.attributes.color.array;
+    const nS = Math.min(this.smokeParticles.length, this.maxSmokeParticles);
+    for (let i = 0; i < this.maxSmokeParticles; i++) {
+      if (i < nS) {
+        const sp = this.smokeParticles[i];
+        const fade = Math.max(0, 1 - sp.life / sp.maxLife);
+        sPosArr[i * 3] = sp.x; sPosArr[i * 3 + 1] = sp.y; sPosArr[i * 3 + 2] = sp.z;
+        const baseShade = (this.lightingMode === 2 ? 0.34 : 0.72) * (1 - sp.dark * 0.62);
+        const shade = baseShade * (0.35 + 0.65 * fade);
+        sColArr[i * 3] = shade;
+        sColArr[i * 3 + 1] = shade * 1.01;
+        sColArr[i * 3 + 2] = shade * 1.04;
+      } else {
+        sPosArr[i * 3 + 1] = -999;
       }
-      if (this.harborMesh.userData.gulls && !this.showroomMode) {
+    }
+    this.smokePoints.geometry.attributes.position.needsUpdate = true;
+    this.smokePoints.geometry.attributes.color.needsUpdate = true;
+
+    // 6c) Position & Animate 3D Harbor Assist Tugboat alongside vessel!
+    if (this.tugMesh) {
+      const showTug = !this.showroomMode && this.tugAssistActive;
+      this.tugMesh.visible = showTug;
+      if (showTug) {
+        const pushSide = this.harbor.berthSide === 'east' ? -1 : 1;
+        const sideDist = sc.beam * 0.5 + 5.6;
+        const fwdOff = sc.length * 0.14;
+        const tx = b.x + rx * pushSide * sideDist + fx * fwdOff;
+        const tz = b.z + rz * pushSide * sideDist + fz * fwdOff;
+        const tWave = sampleOcean(tx, tz, this.time, ws, this.harbor.x, this.harbor.z);
+        this.tugMesh.position.set(tx, tWave.y + 0.06, tz);
+        // Point tug bow (-Z) inward & slightly forward against the ship's outer flank
+        const dirX = -rx * pushSide * 0.84 + fx * 0.54;
+        const dirZ = -rz * pushSide * 0.84 + fz * 0.54;
+        this.tugMesh.rotation.order = 'YXZ';
+        this.tugMesh.rotation.set(
+          Math.sin(this.time * 2.1) * 0.025,
+          Math.atan2(-dirX, -dirZ),
+          Math.cos(this.time * 1.8) * 0.032
+        );
+        if (this.tugMesh.userData && this.tugMesh.userData.radars) {
+          for (const rad of this.tugMesh.userData.radars) rad.rotation.y += 0.05;
+        }
+      }
+    }
+
+    // 7) Update Living 3D Harbor (Cranes, Trucks, Control Radar, Pilot Launch, Seagulls & Mooring Lines!)
+    if (this.harborMesh && this.harborMesh.userData) {
+      const ud = this.harborMesh.userData;
+      if (ud.rotors) {
+        for (const hub of ud.rotors) hub.rotation.z -= 0.018;
+      }
+      if (ud.harborRadars) {
+        for (const hr of ud.harborRadars) hr.rotation.y += 0.034;
+      }
+      if (ud.craneTrolleys && !this.showroomMode) {
+        for (const ct of ud.craneTrolleys) {
+          const s1 = 0.5 + 0.5 * Math.sin(this.time * 0.32 + ct.phase);
+          const s2 = 0.5 + 0.5 * Math.cos(this.time * 0.48 + ct.phase * 1.3);
+          ct.trolley.position.x = 4.5 + s1 * 13.0;
+          ct.spreader.position.y = -4.8 - s2 * 4.4;
+        }
+      }
+      if (ud.quayTrucks && !this.showroomMode) {
+        for (const tr of ud.quayTrucks) {
+          const span = tr.zMax - tr.zMin;
+          const cycle = (this.time * tr.speed + (tr.dir > 0 ? 0 : span)) % (span * 2);
+          const goingPos = cycle < span;
+          tr.mesh.position.z = goingPos ? (tr.zMin + cycle) : (tr.zMax - (cycle - span));
+          tr.mesh.rotation.y = goingPos ? 0 : Math.PI;
+        }
+      }
+      if (ud.pilotLaunch && !this.showroomMode) {
+        const pAng = this.time * 0.22;
+        const px = Math.sin(pAng) * 26;
+        const pz = 58 + Math.sin(pAng * 2.0) * 7.5;
+        const dpx = Math.cos(pAng) * 26 * 0.22;
+        const dpz = Math.cos(pAng * 2.0) * 15 * 0.22;
+        ud.pilotLaunch.position.set(px, 0.06 + Math.sin(this.time * 2.2) * 0.14, pz);
+        ud.pilotLaunch.rotation.y = Math.atan2(dpx, dpz);
+      }
+      if (ud.gulls && !this.showroomMode) {
         const showGulls = this.lightingMode !== 2;
-        for (const gl of this.harborMesh.userData.gulls) {
+        for (const gl of ud.gulls) {
           gl.mesh.visible = showGulls;
           if (!showGulls) continue;
           const ang = this.time * gl.speed + gl.phase;

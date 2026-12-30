@@ -18,8 +18,8 @@ import {
   getSkyscraperTextures,
   getCathedralStripedTextures,
   getAsphaltPortTextures,
-} from './textures3d.js?v=17';
-import { createShip3D } from './shipbuilder3d.js?v=17';
+} from './textures3d.js?v=18';
+import { createShip3D } from './shipbuilder3d.js?v=18';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_CYL = new THREE.CylinderGeometry(1, 1, 1, 16);
@@ -103,9 +103,9 @@ export function getPortLayoutConfig(portId) {
 }
 
 // ============================================================================
-// 1. SHIP-TO-SHORE (STS) PORT CONTAINER GANTRY CRANE & BULK SILO LOADER
+// 1. SHIP-TO-SHORE (STS) PORT CONTAINER GANTRY CRANE (ANIMATED TROLLEY!)
 // ============================================================================
-function addSTSGantryCrane(parent, craneMat, whiteMat, darkMat, glowRedMat, x, y, z, rotY = 0) {
+function addSTSGantryCrane(parent, craneMat, whiteMat, darkMat, glowRedMat, x, y, z, rotY = 0, trolleysArr = null) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   g.rotation.y = rotY;
@@ -135,10 +135,18 @@ function addSTSGantryCrane(parent, craneMat, whiteMat, darkMat, glowRedMat, x, y
   addBeamStrut(g, darkMat, [0, H + 11.2, 0], [-7.5, H - 0.4, -1.1], 0.09);
   addBeamStrut(g, darkMat, [0, H + 11.2, 0], [-7.5, H - 0.4,  1.1], 0.09);
 
-  addM(g, UNIT_BOX, whiteMat, [13.0, H - 2.3, 0], [2.4, 1.5, 2.4]);
-  addBeamStrut(g, darkMat, [13.0, H - 3.0, -0.8], [13.0, H - 9.0, -0.8], 0.06);
-  addBeamStrut(g, darkMat, [13.0, H - 3.0,  0.8], [13.0, H - 9.0,  0.8], 0.06);
-  addM(g, UNIT_BOX, craneMat, [13.0, H - 9.2, 0], [1.8, 0.55, 4.4]);
+  // Animated Trolley + Hanging Spreader Assembly!
+  const trolley = new THREE.Group();
+  trolley.position.set(11.0, H - 2.3, 0);
+  addM(trolley, UNIT_BOX, whiteMat, [0, 0, 0], [2.4, 1.5, 2.4]);
+  const spreader = new THREE.Group();
+  spreader.position.set(0, -6.9, 0);
+  addBeamStrut(spreader, darkMat, [0, 6.2, -0.8], [0, 0, -0.8], 0.06);
+  addBeamStrut(spreader, darkMat, [0, 6.2,  0.8], [0, 0,  0.8], 0.06);
+  addM(spreader, UNIT_BOX, craneMat, [0, 0, 0], [1.8, 0.55, 4.4]);
+  trolley.add(spreader);
+  g.add(trolley);
+  if (trolleysArr) trolleysArr.push({ trolley, spreader, phase: z * 0.17 });
 
   addM(g, UNIT_SPH, glowRedMat, [0, H + 11.8, 0], [0.35, 0.35, 0.35], [0, 0, 0], false);
   addHalo(g, 0xff2824, [0, H + 11.8, 0], 3.4, 0.85);
@@ -755,6 +763,9 @@ export function createHarbor3D(portId, hx, hz) {
   g.position.set(hx, 0, hz);
   const rotors = [];
   const gulls = [];
+  const craneTrolleys = [];
+  const quayTrucks = [];
+  const harborRadars = [];
 
   // 1) PHOTOREALISTIC CURVED HARBOR PANORAMA BACKDROP!
   const panoMesh = createPortPanoramaBackdrop(photoKey);
@@ -842,10 +853,10 @@ export function createHarbor3D(portId, hx, hz) {
     }
   }
 
-  // 3) SIDE-MOUNTED STS GANTRY CRANES & CONTAINER STACKS (Center Panorama 100% Open!)
+  // 3) SIDE-MOUNTED ANIMATED STS GANTRY CRANES & CONTAINER STACKS (Center Panorama 100% Open!)
   const craneRotY = isEast ? Math.PI : 0;
-  addSTSGantryCrane(g, craneMat, whiteMat, darkMetal, glowRed, berthSign * 47.0, qH, -24, craneRotY);
-  addSTSGantryCrane(g, craneMat, whiteMat, darkMetal, glowRed, berthSign * 47.0, qH,  14, craneRotY);
+  addSTSGantryCrane(g, craneMat, whiteMat, darkMetal, glowRed, berthSign * 47.0, qH, -24, craneRotY, craneTrolleys);
+  addSTSGantryCrane(g, craneMat, whiteMat, darkMetal, glowRed, berthSign * 47.0, qH,  14, craneRotY, craneTrolleys);
 
   // Realistic 40ft Container Stacks tucked neatly along the outer apron edge
   const lineCount = getContainerLineCount();
@@ -864,6 +875,54 @@ export function createHarbor3D(portId, hx, hz) {
       addM(g, UNIT_BOX, cMats[(idx * 3 + t) % cMats.length], [sx, qH + 1.3 + t * 2.6, sz], [2.45, 2.55, 6.2]);
     }
   });
+
+  // 3b) PORT CONTROL TOWER (CAPITAINERIE) WITH SPINNING RADAR & ORANGE WINDSOCK!
+  const capGroup = new THREE.Group();
+  capGroup.position.set(oppSign * 36.5, qH, -57.5);
+  addM(capGroup, UNIT_BOX, whiteMat, [0, 4.5, 0], [5.4, 9.0, 5.4]);
+  addM(capGroup, UNIT_BOX, darkMetal, [0, 10.1, 0], [6.8, 2.2, 6.8]);
+  const capWinMat = new THREE.MeshBasicMaterial({ color: 0xffdf96 });
+  addM(capGroup, UNIT_BOX, capWinMat, [0, 10.1, 3.45], [5.8, 1.3, 0.10], [0, 0, 0], false);
+  addM(capGroup, UNIT_BOX, capWinMat, [-oppSign * 3.45, 10.1, 0], [0.10, 1.3, 5.8], [0, 0, 0], false);
+  addM(capGroup, UNIT_BOX, whiteMat, [0, 11.4, 0], [7.2, 0.45, 7.2]);
+  const hRadar = new THREE.Group();
+  hRadar.position.set(0, 12.6, 0);
+  addM(hRadar, UNIT_CYL, darkMetal, [0, -0.5, 0], [0.22, 1.0, 0.22], [0, 0, 0], false);
+  addM(hRadar, UNIT_BOX, whiteMat, [0, 0, 0], [3.6, 0.30, 0.35], [0, 0, 0], false);
+  capGroup.add(hRadar);
+  harborRadars.push(hRadar);
+  // Orange-white port windsock pole
+  addM(capGroup, UNIT_CYL, whiteMat, [4.2, 3.2, 2.0], [0.08, 6.4, 0.08], [0, 0, 0], false);
+  const sockMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55 });
+  addM(capGroup, new THREE.ConeGeometry(0.32, 2.2, 10), sockMat, [5.1, 6.1, 2.0], [1, 1, 1], [0, 0, -Math.PI * 0.46], false);
+  g.add(capGroup);
+
+  // 3c) MOVING 3D PORT CONTAINER TRUCKS DRIVING ALONG THE QUAY APRONS!
+  const cabMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.42, metalness: 0.3 });
+  const headMat = new THREE.MeshBasicMaterial({ color: 0xfff4c2 });
+  for (let i = 0; i < 2; i++) {
+    const tr = new THREE.Group();
+    const laneX = (i === 0 ? oppSign : berthSign) * 41.2;
+    addM(tr, UNIT_BOX, darkMetal, [0, 0.65, 0], [1.9, 0.55, 7.6]);
+    addM(tr, UNIT_BOX, cabMat, [0, 1.55, 3.0], [1.95, 1.55, 1.85]);
+    addM(tr, UNIT_BOX, cMats[i % cMats.length], [0, 2.05, -0.8], [1.95, 2.15, 5.4]);
+    addM(tr, UNIT_BOX, headMat, [-0.65, 1.15, 3.96], [0.32, 0.22, 0.08], [0, 0, 0], false);
+    addM(tr, UNIT_BOX, headMat, [ 0.65, 1.15, 3.96], [0.32, 0.22, 0.08], [0, 0, 0], false);
+    addHalo(tr, 0xffc83d, [0, 2.55, 3.0], 3.2, 0.78);
+    tr.position.set(laneX, qH + 0.08, -20 + i * 32);
+    g.add(tr);
+    quayTrucks.push({ mesh: tr, x: laneX, zMin: -42, zMax: 28, speed: (i === 0 ? 5.2 : 4.4), dir: i === 0 ? 1 : -1, z: -20 + i * 32 });
+  }
+
+  // 3d) CRUISING 3D HARBOR PILOT LAUNCH / VEDETTE PATROLLING THE OUTER ENTRANCE!
+  const pilotLaunch = new THREE.Group();
+  const launchHullMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45, metalness: 0.15 });
+  addM(pilotLaunch, UNIT_BOX, launchHullMat, [0, 0.45, 0], [2.4, 0.95, 6.8]);
+  addM(pilotLaunch, UNIT_BOX, whiteMat, [0, 1.45, -0.5], [1.85, 1.25, 2.8]);
+  addM(pilotLaunch, UNIT_BOX, glowAmber, [0, 1.60, 0.92], [1.45, 0.55, 0.08], [0, 0, 0], false);
+  addHalo(pilotLaunch, 0xffe28a, [0, 2.35, -0.5], 3.8, 0.72);
+  pilotLaunch.position.set(0, 0.05, 56);
+  g.add(pilotLaunch);
 
   // Subtle spinning offshore wind turbines on the outer left flank for Rotterdam & Le Havre!
   if (cfg.hasWind) {
@@ -913,6 +972,10 @@ export function createHarbor3D(portId, hx, hz) {
   g.userData = {
     rotors,
     gulls,
+    craneTrolleys,
+    quayTrucks,
+    harborRadars,
+    pilotLaunch,
     panoMat: panoMesh.userData.panoMat,
     updateBerthBoard(telemetry, moored) {
       let hex = 0x1ae898;

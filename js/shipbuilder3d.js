@@ -15,7 +15,7 @@ import {
   getContainerLineCount,
   createNameplateTexture,
   getGlowSpriteTexture,
-} from './textures3d.js?v=17';
+} from './textures3d.js?v=18';
 
 // Shared reusable lightweight geometries
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -1203,6 +1203,124 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     root.add(plate);
   }
 
+  // ==========================================================================
+  // AAA UNIVERSAL MARITIME DETAILING (Bow Anchors, Deck Railings, Lifebuoys,
+  // Volumetric Night Searchlight Beam & Funnel Exhaust Smoke Anchors!)
+  // ==========================================================================
+  // 1) Twin Bow Anchors tucked into Port & Starboard Hawsepipes
+  for (const side of [-1, 1]) {
+    const tA = 0.14;
+    const ax = side * (hull.halfWidthAt(tA, 0.72) + 0.06);
+    const az = hull.zAt(tA, 0.72);
+    const ay = hull.sheerAt(tA) - 0.78;
+    const anchorG = new THREE.Group();
+    anchorG.position.set(ax, ay, az);
+    anchorG.rotation.y = side * 0.25;
+    addMesh(anchorG, UNIT_CYL, mats.darkMetal, [0, 0.34, 0], [0.18, 0.26, 0.18], [0, 0, side * 1.2], false);
+    addMesh(anchorG, UNIT_BOX, mats.darkMetal, [0, -0.05, 0], [0.10, 0.65, 0.10], [0, 0, 0], false);
+    addMesh(anchorG, UNIT_BOX, mats.darkMetal, [0, -0.34, 0], [0.10, 0.16, 0.56], [0, 0, 0], false);
+    addMesh(anchorG, UNIT_BOX, mats.darkMetal, [0, -0.22, -0.24], [0.10, 0.28, 0.10], [0.35, 0, 0], false);
+    addMesh(anchorG, UNIT_BOX, mats.darkMetal, [0, -0.22,  0.24], [0.10, 0.28, 0.10], [-0.35, 0, 0], false);
+    root.add(anchorG);
+  }
+
+  // 2) Crisp White Deck Safety Railings & Orange Lifebuoy Rings along Bulwarks
+  const railMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.45, metalness: 0.25 });
+  const ringGeo = new THREE.TorusGeometry(0.24, 0.065, 8, 16);
+  const ringMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 });
+  for (const side of [-1, 1]) {
+    for (let s = 0; s < 5; s++) {
+      const t0 = 0.20 + s * 0.14;
+      const t1 = Math.min(0.90, t0 + 0.14);
+      const x0 = side * (hull.halfWidthAt(t0, 0.96) - 0.10);
+      const z0 = hull.zAt(t0, 0.96);
+      const y0 = hull.sheerAt(t0) + 0.42;
+      const x1 = side * (hull.halfWidthAt(t1, 0.96) - 0.10);
+      const z1 = hull.zAt(t1, 0.96);
+      const y1 = hull.sheerAt(t1) + 0.42;
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      if (len > 0.4) {
+        const rail = new THREE.Mesh(UNIT_BOX, railMat);
+        rail.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+        rail.scale.set(0.05, 0.05, len);
+        rail.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+        root.add(rail);
+      }
+      addMesh(root, UNIT_CYL, railMat, [x0, y0 - 0.21, z0], [0.03, 0.42, 0.03], [0, 0, 0], false);
+    }
+    // Pair of bright orange safety lifebuoy rings on port & starboard flanks
+    for (const tb of [0.36, 0.72]) {
+      const buoy = new THREE.Mesh(ringGeo, ringMat);
+      buoy.position.set(side * (hull.halfWidthAt(tb, 0.96) + 0.05), hull.sheerAt(tb) + 0.18, hull.zAt(tb, 0.96));
+      buoy.rotation.y = Math.PI * 0.5;
+      root.add(buoy);
+    }
+  }
+
+  // 3) Volumetric Forward Night Searchlight Beam Cone (Illuminates Harbor Ahead at Night!)
+  const searchLen = Math.max(26, L * 1.65);
+  const searchGeo = new THREE.ConeGeometry(Math.max(4.5, B * 0.95), searchLen, 20, 1, true);
+  searchGeo.translate(0, -searchLen * 0.5, 0);
+  searchGeo.rotateX(Math.PI * 0.5); // Points forward (-Z)
+  const searchBeamMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uColor: { value: new THREE.Color(0xfff2cc) },
+      uIntensity: { value: 0.10 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uIntensity;
+      varying vec2 vUv;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        float softEdge = pow(abs(dot(normalize(vN), normalize(vV))), 1.75);
+        float along = smoothstep(0.0, 0.85, vUv.y) * smoothstep(1.0, 0.90, vUv.y);
+        gl_FragColor = vec4(uColor, softEdge * along * uIntensity);
+      }
+    `,
+  });
+  const searchBeam = new THREE.Mesh(searchGeo, searchBeamMat);
+  const fwdBridgeShip = (id === 'trawler' || id === 'tug' || id === 'psv' || id === 'ferry' || id === 'roro');
+  searchBeam.position.set(0, deckBaseY + Math.max(3.6, L * 0.17), fwdBridgeShip ? -L * 0.24 : L * 0.12);
+  searchBeam.rotation.x = -0.11;
+  root.add(searchBeam);
+
+  // 4) Exact Funnel Exhaust Tip Anchors for Live Dynamic Funnel Smoke!
+  const funnelTips = [];
+  if (id === 'ferry') {
+    funnelTips.push({ x: -B * 0.18, y: deckBaseY + 7.2, z: L * 0.12 });
+    funnelTips.push({ x:  B * 0.18, y: deckBaseY + 7.2, z: L * 0.12 });
+  } else if (id === 'tug') {
+    funnelTips.push({ x: -B * 0.20, y: deckBaseY + 4.8, z: L * 0.08 });
+    funnelTips.push({ x:  B * 0.20, y: deckBaseY + 4.8, z: L * 0.08 });
+  } else if (id === 'trawler') {
+    funnelTips.push({ x: 0, y: deckBaseY + 4.5, z: -L * 0.06 });
+  } else if (id === 'psv') {
+    funnelTips.push({ x: -B * 0.16, y: deckBaseY + 5.6, z: -L * 0.16 });
+    funnelTips.push({ x:  B * 0.16, y: deckBaseY + 5.6, z: -L * 0.16 });
+  } else if (id === 'roro') {
+    funnelTips.push({ x: 0, y: deckBaseY + 7.0, z: L * 0.28 });
+  } else {
+    funnelTips.push({ x: 0, y: deckBaseY + Math.max(6.2, L * 0.26), z: L * 0.36 });
+  }
+
   // Expose live update hooks on root.userData!
   root.userData = {
     shipClassId: id,
@@ -1210,6 +1328,7 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     shipName,
     radars,
     deckPointLights,
+    funnelTips,
     bowZ: -L * 0.40,
     sternZ: L * 0.40,
     updateName(newName) {
@@ -1226,6 +1345,8 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
       mats.cabinWall.emissiveIntensity = 0.72 * emMult;
       mats.cabinFerry.emissiveIntensity = 0.78 * emMult;
       mats.bridgeGlass.emissiveIntensity = 0.68 * emMult;
+      searchBeamMat.uniforms.uIntensity.value = mode === 2 ? 0.28 : (mode === 0 ? 0.09 : 0.0);
+      searchBeam.visible = mode !== 1;
       for (const pl of deckPointLights) {
         pl.intensity = (pl.userData.baseIntensity || 6.0) * lightMult;
       }

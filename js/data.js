@@ -1040,6 +1040,102 @@ window.CAP_DATA = (() => {
     return out;
   }
 
+  // =========================================================================
+  // PORTABLE REPAIR KITS, LIVE MARITIME AUCTIONS (MISES À PRIX) & TERMINALS!
+  // =========================================================================
+  const REPAIR_ITEMS = [
+    {
+      id: 'hull_kit',
+      icon: '🧰',
+      name: 'Kit Coque & Carénage',
+      short: 'Coque +30 %',
+      price: 1200,
+      effects: { hull: 30 },
+      desc: 'Plaques d’acier, résine marine & antifouling : répare +30 % de coque partout (même en mer).',
+    },
+    {
+      id: 'engine_kit',
+      icon: '⚙️',
+      name: 'Pièces Moteur & Injecteurs',
+      short: 'Moteurs +35 %',
+      price: 1600,
+      effects: { engineHealth: 35 },
+      desc: 'Injecteurs, filtres et joints haute pression : restaure +35 % d’état moteur partout.',
+    },
+    {
+      id: 'thruster_kit',
+      icon: '🎛️',
+      name: 'Module Propulseurs & Radar',
+      short: 'Prop. +40 %',
+      price: 1400,
+      effects: { thrusterHealth: 40 },
+      desc: 'Vérins hydrauliques & capteurs passerelle : restaure +40 % de réactivité propulseurs.',
+    },
+    {
+      id: 'master_crate',
+      icon: '🔧',
+      name: 'Caisse Atelier Naval Complète',
+      short: 'Tout +35 %',
+      price: 3600,
+      effects: { hull: 35, engineHealth: 35, thrusterHealth: 35 },
+      desc: 'Lot complet d’urgence : répare +35 % Coque, Moteurs et Propulseurs en un seul clic !',
+    },
+  ];
+
+  const getRepairItem = (id) => REPAIR_ITEMS.find((x) => x.id === id) || REPAIR_ITEMS[0];
+
+  const AUCTION_RIVALS = [
+    'Breizh Offshore', 'MedLink Maritime', 'Pacific Bulk', 'Atlas Tankers', 'Nordic Line', 'Nippon LNG',
+  ];
+
+  let auctionSeq = 1;
+  function generateAuctionLots(count = 4) {
+    const lotTemplates = [
+      { itemId: 'hull_kit',     qtyMin: 2, qtyMax: 4, label: 'Lot Déstockage Coque' },
+      { itemId: 'engine_kit',   qtyMin: 2, qtyMax: 4, label: 'Lot Pièces Moteurs Diesel' },
+      { itemId: 'thruster_kit', qtyMin: 2, qtyMax: 4, label: 'Lot Vérins & Propulseurs' },
+      { itemId: 'master_crate', qtyMin: 1, qtyMax: 3, label: 'Caisse Surplus Chantier Naval' },
+    ];
+    const lots = [];
+    for (let i = 0; i < count; i++) {
+      const tpl = lotTemplates[i % lotTemplates.length];
+      const item = getRepairItem(tpl.itemId);
+      const qty = tpl.qtyMin + Math.floor(Math.random() * (tpl.qtyMax - tpl.qtyMin + 1));
+      const marketValue = item.price * qty;
+      const startPrice = Math.round((marketValue * (0.42 + Math.random() * 0.10)) / 50) * 50;
+      const minStep = Math.max(100, Math.round((marketValue * 0.07) / 50) * 50);
+      const maxRivalBid = Math.round((marketValue * (0.64 + Math.random() * 0.20)) / 50) * 50;
+      const rivalName = AUCTION_RIVALS[Math.floor(Math.random() * AUCTION_RIVALS.length)];
+      const port = PORTS[Math.floor(Math.random() * PORTS.length)];
+      lots.push({
+        id: 'auc_' + Date.now() + '_' + (auctionSeq++),
+        title: `${tpl.label} (×${qty})`,
+        portName: port.name.split('·')[0].trim(),
+        itemId: item.id,
+        qty,
+        marketValue,
+        startPrice,
+        currentBid: startPrice,
+        minStep,
+        highestBidder: null, // null | 'player' | rivalName
+        rivalName,
+        maxRivalBid,
+        timeLeftSec: 45 + i * 15,
+        status: 'open', // 'open' | 'won' | 'lost'
+      });
+    }
+    return lots;
+  }
+
+  const MEGA_HUBS = new Set(['rotterdam', 'singapore', 'shanghai', 'newyork', 'dubai', 'tokyo', 'hongkong', 'losangeles']);
+  const MAJOR_HUBS = new Set(['marseille', 'alger', 'barcelona', 'hamburg', 'lehavre', 'suez', 'panama', 'sydney', 'genoa', 'piraeus', 'tangier']);
+
+  function getTerminalPrice(portId) {
+    if (MEGA_HUBS.has(portId)) return 75000;
+    if (MAJOR_HUBS.has(portId)) return 42000;
+    return 25000;
+  }
+
   function createFreshCompany() {
     const initialEvent = MARKET_EVENTS[0];
     return {
@@ -1067,6 +1163,9 @@ window.CAP_DATA = (() => {
       fleet: [],
       staff: [],
       candidates: generateStaffCandidates(7),
+      inventory: { hull_kit: 1, engine_kit: 1, thruster_kit: 0, master_crate: 0 },
+      ownedTerminals: [],
+      auctions: generateAuctionLots(4),
       payrollTimer: 0,
       staffLog: [],
       rivals: createInitialRivals(),
@@ -1092,6 +1191,16 @@ window.CAP_DATA = (() => {
       if (!Array.isArray(parsed.rivals) || parsed.rivals.length === 0) parsed.rivals = createInitialRivals();
       if (!Array.isArray(parsed.staff)) parsed.staff = [];
       if (!Array.isArray(parsed.candidates) || parsed.candidates.length === 0) parsed.candidates = generateStaffCandidates(7);
+      if (!parsed.inventory || typeof parsed.inventory !== 'object') {
+        parsed.inventory = { hull_kit: 1, engine_kit: 1, thruster_kit: 0, master_crate: 0 };
+      }
+      if (!Array.isArray(parsed.ownedTerminals)) parsed.ownedTerminals = [];
+      if (!Array.isArray(parsed.auctions) || parsed.auctions.length === 0) parsed.auctions = generateAuctionLots(4);
+      for (const s of parsed.fleet) {
+        if (typeof s.hull !== 'number') s.hull = 100;
+        if (typeof s.engineHealth !== 'number') s.engineHealth = 100;
+        if (typeof s.thrusterHealth !== 'number') s.thrusterHealth = 100;
+      }
       if (typeof parsed.payrollTimer !== 'number') parsed.payrollTimer = 0;
       if (!Array.isArray(parsed.staffLog)) parsed.staffLog = [];
       if (!parsed.homePortId) parsed.homePortId = 'marseille';
@@ -1126,7 +1235,8 @@ window.CAP_DATA = (() => {
 
   function companyValuation(company) {
     const fleetVal = (company.fleet || []).reduce((sum, s) => sum + Math.round(shipValue(s) * 0.85), 0);
-    return Math.max(0, Math.round((company.cash || 0) + fleetVal - (company.loanDebt || 0)));
+    const termVal = (company.ownedTerminals || []).reduce((sum, pid) => sum + Math.round(getTerminalPrice(pid) * 0.75), 0);
+    return Math.max(0, Math.round((company.cash || 0) + fleetVal + termVal - (company.loanDebt || 0)));
   }
 
   const PORT_PHOTO_MAP = {
@@ -1178,12 +1288,16 @@ window.CAP_DATA = (() => {
     STAFF_TIERS,
     BANK_LOANS,
     CAREER_GOALS,
+    REPAIR_ITEMS,
     getPort,
     getPortPhotoKey,
     getPortCardUrl,
     getShipClass,
     getLivery,
     getUpgradeCost,
+    getRepairItem,
+    getTerminalPrice,
+    generateAuctionLots,
     computeContractForShip,
     shipValue,
     getSeaRoute,

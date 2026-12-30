@@ -822,6 +822,56 @@
     @media (orientation: portrait) {
       .thruster-grid-center { display: flex; flex-direction: column; gap: 5px; width: 100%; }
     }
+
+    /* ======================== v18 WORKSHOP, AUCTIONS, TERMINALS & TUG ASSIST ======================== */
+    .sys-bars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 2px; }
+    .sys-item { background: rgba(4, 13, 22, 0.56); border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 7px; padding: 4px 6px; }
+    .sys-top { display: flex; justify-content: space-between; font-size: 9px; font-weight: 800; color: #cbd5e1; margin-bottom: 3px; }
+    .sys-track { width: 100%; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; }
+    .sys-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+    .kit-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+    .kit-use-btn {
+      flex: 1; min-width: 92px; padding: 5px 7px; border-radius: 8px;
+      background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #a7f3d0; font-size: 10px; font-weight: 800; cursor: pointer; text-align: center;
+    }
+    .kit-use-btn:active { transform: scale(0.97); }
+    .ws-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .ws-tab-btn {
+      padding: 7px 8px; border-radius: 10px; font-size: 11px; font-weight: 800; cursor: pointer;
+      background: rgba(15, 32, 48, 0.72); border: 1px solid rgba(148, 163, 184, 0.22); color: #cbd5e1;
+    }
+    .ws-tab-btn.active {
+      background: linear-gradient(180deg, rgba(251, 191, 36, 0.26), rgba(217, 119, 6, 0.16));
+      border-color: rgba(251, 191, 36, 0.65); color: #fef3c7;
+    }
+    .auc-card {
+      background: linear-gradient(180deg, rgba(16, 33, 50, 0.92), rgba(9, 20, 33, 0.95));
+      border: 1px solid rgba(251, 191, 36, 0.28); border-left: 3px solid #f59e0b;
+      border-radius: 12px; padding: 9px 10px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .auc-card.leading { border-color: rgba(52, 211, 153, 0.55); border-left-color: #10b981; }
+    .auc-card.closed { opacity: 0.68; border-left-color: #64748b; }
+    .tug-assist-btn {
+      width: 100%; padding: 4px 8px; border-radius: 8px; cursor: pointer;
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.24), rgba(180, 83, 9, 0.20));
+      border: 1px solid rgba(251, 191, 36, 0.52); color: #fef3c7;
+      font-size: 9.5px; font-weight: 800; letter-spacing: 0.03em;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .tug-assist-btn.active {
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.30), rgba(5, 150, 105, 0.24));
+      border-color: rgba(52, 211, 153, 0.72); color: #d1fae5;
+    }
+    .terminal-card {
+      background: linear-gradient(135deg, rgba(14, 38, 62, 0.92), rgba(8, 22, 38, 0.96));
+      border: 1px solid rgba(56, 189, 248, 0.38); border-left: 3px solid #38bdf8;
+      border-radius: 12px; padding: 9px 11px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .terminal-card.owned {
+      border-color: rgba(52, 211, 153, 0.55); border-left-color: #10b981;
+      background: linear-gradient(135deg, rgba(10, 44, 40, 0.90), rgba(7, 25, 27, 0.94));
+    }
   </style>
 </head>
 <body>
@@ -964,7 +1014,7 @@
       </div>
 
       <div class="title-bottom">
-        <span>CAP NOIR v17 · ÉCONOMIE ÉQUILIBRÉE, ROUTES MARITIMES &amp; HUD AAA</span>
+        <span>CAP NOIR v18 · ENCHÈRES, KITS EN MER, PORTS VIVANTS &amp; REMORQUEUR 3D</span>
         <span style="opacity:0.85;">👆 Glissez l’océan pour tourner autour du navire</span>
       </div>
     </div>
@@ -1060,7 +1110,7 @@
           </div>
         </div>
 
-        <!-- Center Pod (Centre Bas): PROPULSEURS D'ÉTRAVE (AV) & DE POUPE (AR) -->
+        <!-- Center Pod (Centre Bas): PROPULSEURS D'ÉTRAVE (AV) & DE POUPE (AR) + REMORQUEUR 3D -->
         <div class="con-center">
           <div class="thruster-grid-center">
             <div class="thruster-block">
@@ -1078,9 +1128,7 @@
               </div>
             </div>
           </div>
-          <div style="font-size:9px;color:rgba(203,222,236,0.68);text-align:center;">
-            Propulseurs latéraux · Bâb AV + Trib AR = pivot sur place
-          </div>
+          <button id="btn-tug-assist" class="tug-assist-btn" type="button">🚤 REMORQUEUR D’ASSISTANCE 3D</button>
         </div>
 
         <!-- Right Wing (Pouce Droit): Twin Independent Engine Telegraphs (BÂB & TRIB) + Detents -->
@@ -1242,9 +1290,31 @@
     </div>
   </div>
 
-  <script src="./js/data.js?v=17"></script>
-  <script src="./js/audio.js?v=17"></script>
-  <script src="./js/worldmap.js?v=17"></script>
-  <script type="module" src="./js/main.js?v=17"></script>
+  <!-- ======================== WORKSHOP & MARITIME AUCTIONS MODAL (v18!) ======================== -->
+  <div id="workshop-modal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:480px;">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+        <div>
+          <div class="hq-kicker">🔧 ATELIER NAVAL · ENCHÈRES &amp; KITS PORTABLES</div>
+          <h2 class="modal-title" style="margin:2px 0 0;">Enchères Maritimes &amp; Pièces</h2>
+        </div>
+        <span id="ws-cash-badge" class="badge gold" style="font-size:11px;padding:5px 9px;">4 500 €</span>
+      </div>
+      <div class="ws-tabs">
+        <button id="ws-tab-auctions" class="ws-tab-btn active" type="button">🔨 Enchères (Mises à prix)</button>
+        <button id="ws-tab-shop" class="ws-tab-btn" type="button">🧰 Boutique &amp; Stock Kits</button>
+      </div>
+      <div id="workshop-body" style="display:flex;flex-direction:column;gap:8px;max-height:54vh;overflow-y:auto;padding-right:2px;"></div>
+      <div class="card-actions">
+        <button id="btn-ws-refresh" class="btn-secondary" type="button" style="flex:0.9;">🔄 Nouveaux lots</button>
+        <button id="btn-ws-close" class="btn-primary" type="button" style="flex:1.1;">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./js/data.js?v=18"></script>
+  <script src="./js/audio.js?v=18"></script>
+  <script src="./js/worldmap.js?v=18"></script>
+  <script type="module" src="./js/main.js?v=18"></script>
 </body>
 </html>
