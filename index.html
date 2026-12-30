@@ -399,6 +399,40 @@
       appearance: none; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06);
       color: #cbd5e1; border-radius: 7px; padding: 2px 6px; font-size: 10px; font-weight: 800; cursor: pointer;
     }
+    /* 3D INTERACTIVE SHIPYARD SHOWROOM HUD */
+    #showroom-hud {
+      position: absolute; inset: 0; pointer-events: none; z-index: 16; display: none;
+      flex-direction: column; justify-content: space-between;
+      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    }
+    #showroom-hud.active { display: flex; }
+    .sr-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: auto; }
+    .sr-hint {
+      align-self: center; pointer-events: none; margin-top: 6px;
+      background: rgba(6, 16, 26, 0.56); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 99px;
+      padding: 4px 12px; font-size: 10.5px; font-weight: 700; color: rgba(226, 240, 252, 0.88);
+    }
+    .sr-panel {
+      pointer-events: auto;
+      background: linear-gradient(180deg, rgba(7, 17, 28, 0.82) 0%, rgba(4, 11, 20, 0.94) 100%);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 214, 118, 0.28); border-radius: 18px;
+      padding: 12px 13px; display: flex; flex-direction: column; gap: 9px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+    }
+    .sr-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .sr-arrow {
+      appearance: none; width: 38px; height: 38px; flex-shrink: 0; border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.08);
+      color: #fff; font-size: 16px; font-weight: 900; cursor: pointer;
+    }
+    .sr-arrow:active { transform: scale(0.94); }
+    .sr-title-wrap { flex: 1; text-align: center; min-width: 0; }
+    .sr-title { font-size: 15.5px; font-weight: 900; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sr-sub { font-size: 11px; color: #ffe18f; font-weight: 800; margin-top: 1px; }
+    .hq-card.clickable { cursor: pointer; transition: border-color 0.15s ease, transform 0.12s ease; }
+    .hq-card.clickable:active { transform: scale(0.985); border-color: rgba(255, 211, 102, 0.55); }
   </style>
 </head>
 <body>
@@ -470,7 +504,7 @@
 
         <div class="sim-actions">
           <button id="btn-cam" class="sim-btn active" type="button">CAM 3D</button>
-          <button id="btn-fx" class="sim-btn active" type="button">FX 6/6</button>
+          <button id="btn-light" class="sim-btn active" type="button">🌅 SOIR</button>
           <button id="btn-audio" class="sim-btn" type="button">SON</button>
           <button id="btn-exit-sim" class="sim-btn" type="button">CARTE</button>
         </div>
@@ -570,6 +604,47 @@
         </div>
       </div>
     </div>
+
+    <!-- FULL-SCREEN INTERACTIVE 360° 3D SHIPYARD SHOWROOM & BAPTISM HUD -->
+    <div id="showroom-hud">
+      <div>
+        <div class="sr-top">
+          <button id="btn-sr-back" class="pill-btn" style="width:auto;padding:0 12px;font-size:11.5px;" type="button">← CHANTIER</button>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span id="sr-cash-pill" class="badge gold" style="font-size:11.5px;padding:6px 10px;">4 500 €</span>
+            <button id="btn-sr-light" class="pill-btn gold" style="width:auto;padding:0 10px;font-size:11px;" type="button">🌅 SOIR</button>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:center;">
+          <div class="sr-hint">👆 Glissez pour tourner le navire à 360° · Pincez pour zoomer</div>
+        </div>
+      </div>
+
+      <div class="sr-panel">
+        <div class="sr-nav">
+          <button id="btn-sr-prev" class="sr-arrow" type="button" aria-label="Navire précédent">◀</button>
+          <div class="sr-title-wrap">
+            <div id="sr-title" class="sr-title">Caboteur / Chalutier</div>
+            <div id="sr-sub" class="sr-sub">1 / 12 · 2 500 € · 140 t · 12.5 nds</div>
+          </div>
+          <button id="btn-sr-next" class="sr-arrow" type="button" aria-label="Navire suivant">▶</button>
+        </div>
+
+        <div id="sr-specs" class="card-row" style="flex-wrap:wrap;justify-content:center;gap:4px;"></div>
+        <div id="sr-desc" class="card-sub" style="text-align:center;"></div>
+
+        <div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;">
+          <input id="sr-name-input" class="bap-input" style="padding:8px 11px;font-size:13.5px;" type="text" maxlength="24" placeholder="Nom de votre navire..." autocomplete="off" />
+          <span id="sr-port-badge" class="badge blue" style="padding:7px 9px;font-size:10.5px;">📍 Marseille</span>
+        </div>
+
+        <div id="sr-liveries" class="livery-row"></div>
+
+        <div class="card-actions">
+          <button id="btn-sr-buy" class="btn-primary" type="button">⚓ BAPTISER &amp; LANCER</button>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- ======================== ARRIVAL CHOICE MODAL ======================== -->
@@ -640,10 +715,10 @@
     </div>
   </div>
 
-  <script src="./js/data.js?v=7"></script>
-  <script src="./js/audio.js?v=7"></script>
-  <script src="./js/engine3d.js?v=7"></script>
-  <script src="./js/worldmap.js?v=7"></script>
-  <script src="./js/main.js?v=7"></script>
+  <script src="./js/data.js?v=8"></script>
+  <script src="./js/audio.js?v=8"></script>
+  <script src="./js/engine3d.js?v=8"></script>
+  <script src="./js/worldmap.js?v=8"></script>
+  <script src="./js/main.js?v=8"></script>
 </body>
 </html>

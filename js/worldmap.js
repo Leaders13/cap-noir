@@ -149,6 +149,33 @@ window.CAP_WORLDMAP = (() => {
       ctx.fillRect(-hL * 0.78, -hB * 0.96, L * 0.14, B * 0.96);
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(-hL * 0.92, -hB * 0.26, L * 0.10, B * 0.26);
+    } else if (classId === 'roro') {
+      // Sleek white-topped enclosed car carrier deck + forward panoramic bridge + stern ramp
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-hL * 0.88, -hB * 0.82, L * 0.78, B * 0.82);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(hL * 0.52, -hB * 0.68, L * 0.08, B * 0.68);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(-hL * 0.96, -hB * 0.42, L * 0.09, B * 0.42);
+    } else if (classId === 'ferry') {
+      // Grand white multi-deck Mediterranean passenger & car ferry + twin funnels + blue pool deck!
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-hL * 0.86, -hB * 0.80, L * 0.74, B * 0.80);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-hL * 0.62, -hB * 0.34, L * 0.22, B * 0.34);
+      ctx.fillStyle = '#ea580c';
+      ctx.fillRect(-hL * 0.24, -hB * 0.45, L * 0.14, B * 0.22);
+      ctx.fillRect(-hL * 0.24,  hB * 0.23, L * 0.14, B * 0.22);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(hL * 0.42, -hB * 0.72, L * 0.09, B * 0.72);
+    } else if (classId === 'chem') {
+      // Green cargo deck + bright stainless steel pipes + aft bridge!
+      ctx.fillStyle = '#047857';
+      ctx.fillRect(-hL * 0.64, -hB * 0.72, L * 0.72, B * 0.72);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-hL * 0.58, -B * 0.10, L * 0.64, B * 0.20);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-hL * 0.88, -hB * 0.88, L * 0.16, B * 0.88);
     } else if (classId === 'tanker') {
       // Massive crimson oil deck + silver longitudinal pipelines + midship manifold + aft bridge!
       ctx.fillStyle = '#991b1b';

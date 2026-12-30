@@ -510,28 +510,45 @@
     }
   }
 
-  // --- Ship Baptism Modal (Custom Ship Name + Hull Livery Color!) ---
-  let pendingBaptismClass = null;
+  // --- Full-Screen Interactive 360° 3D Showroom & Baptism Controller ---
+  let showroomIndex = 0;
   let selectedLiveryId = 'navy';
+  const LIGHT_LABELS = ['🌅 SOIR', '☀️ JOUR', '🌙 NUIT'];
 
-  function paintBaptismPreview() {
-    if (!pendingBaptismClass) return;
-    const liv = D.getLivery(selectedLiveryId);
-    renderMiniShipCanvas($('baptism-preview'), pendingBaptismClass.id, liv.hex, 2.35);
+  function syncLightingButtons() {
+    const lbl = LIGHT_LABELS[engine3d.lightingMode] || '🌅 SOIR';
+    if ($('btn-light')) $('btn-light').textContent = lbl;
+    if ($('btn-sr-light')) $('btn-sr-light').textContent = lbl;
   }
 
-  function openBaptismModal(sc) {
-    pendingBaptismClass = sc;
-    selectedLiveryId = sc.id === 'tanker' ? 'obsidian' : (sc.id === 'bulker' ? 'crimson' : 'navy');
+  function cycleLightingMode() {
+    engine3d.lightingMode = (engine3d.lightingMode + 1) % 3;
+    syncLightingButtons();
+  }
+
+  function renderShowroomPanel() {
+    const sc = D.SHIP_CLASSES[showroomIndex] || D.SHIP_CLASSES[0];
     const port = D.getPort(selectedPortId);
+    const canBuy = company.cash >= sc.price;
     const sameCount = company.fleet.filter((s) => s.classId === sc.id).length;
     const defaultName = sameCount === 0 ? sc.defaultShipName : `${sc.defaultShipName} ${sameCount + 1}`;
 
-    $('bap-class-title').textContent = sc.name;
-    $('bap-port-sub').textContent = `Livraison : ${port.name} · ${fmtEuro(sc.price)} · ${sc.capacityLabel}`;
-    $('bap-name-input').value = defaultName;
+    $('sr-cash-pill').textContent = fmtEuro(company.cash);
+    $('sr-title').textContent = sc.name;
+    $('sr-sub').textContent = `${showroomIndex + 1} / ${D.SHIP_CLASSES.length} · ${fmtEuro(sc.price)} · ${sc.capacityLabel} · ${sc.length}m`;
+    $('sr-desc').textContent = sc.desc;
+    $('sr-port-badge').textContent = `📍 ${port.name.split('·')[0].trim()}`;
+    $('sr-name-input').value = defaultName;
 
-    const livRow = $('bap-liveries');
+    const cargosTxt = sc.cargos.map((k) => `${D.CARGO_TYPES[k].icon} ${D.CARGO_TYPES[k].label.split(' ')[0]}`).join(' · ');
+    $('sr-specs').innerHTML = `
+      <span class="badge blue">${sc.twinScrew ? '⚙️ Bimoteur' : '⚙️ Monomoteur'}</span>
+      <span class="badge">${sc.hasSternThruster ? '💨 Prop. AV+AR' : '💨 Prop. AV'}</span>
+      <span class="badge">${sc.maxKnots} nds</span>
+      <span class="badge">${cargosTxt}</span>
+    `;
+
+    const livRow = $('sr-liveries');
     livRow.innerHTML = '';
     for (const liv of D.SHIP_LIVERIES) {
       const sw = document.createElement('button');
@@ -542,23 +559,64 @@
       sw.onclick = () => {
         selectedLiveryId = liv.id;
         livRow.querySelectorAll('.livery-swatch').forEach((el, i) => el.classList.toggle('active', D.SHIP_LIVERIES[i].id === selectedLiveryId));
-        paintBaptismPreview();
+        engine3d.setShowroomShip(sc, selectedLiveryId);
       };
       livRow.appendChild(sw);
     }
 
-    paintBaptismPreview();
-    $('baptism-modal').classList.add('open');
-    setTimeout(() => $('bap-name-input').select(), 80);
+    const buyBtn = $('btn-sr-buy');
+    buyBtn.disabled = !canBuy;
+    buyBtn.textContent = canBuy
+      ? `⚓ BAPTISER & LANCER À ${port.name.split('·')[0].trim().toUpperCase()} (${fmtEuro(sc.price)})`
+      : `Manque ${fmtEuro(sc.price - company.cash)} (Aperçu 3D libre)`;
+
+    engine3d.setShowroomShip(sc, selectedLiveryId);
   }
 
-  $('btn-bap-cancel').onclick = () => $('baptism-modal').classList.remove('open');
-  $('btn-bap-confirm').onclick = () => {
-    const sc = pendingBaptismClass;
+  function open3DShowroom(classIdx) {
+    showroomIndex = ((classIdx % D.SHIP_CLASSES.length) + D.SHIP_CLASSES.length) % D.SHIP_CLASSES.length;
+    const sc = D.SHIP_CLASSES[showroomIndex];
+    selectedLiveryId = sc.id === 'tanker' ? 'obsidian' : (sc.id === 'bulker' ? 'crimson' : 'navy');
+
+    activeScreen = 'showroom';
+    $('hq-screen').classList.remove('active');
+    $('sim-screen').classList.add('active');
+    $('bridge-hud').style.display = 'none';
+    $('showroom-hud').classList.add('active');
+    $('debrief-modal').classList.remove('open');
+
+    engine3d.stage = 6;
+    engine3d.startShowroom({ shipClass: sc, liveryId: selectedLiveryId });
+    syncLightingButtons();
+    renderShowroomPanel();
+  }
+
+  $('btn-sr-back').onclick = () => {
+    engine3d.stopSession();
+    activeScreen = 'hq';
+    $('showroom-hud').classList.remove('active');
+    $('bridge-hud').style.display = '';
+    $('sim-screen').classList.remove('active');
+    $('hq-screen').classList.add('active');
+    renderHQTop();
+    renderDrawer();
+  };
+  $('btn-sr-light').onclick = cycleLightingMode;
+  $('btn-sr-prev').onclick = () => {
+    showroomIndex = (showroomIndex - 1 + D.SHIP_CLASSES.length) % D.SHIP_CLASSES.length;
+    renderShowroomPanel();
+  };
+  $('btn-sr-next').onclick = () => {
+    showroomIndex = (showroomIndex + 1) % D.SHIP_CLASSES.length;
+    renderShowroomPanel();
+  };
+  $('btn-sr-buy').onclick = () => {
+    const sc = D.SHIP_CLASSES[showroomIndex];
     if (!sc || company.cash < sc.price) return;
-    const customName = ($('bap-name-input').value || sc.defaultShipName).trim().toUpperCase().slice(0, 24) || sc.defaultShipName;
+    const customName = ($('sr-name-input').value || sc.defaultShipName).trim().toUpperCase().slice(0, 24) || sc.defaultShipName;
     Audio.init();
     Audio.playBell();
+    Audio.playHorn(sc.hornFreq, 1.1);
     company.cash -= sc.price;
     const newShip = {
       uid: 'ship_' + Date.now() + '_' + Math.floor(Math.random() * 999),
@@ -577,7 +635,13 @@
     company.selectedShipUid = newShip.uid;
     ensurePortContracts(selectedPortId);
     D.saveCompany(company);
-    $('baptism-modal').classList.remove('open');
+
+    engine3d.stopSession();
+    activeScreen = 'hq';
+    $('showroom-hud').classList.remove('active');
+    $('bridge-hud').style.display = '';
+    $('sim-screen').classList.remove('active');
+    $('hq-screen').classList.add('active');
     renderHQTop();
     setTab('contracts');
   };
@@ -589,51 +653,47 @@
       const intro = document.createElement('div');
       intro.className = 'hq-card starter';
       intro.innerHTML = `
-        <div class="card-title">⚓ Lancez votre empire maritime mondial !</div>
-        <div class="card-sub">Vous démarrez avec <strong>${fmtEuro(company.cash)}</strong>. Choisissez n’importe quelle grande ville (<strong>28 ports</strong>), <strong>baptisez votre premier navire</strong> et développez votre flotte jusqu’aux géants des mers !</div>
+        <div class="card-title">⚓ Chantier Naval · 12 Maquettes 3D !</div>
+        <div class="card-sub">Vous démarrez avec <strong>${fmtEuro(company.cash)}</strong>. <strong>Cliquez sur n’importe quel navire</strong> pour l’inspecter en <strong>Showroom 3D à 360°</strong>, choisir sa couleur, son nom et décider si vous l’achetez !</div>
       `;
       body.appendChild(intro);
     }
 
     const selPortShort = D.getPort(selectedPortId).name.split('·')[0].trim();
-    for (const sc of D.SHIP_CLASSES) {
+    D.SHIP_CLASSES.forEach((sc, idx) => {
       const canBuy = company.cash >= sc.price;
       const cargosTxt = sc.cargos.map((k) => `${D.CARGO_TYPES[k].icon} ${D.CARGO_TYPES[k].label.split(' ')[0]}`).join(' · ');
       const defaultLiv = sc.id === 'tanker' ? '#1e293b' : (sc.id === 'bulker' ? '#b91c1c' : '#1e40af');
       const card = document.createElement('div');
-      card.className = 'hq-card';
+      card.className = 'hq-card clickable';
       card.innerHTML = `
         <div class="card-row">
           <div style="display:flex;align-items:center;gap:9px;">
             <canvas class="ship-mini-canvas" width="82" height="38" style="width:82px;height:38px;"></canvas>
             <div>
               <div class="card-title">${sc.name}</div>
-              <div class="card-sub">${sc.role} · ${sc.capacityLabel}</div>
+              <div class="card-sub">${sc.role} · ${sc.capacityLabel} · ${sc.length}m</div>
             </div>
           </div>
           <span class="badge ${canBuy ? 'gold' : ''}">${fmtEuro(sc.price)}</span>
         </div>
         <div class="card-sub">${sc.desc}</div>
         <div class="card-row" style="flex-wrap:wrap;gap:4px;">
-          <span class="badge blue">${sc.twinScrew ? '⚙️ Bimoteur Bâb/Trib' : '⚙️ Monomoteur'}</span>
+          <span class="badge blue">${sc.twinScrew ? '⚙️ Bimoteur' : '⚙️ Monomoteur'}</span>
           <span class="badge">${sc.hasSternThruster ? '💨 Prop. AV + AR' : '💨 Prop. Étrave'}</span>
           <span class="badge">${sc.maxKnots} nds</span>
         </div>
         <div class="card-sub" style="font-size:10.5px;">Cargaisons : ${cargosTxt}</div>
         <div class="card-actions">
-          <button class="btn-primary" data-buy="${sc.id}" ${canBuy ? '' : 'disabled'} type="button">
-            ${canBuy ? `Baptiser & Commander à ${selPortShort}` : `Manque ${fmtEuro(sc.price - company.cash)}`}
+          <button class="${canBuy ? 'btn-primary' : 'btn-secondary'}" data-inspect="${sc.id}" type="button">
+            ${canBuy ? `👁️ Inspecter en 3D & Commander (${selPortShort})` : `👁️ Inspecter la maquette 3D (${fmtEuro(sc.price)})`}
           </button>
         </div>
       `;
       body.appendChild(card);
       renderMiniShipCanvas(card.querySelector('.ship-mini-canvas'), sc.id, defaultLiv, 1.0);
-
-      const buyBtn = card.querySelector(`[data-buy="${sc.id}"]`);
-      if (buyBtn && canBuy) {
-        buyBtn.onclick = () => openBaptismModal(sc);
-      }
-    }
+      card.onclick = () => open3DShowroom(idx);
+    });
   }
 
   function renderRivalsTab(body) {
@@ -779,6 +839,8 @@
     activeScreen = 'sim';
     $('hq-screen').classList.remove('active');
     $('sim-screen').classList.add('active');
+    $('showroom-hud').classList.remove('active');
+    $('bridge-hud').style.display = '';
     $('debrief-modal').classList.remove('open');
     $('fx-drawer').classList.remove('open');
 
@@ -799,6 +861,8 @@
 
     engine3d.stage = company.stage || 6;
     engine3d.startDockingSession({ ship, shipClass: sc, port, contract });
+    $('btn-cam').textContent = 'CAM 3D';
+    syncLightingButtons();
     updateBridgeControlsUI();
     Audio.playHorn(sc.hornFreq, 1.3);
   }
@@ -806,6 +870,8 @@
   function exit3DToMap() {
     engine3d.stopSession();
     activeScreen = 'hq';
+    $('showroom-hud').classList.remove('active');
+    $('bridge-hud').style.display = '';
     $('sim-screen').classList.remove('active');
     $('debrief-modal').classList.remove('open');
     $('hq-screen').classList.add('active');
@@ -817,25 +883,31 @@
   $('btn-deb-return').onclick = exit3DToMap;
 
   $('btn-quick3d').onclick = () => {
-    const sh = company.fleet[0] || { uid: 'demo', classId: 'container', name: 'BRETAGNE EXPRESS (DÉMO)', hull: 100, portId: selectedPortId };
+    const sh = company.fleet[0] || { uid: 'demo', classId: 'ferry', name: 'EL DJAZAÏR II (DÉMO)', liveryId: 'navy', hull: 100, portId: selectedPortId };
     launch3DManoeuvre(sh, null, D.getPort(selectedPortId), true);
   };
 
-  // --- Camera Toggle (3D Chase vs Overhead Drone Quay View) ---
+  // --- Camera Cycle (CAM 3D 3/4 Orbit -> CAM PROUE -> CAM QUAI Drone!) ---
   $('btn-cam').onclick = () => {
-    engine3d.cameraMode = engine3d.cameraMode === 'chase' ? 'drone' : 'chase';
-    $('btn-cam').textContent = engine3d.cameraMode === 'chase' ? 'CAM 3D' : 'CAM QUAI';
+    const order = ['chase', 'bow', 'drone'];
+    const labels = { chase: 'CAM 3D', bow: 'PROUE', drone: 'QUAI' };
+    const next = order[(order.indexOf(engine3d.cameraMode) + 1) % order.length];
+    engine3d.cameraMode = next;
+    if (next === 'chase') { engine3d.orbitYaw = 0.34; engine3d.orbitPitch = 0.22; }
+    if (next === 'bow')   { engine3d.orbitYaw = 0.36; engine3d.orbitPitch = 0.20; }
+    $('btn-cam').textContent = labels[next];
   };
 
-  // --- FX Stage 1/6 -> 6/6 Switcher ---
+  // --- Cinematic Lighting Toggle (🌅 SOIR / ☀️ JOUR / 🌙 NUIT) ---
+  $('btn-light').onclick = cycleLightingMode;
+
   let toastTimer = null;
   function setStage(n, showToast = true) {
     engine3d.stage = Math.max(1, Math.min(6, n));
     company.stage = engine3d.stage;
     D.saveCompany(company);
-    $('btn-fx').textContent = `FX ${engine3d.stage}/6`;
     document.querySelectorAll('#fx-drawer .fx-item').forEach((b) => b.classList.toggle('active', parseInt(b.dataset.stage, 10) === engine3d.stage));
-    if (showToast) {
+    if (showToast && D.STAGES[engine3d.stage]) {
       const info = D.STAGES[engine3d.stage];
       $('st-title').textContent = `${engine3d.stage}/6 · ${info.title}`;
       $('st-sub').textContent = info.sub;
@@ -844,7 +916,6 @@
       toastTimer = setTimeout(() => $('stage-toast').classList.remove('show'), 2400);
     }
   }
-  $('btn-fx').onclick = (e) => { e.stopPropagation(); $('fx-drawer').classList.toggle('open'); };
   document.querySelectorAll('#fx-drawer .fx-item').forEach((b) => {
     b.onclick = (e) => { e.stopPropagation(); setStage(parseInt(b.dataset.stage, 10), true); $('fx-drawer').classList.remove('open'); };
   });
@@ -1142,6 +1213,9 @@
       engine3d.update(dt);
       engine3d.render();
       updateBridgeHUD();
+    } else if (activeScreen === 'showroom') {
+      engine3d.update(dt);
+      engine3d.render();
     }
 
     requestAnimationFrame(loop);
