@@ -18,8 +18,9 @@ import {
   getSkyscraperTextures,
   getCathedralStripedTextures,
   getAsphaltPortTextures,
-} from './textures3d.js?v=19';
-import { createShip3D } from './shipbuilder3d.js?v=19';
+  getLightPoolTexture,
+} from './textures3d.js?v=20';
+import { createShip3D } from './shipbuilder3d.js?v=20';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_CYL = new THREE.CylinderGeometry(1, 1, 1, 16);
@@ -839,23 +840,40 @@ export function createHarbor3D(portId, hx, hz) {
     addHalo(g, haloHex, [px, qH + 5.75, 41], 6.4, 0.88);
   }
 
-  // Sleek Warm Sodium Quay Street Lamps + REAL Warm Harbor Apron Floodlight PointLights!
-  const quayLights = [];
+  // Sleek Warm Sodium Quay Street Lamps + Mobile-Safe Volumetric Cones & Warm Apron Light Pools!
+  const lightPoolMat = new THREE.MeshBasicMaterial({
+    map: getLightPoolTexture(),
+    color: 0xffd185,
+    transparent: true,
+    opacity: 0.42,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const lampConeGeo = new THREE.ConeGeometry(4.8, 9.2, 12, 1, true);
+  const lampConeMat = new THREE.MeshBasicMaterial({
+    color: 0xffd284,
+    transparent: true,
+    opacity: 0.08,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
   for (const lz of [-36, -12, 12, 30]) {
     for (const s of [-1, 1]) {
       const lx = s * 42.5;
       addM(g, UNIT_CYL, darkMetal, [lx, qH + 4.8, lz], [0.14, 9.6, 0.14]);
       addM(g, UNIT_BOX, darkMetal, [lx - s * 0.9, qH + 9.5, lz], [1.9, 0.18, 0.35]);
       addM(g, UNIT_BOX, glowAmber, [lx - s * 1.5, qH + 9.35, lz], [0.55, 0.12, 0.28], [0, 0, 0], false);
-      addHalo(g, 0xffce73, [lx - s * 1.5, qH + 9.2, lz], 6.8, 0.68);
+      addHalo(g, 0xffce73, [lx - s * 1.5, qH + 9.2, lz], 6.4, 0.65);
+      // Warm ground light pool on the quay concrete (0 PointLight cost on mobile GPU!)
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(15, 15), lightPoolMat);
+      pool.rotation.x = -Math.PI * 0.5;
+      pool.position.set(lx - s * 1.8, qH + 0.08, lz);
+      g.add(pool);
+      const cone = new THREE.Mesh(lampConeGeo, lampConeMat);
+      cone.position.set(lx - s * 1.5, qH + 4.7, lz);
+      g.add(cone);
     }
-  }
-  for (const [qx, qz] of [[berthSign * 36, -18], [berthSign * 36, 14], [oppSign * 36, -6]]) {
-    const ql = new THREE.PointLight(0xffcf88, 28, 62, 1.35);
-    ql.position.set(qx, qH + 11.5, qz);
-    ql.userData.baseIntensity = 28;
-    g.add(ql);
-    quayLights.push(ql);
   }
 
   // 3) SIDE-MOUNTED ANIMATED STS GANTRY CRANES, WAREHOUSE & CONTAINER STACKS
@@ -890,7 +908,7 @@ export function createHarbor3D(portId, hx, hz) {
     }
   });
 
-  // 3b) PORT CONTROL TOWER (CAPITAINERIE) WITH SPINNING RADAR & ORANGE WINDSOCK!
+  // 3b) PORT CONTROL TOWER (CAPITAINERIE) WITH SPINNING RADAR & LIVE WIND-ALIGNED WINDSOCK!
   const capGroup = new THREE.Group();
   capGroup.position.set(oppSign * 36.5, qH, -57.5);
   addM(capGroup, UNIT_BOX, whiteMat, [0, 4.5, 0], [5.4, 9.0, 5.4]);
@@ -905,10 +923,16 @@ export function createHarbor3D(portId, hx, hz) {
   addM(hRadar, UNIT_BOX, whiteMat, [0, 0, 0], [3.6, 0.26, 0.32], [0, 0, 0], false);
   capGroup.add(hRadar);
   harborRadars.push(hRadar);
-  // Orange-white port windsock pole
+  // Orange-white live wind-aligned port windsock!
   addM(capGroup, UNIT_CYL, whiteMat, [4.2, 3.2, 2.0], [0.08, 6.4, 0.08], [0, 0, 0], false);
+  const windsockGroup = new THREE.Group();
+  windsockGroup.position.set(4.2, 6.25, 2.0);
   const sockMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55 });
-  addM(capGroup, new THREE.ConeGeometry(0.30, 2.1, 10), sockMat, [5.1, 6.1, 2.0], [1, 1, 1], [0, 0, -Math.PI * 0.46], false);
+  const sockCone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.4, 10), sockMat);
+  sockCone.rotation.x = Math.PI * 0.5;
+  sockCone.position.set(0, -0.15, 1.25);
+  windsockGroup.add(sockCone);
+  capGroup.add(windsockGroup);
   g.add(capGroup);
 
   // 3c) MOVING 3D PORT SEMI-TRAILER CONTAINER TRUCKS (With Rubber Wheels & Dark Cab Glass!)
@@ -1005,10 +1029,21 @@ export function createHarbor3D(portId, hx, hz) {
     amber: '#b45309',
     white: '#dce4ec',
   };
-  const aiMesh = createShip3D(aiVesselClass, AI_LIVERY_HEX[cfg.aiLiv] || '#1e3a5f', cfg.aiName);
+  const aiMesh = createShip3D(aiVesselClass, AI_LIVERY_HEX[cfg.aiLiv] || '#1e3a5f', cfg.aiName, { isAI: true });
   aiMesh.position.set(oppSign * (37.5 - aiVesselClass.beam * 0.5 - 1.2), 0.0, -8);
   aiMesh.rotation.y = Math.PI;
   g.add(aiMesh);
+
+  // 4b) LIVE MOVING OUTER-ROADSTEAD CARGO TRAFFIC (Cruises past harbor entrance outside channel!)
+  const trafficShip = createShip3D(
+    { id: 'coaster', length: 16.5, beam: 4.4 },
+    cfg.aiLiv === 'crimson' ? '#1e3a5f' : '#991b1b',
+    'MED TRAFFIC',
+    { isAI: true }
+  );
+  trafficShip.position.set(-140, 0, 96);
+  trafficShip.rotation.y = -Math.PI * 0.5;
+  g.add(trafficShip);
 
   // 5) 6 ANIMATED CIRCLING HARBOR SEAGULLS SOARING OVER THE BASIN!
   const gullWhite = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
@@ -1032,6 +1067,8 @@ export function createHarbor3D(portId, hx, hz) {
     quayTrucks,
     harborRadars,
     pilotLaunch,
+    windsockGroup,
+    trafficShip,
     panoMat: panoMesh.userData.panoMat,
     updateBerthBoard(telemetry, moored) {
       let hex = 0x1ae898;
@@ -1048,8 +1085,11 @@ export function createHarbor3D(portId, hx, hz) {
       if (aiMesh && aiMesh.userData && aiMesh.userData.updateLighting) {
         aiMesh.userData.updateLighting(mode);
       }
-      const qMult = mode === 2 ? 1.55 : mode === 0 ? 1.05 : 0.15;
-      for (const ql of quayLights) ql.intensity = (ql.userData.baseIntensity || 28) * qMult;
+      if (trafficShip && trafficShip.userData && trafficShip.userData.updateLighting) {
+        trafficShip.userData.updateLighting(mode);
+      }
+      lightPoolMat.opacity = mode === 2 ? 0.56 : (mode === 0 ? 0.34 : 0.0);
+      lampConeMat.opacity = mode === 2 ? 0.11 : (mode === 0 ? 0.05 : 0.0);
       g.traverse((obj) => {
         if (obj.isSprite && obj.userData && obj.userData.isLightHalo) {
           const mult = mode === 2 ? 1.15 : mode === 0 ? 0.65 : 0.14;

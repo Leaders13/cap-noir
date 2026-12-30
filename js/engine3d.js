@@ -10,9 +10,9 @@ import { EffectComposer } from '../vendor/three/EffectComposer.js';
 import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
-import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=19';
-import { createShip3D } from './shipbuilder3d.js?v=19';
-import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=19';
+import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=20';
+import { createShip3D } from './shipbuilder3d.js?v=20';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=20';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -58,85 +58,84 @@ function getLiveryHex(liveryId) {
 }
 
 // ============================================================================
-// LIGHTING MOOD PRESETS (0 = 🌅 SOIR 3/4 Doré, 1 = ☀️ JOUR, 2 = 🌙 NUIT!)
-// 3/4 side-front sun illuminates BOTH the ship hull AND the city waterfront!
+// LIGHTING MOOD PRESETS (0 = 🌅 SOIR Lumineux, 1 = ☀️ JOUR Grand Bleu, 2 = 🌙 NUIT!)
 // ============================================================================
 const MOODS = [
   {
-    // 0: 🌅 SOIR — Warm 3/4 Golden Hour Illuminating Ship & City Facades!
-    sunDir: new THREE.Vector3(-0.74, 0.34, 0.58).normalize(),
-    sunColor: new THREE.Color(0xffcfa0),
-    sunIntensity: 2.55,
-    hemiSky: new THREE.Color(0x94b2d8),
-    hemiGround: new THREE.Color(0x3a485a),
-    hemiIntensity: 1.35,
-    fogColor: new THREE.Color(0x9e8074),
-    fogDensity: 0.00095,
-    skyTop: new THREE.Color(0x163868),
-    skyMid: new THREE.Color(0x6c6e88),
-    skyHoriz: new THREE.Color(0xe6a876),
-    waterDeep: new THREE.Color(0x0a2540),
-    waterShallow: new THREE.Color(0x1a5c76),
-    bloomStrength: 0.18,
-    bloomRadius: 0.34,
+    // 0: 🌅 SOIR — Luminous Golden Hour Illuminating Ship Hulls & Quays Clearly!
+    sunDir: new THREE.Vector3(-0.70, 0.39, 0.60).normalize(),
+    sunColor: new THREE.Color(0xffd8ae),
+    sunIntensity: 2.85,
+    hemiSky: new THREE.Color(0xaac6e8),
+    hemiGround: new THREE.Color(0x4c5d72),
+    hemiIntensity: 1.55,
+    fogColor: new THREE.Color(0xb29082),
+    fogDensity: 0.00080,
+    skyTop: new THREE.Color(0x1c4882),
+    skyMid: new THREE.Color(0x7c7e9c),
+    skyHoriz: new THREE.Color(0xf0b886),
+    waterDeep: new THREE.Color(0x0c3050),
+    waterShallow: new THREE.Color(0x206e8c),
+    bloomStrength: 0.16,
+    bloomRadius: 0.32,
     bloomThreshold: 0.94,
-    exposure: 1.05,
+    exposure: 1.12,
     gradeTint: new THREE.Vector3(1.02, 1.00, 0.98),
   },
   {
-    // 1: ☀️ JOUR — Dazzling Mediterranean Grand Bleu Daylight!
-    sunDir: new THREE.Vector3(-0.54, 0.64, 0.55).normalize(),
-    sunColor: new THREE.Color(0xfff9ee),
-    sunIntensity: 2.85,
-    hemiSky: new THREE.Color(0xa6d4ff),
-    hemiGround: new THREE.Color(0x2a6684),
-    hemiIntensity: 1.45,
-    fogColor: new THREE.Color(0xb2daf2),
-    fogDensity: 0.00068,
-    skyTop: new THREE.Color(0x1664b8),
-    skyMid: new THREE.Color(0x52a4e8),
-    skyHoriz: new THREE.Color(0xc6e8fb),
-    waterDeep: new THREE.Color(0x083860),
-    waterShallow: new THREE.Color(0x1088a6),
-    bloomStrength: 0.10,
-    bloomRadius: 0.28,
+    // 1: ☀️ JOUR — Crystal-Clear Mediterranean Grand Bleu Daylight!
+    sunDir: new THREE.Vector3(-0.52, 0.66, 0.54).normalize(),
+    sunColor: new THREE.Color(0xfffaf0),
+    sunIntensity: 3.10,
+    hemiSky: new THREE.Color(0xb4dcff),
+    hemiGround: new THREE.Color(0x347696),
+    hemiIntensity: 1.60,
+    fogColor: new THREE.Color(0xbce0f6),
+    fogDensity: 0.00056,
+    skyTop: new THREE.Color(0x1668c0),
+    skyMid: new THREE.Color(0x58acee),
+    skyHoriz: new THREE.Color(0xd2eefc),
+    waterDeep: new THREE.Color(0x094270),
+    waterShallow: new THREE.Color(0x1298b8),
+    bloomStrength: 0.08,
+    bloomRadius: 0.25,
     bloomThreshold: 0.99,
-    exposure: 1.02,
+    exposure: 1.08,
     gradeTint: new THREE.Vector3(1.00, 1.01, 1.02),
   },
   {
-    // 2: 🌙 NUIT — Dramatic Stormy Cinema Night (uncode.ia 6/6 Reference!)
-    sunDir: new THREE.Vector3(-0.42, 0.32, 0.85).normalize(),
-    sunColor: new THREE.Color(0x9ac4ec),
-    sunIntensity: 1.15,
-    hemiSky: new THREE.Color(0x243f5c),
-    hemiGround: new THREE.Color(0x0b1824),
-    hemiIntensity: 0.92,
-    fogColor: new THREE.Color(0x0b1928),
-    fogDensity: 0.00175,
-    skyTop: new THREE.Color(0x040912),
-    skyMid: new THREE.Color(0x0a192c),
-    skyHoriz: new THREE.Color(0x193448),
-    waterDeep: new THREE.Color(0x030c18),
-    waterShallow: new THREE.Color(0x082a3a),
-    bloomStrength: 0.34,
-    bloomRadius: 0.44,
-    bloomThreshold: 0.82,
-    exposure: 1.08,
+    // 2: 🌙 NUIT — Dramatic Moonlit Cinema Night (Clear or Rainy!)
+    sunDir: new THREE.Vector3(-0.42, 0.34, 0.84).normalize(),
+    sunColor: new THREE.Color(0xa6cef4),
+    sunIntensity: 1.32,
+    hemiSky: new THREE.Color(0x2e4d6e),
+    hemiGround: new THREE.Color(0x102234),
+    hemiIntensity: 1.05,
+    fogColor: new THREE.Color(0x0f2134),
+    fogDensity: 0.00145,
+    skyTop: new THREE.Color(0x050c18),
+    skyMid: new THREE.Color(0x0e2138),
+    skyHoriz: new THREE.Color(0x1f3f58),
+    waterDeep: new THREE.Color(0x041122),
+    waterShallow: new THREE.Color(0x0a3448),
+    bloomStrength: 0.30,
+    bloomRadius: 0.40,
+    bloomThreshold: 0.84,
+    exposure: 1.14,
     gradeTint: new THREE.Vector3(0.96, 1.01, 1.05),
   },
 ];
 
 // ============================================================================
-// CUSTOM CINEMATIC COLOR GRADING + FILM VIGNETTE PASS (Étalonnage 6/6!)
+// CUSTOM CINEMATIC COLOR GRADING + FILM VIGNETTE PASS (NaN-Safe Mobile Guard!)
 // ============================================================================
 const CinematicGradingShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTint: { value: new THREE.Vector3(1.02, 1.0, 0.98) },
-    uContrast: { value: 1.07 },
+    uContrast: { value: 1.06 },
     uSaturation: { value: 1.10 },
-    uVignette: { value: 0.34 },
+    uVignette: { value: 0.28 },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -153,7 +152,7 @@ const CinematicGradingShader = {
     uniform float uVignette;
     varying vec2 vUv;
     void main() {
-      vec3 col = texture2D(tDiffuse, vUv).rgb;
+      vec3 col = clamp(texture2D(tDiffuse, vUv).rgb, vec3(0.0), vec3(4.0));
       // Subtle filmic contrast & saturation boost
       col = (col - 0.5) * uContrast + 0.5;
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -162,7 +161,7 @@ const CinematicGradingShader = {
       // Soft cinema vignette
       vec2 d = (vUv - 0.5) * vec2(1.15, 1.0);
       float vig = 1.0 - dot(d, d) * uVignette;
-      col *= clamp(vig, 0.52, 1.0);
+      col *= clamp(vig, 0.58, 1.0);
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
     }
   `,
@@ -179,13 +178,15 @@ class MaritimeEngine3D {
     this.active = false;
     this.showroomMode = false;
     this.stage = 6;
-    this.lightingMode = 0; // 0 = SOIR, 1 = JOUR, 2 = NUIT
+    this.lightingMode = 1; // 1 = ☀️ JOUR default (varied automatically per port arrival!)
     this._appliedLightingMode = -1;
-    this.cameraMode = 'chase'; // 'chase' | 'bow' | 'drone'
-    this.orbitYaw = 0.42;
-    this.orbitPitch = 0.22;
+    this.cameraMode = 'chase'; // 'chase' | 'bridge' | 'berth' | 'drone'
+    this.orbitYaw = 0.14;
+    this.orbitPitch = 0.29;
     this.orbitZoom = 1.0;
     this.userOrbiting = false;
+    this.useDirectRender = false;
+    this.contextLost = false;
     this.time = 0;
     this.beamAngle = 1.48;
     this.lightning = 0;
@@ -195,9 +196,11 @@ class MaritimeEngine3D {
 
     this.mission = null;
     this.shipClass = window.CAP_DATA.getShipClass('trawler');
-    this.port = window.CAP_DATA.getPort('brest');
+    this.port = window.CAP_DATA.getPort('marseille');
     this.showroomLiveryId = 'navy';
+    this.showroomFlagId = 'fr';
     this.showroomShipName = 'CAP NOIR';
+    this.sessionStats = { elapsed: 0, thrusterSec: 0, maxImpactCmS: 0 };
 
     // 3-DOF Hydrodynamic Vessel State
     this.boat = {
@@ -240,12 +243,25 @@ class MaritimeEngine3D {
       powerPreference: 'high-performance',
       alpha: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    // Bulletproof Mobile WebGL Context-Lost Recovery (Prevents permanent black screen!)
+    this.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+    }, false);
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.useDirectRender = true; // Safe direct render after context restore
+      this._appliedLightingMode = -1;
+      this._resize();
+    }, false);
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x7c5a5c, 0.00145);
@@ -441,6 +457,9 @@ class MaritimeEngine3D {
         uBoatForward: { value: new THREE.Vector2(0, -1) },
         uBoatSize: { value: new THREE.Vector2(16, 5) },
         uBoatSpeed: { value: 0 },
+        uThrusters: { value: new THREE.Vector2(0, 0) },
+        uWindDir: { value: new THREE.Vector2(0.8, 0.6) },
+        uWindStrength: { value: 0.35 },
         uLightPos: { value: lightPos },
         uLightCol: { value: lightCol },
       },
@@ -510,6 +529,9 @@ class MaritimeEngine3D {
         uniform vec2 uBoatForward;
         uniform vec2 uBoatSize;
         uniform float uBoatSpeed;
+        uniform vec2 uThrusters;
+        uniform vec2 uWindDir;
+        uniform float uWindStrength;
         uniform vec4 uLightPos[10];
         uniform vec3 uLightCol[10];
 
@@ -526,7 +548,7 @@ class MaritimeEngine3D {
           return a + b + c;
         }
 
-        vec3 calcMicroNormal(vec2 p, float distFade) {
+        vec3 calcMicroNormal(vec2 p, float distFade, float gustBoost) {
           vec2 p1 = p * 0.42 + vec2(uTime * 0.58, -uTime * 0.36);
           vec2 p2 = p * 0.88 + vec2(-uTime * 0.72, uTime * 0.52);
           vec2 p3 = p * 1.75 + vec2(uTime * 0.95, uTime * 0.68);
@@ -534,16 +556,18 @@ class MaritimeEngine3D {
           float h0 = waveNoise(p1) * 0.55 + waveNoise(p2) * 0.30 + waveNoise(p3) * 0.14;
           float hx = waveNoise(p1 + vec2(e, 0.0)) * 0.55 + waveNoise(p2 + vec2(e, 0.0)) * 0.30 + waveNoise(p3 + vec2(e, 0.0)) * 0.14;
           float hz = waveNoise(p1 + vec2(0.0, e)) * 0.55 + waveNoise(p2 + vec2(0.0, e)) * 0.30 + waveNoise(p3 + vec2(0.0, e)) * 0.14;
-          float strength = 0.14 * distFade;
+          float strength = (0.14 + gustBoost * 0.08) * distFade;
           return normalize(vec3((h0 - hx) * strength / e, 1.0, (h0 - hz) * strength / e));
         }
 
         void main() {
           vec3 V = normalize(cameraPosition - vWorldPos);
           float dist = length(cameraPosition - vWorldPos);
-          // Smooth mip-like damping of high-frequency ripples in the distance -> silky smooth!
           float distFade = clamp(1.0 - dist / 240.0, 0.12, 1.0);
-          vec3 microN = calcMicroNormal(vWorldPos.xz, distFade);
+          // Visible moving wind gust patches ("risées") drifting across the water in real wind direction!
+          vec2 gustUv = vWorldPos.xz * 0.042 - uWindDir * (uTime * (0.28 + uWindStrength * 0.45));
+          float gustPatch = smoothstep(0.15, 0.92, waveNoise(gustUv)) * uWindStrength;
+          vec3 microN = calcMicroNormal(vWorldPos.xz, distFade, gustPatch);
           vec3 N = normalize(vec3(
             vWaveNormal.x + microN.x * 0.85,
             vWaveNormal.y,
@@ -564,14 +588,16 @@ class MaritimeEngine3D {
           float sss = pow(max(dot(V, -L + N * 0.65), 0.0), 3.0) * (0.38 + 0.68 * vCrest);
           vec3 waterBody = mix(uWaterDeep, uWaterShallow, clamp(vCrest * 0.58 + 0.22, 0.0, 1.0));
           waterBody += uWaterShallow * sss * 0.82;
+          // Subtle darker roughened sheen in wind-gust patches
+          waterBody *= (1.0 - gustPatch * 0.16);
 
-          vec3 col = mix(waterBody, skyRefl, clamp(fresnel * 0.94, 0.07, 0.94));
+          vec3 col = mix(waterBody, skyRefl, clamp(fresnel * (0.94 - gustPatch * 0.14), 0.07, 0.94));
 
           // Crisp GGX-like Sun / Moon Shimmering Liquid Path!
           vec3 H = normalize(L + V);
-          float specTight = pow(max(dot(N, H), 0.0), 340.0) * 1.65;
-          float specBroad = pow(max(dot(N, H), 0.0), 46.0) * 0.28;
-          col += uSunCol * min(specTight + specBroad, 1.38);
+          float specTight = pow(max(dot(N, H), 0.0), 320.0) * 1.60;
+          float specBroad = pow(max(dot(N, H), 0.0), 44.0) * 0.26;
+          col += uSunCol * min(specTight + specBroad, 1.35);
 
           // DYNAMIC MULTI-LIGHT SHIMMERING STREAKS ON WAVES (Buoys, Lighthouse, Ship Deck Floodlights!)
           vec3 lightAccum = vec3(0.0);
@@ -582,7 +608,6 @@ class MaritimeEngine3D {
               float dL = length(toL);
               vec3 ld = toL / max(dL, 0.5);
               vec3 hL = normalize(ld + V);
-              // Realistic glossy-wave specular streaks without nuclear blow-out!
               float glint = pow(max(dot(N, hL), 0.0), 96.0) * 1.35 + pow(max(dot(N, hL), 0.0), 18.0) * 0.08;
               float att = inten / (1.0 + dL * dL * 0.012);
               lightAccum += uLightCol[i] * min(glint * att, 0.95);
@@ -590,7 +615,7 @@ class MaritimeEngine3D {
           }
           col += min(lightAccum, vec3(1.15));
 
-          // REALISTIC KELVIN V-WAKE & PROPELLER WASH FOAM BEHIND THE SHIP!
+          // REALISTIC BOW MOUSTACHE FOAM, KELVIN V-WAKE & SIDE THRUSTER WASH BOIL!
           vec2 rel = vWorldPos.xz - uBoatPos.xz;
           vec2 fwd = normalize(uBoatForward);
           vec2 right = vec2(-fwd.y, fwd.x);
@@ -600,21 +625,52 @@ class MaritimeEngine3D {
           float halfB = uBoatSize.y * 0.5;
 
           float foam = 0.0;
-          // 1) Subtle hull waterline splash collar (even at slow speed!)
+          // 1) Hull waterline splash collar
           float hullDist = length(vec2(side / max(halfB * 1.08, 1.0), along / max(halfL * 1.04, 1.0)));
           float hullRing = smoothstep(1.26, 1.02, hullDist) * smoothstep(0.72, 0.96, hullDist);
           float rippleTex = 0.55 + 0.45 * waveNoise(vWorldPos.xz * 1.2 + vec2(uTime * 1.5, -uTime * 1.1));
-          foam += hullRing * (0.28 + 0.35 * clamp(uBoatSpeed * 0.25, 0.0, 1.0)) * rippleTex;
+          foam += hullRing * (0.30 + 0.36 * clamp(uBoatSpeed * 0.25, 0.0, 1.0)) * rippleTex;
+
+          // 1b) Dynamic White Bow-Wave Moustache Foam peeling off the stem at speed!
+          if (uBoatSpeed > 0.35 && along < halfL * 1.15 && along > -halfL * 0.45) {
+            float bowBack = max(0.0, halfL * 1.06 - along);
+            float bowArm = halfB * 0.16 + bowBack * 0.38;
+            float bowBand = smoothstep(halfB * 0.34 + bowBack * 0.09, 0.0, abs(abs(side) - bowArm));
+            float bowFade = smoothstep(halfL * 1.45, 0.0, bowBack) * smoothstep(-0.2, 0.6, bowBack);
+            float bowNoise = 0.50 + 0.50 * waveNoise(vec2(side * 1.4, bowBack * 1.1 - uTime * 4.5));
+            foam += bowBand * bowFade * clamp(uBoatSpeed * 0.36, 0.0, 1.0) * bowNoise * 0.85;
+          }
+
+          // 1c) Sideways Churning White-Turquoise Bow & Stern Thruster Wash Boil Jets!
+          if (abs(uThrusters.x) > 0.05) {
+            // Bow thruster pushes bow right (+1) -> water jet blasts LEFT (-side) and vice versa
+            float jetDir = -sign(uThrusters.x);
+            float jDist = side * jetDir - halfB * 0.72;
+            float jAlong = abs(along - halfL * 0.64);
+            if (jDist > -0.5 && jDist < 12.0 && jAlong < 4.5) {
+              float plume = smoothstep(11.5, 0.0, jDist) * smoothstep(1.3 + jDist * 0.22, 0.0, jAlong);
+              float boil = 0.55 + 0.45 * waveNoise(vec2(jDist * 1.6 - uTime * 7.5, jAlong * 1.8));
+              foam += plume * boil * abs(uThrusters.x) * 0.92;
+            }
+          }
+          if (abs(uThrusters.y) > 0.05) {
+            float jetDir = -sign(uThrusters.y);
+            float jDist = side * jetDir - halfB * 0.72;
+            float jAlong = abs(along + halfL * 0.66);
+            if (jDist > -0.5 && jDist < 12.0 && jAlong < 4.5) {
+              float plume = smoothstep(11.5, 0.0, jDist) * smoothstep(1.3 + jDist * 0.22, 0.0, jAlong);
+              float boil = 0.55 + 0.45 * waveNoise(vec2(jDist * 1.6 - uTime * 7.5, jAlong * 1.8));
+              foam += plume * boil * abs(uThrusters.y) * 0.92;
+            }
+          }
 
           // 2) Churning White Propeller Wash & Kelvin V-Wake trailing astern!
           if (along < -halfL * 0.65 && uBoatSpeed > 0.25) {
             float aftDist = -(along + halfL * 0.65);
             float wakeLen = clamp(uBoatSpeed * 9.5 + halfL * 1.2, 8.0, 85.0);
             float fadeAft = smoothstep(wakeLen, 0.0, aftDist);
-            // Central prop-wash foam ribbon
             float propW = halfB * 0.52 + aftDist * 0.11;
             float propRibbon = smoothstep(propW, propW * 0.12, abs(side)) * fadeAft;
-            // Twin Kelvin V-wake diverging arms (~19.5 deg)
             float vArmX = halfB * 0.85 + aftDist * 0.34;
             float vArms = smoothstep(halfB * 0.45 + aftDist * 0.08, 0.0, abs(abs(side) - vArmX)) * fadeAft;
             float fNoise = smoothstep(-0.3, 0.95, waveNoise(vec2(side * 0.85, aftDist * 0.65 - uTime * 3.8)));
@@ -622,16 +678,16 @@ class MaritimeEngine3D {
           }
 
           // 3) Subtle Open-Sea Whitecap Foam on Steep Wave Crests
-          foam += smoothstep(0.68, 0.98, vCrest * vCalm) * 0.28 * rippleTex;
+          foam += smoothstep(0.66, 0.96, vCrest * vCalm) * 0.30 * rippleTex;
 
-          vec3 foamCol = mix(vec3(0.75, 0.86, 0.92), uSunCol * 0.65 + vec3(0.55), 0.42);
-          col = mix(col, foamCol, clamp(foam, 0.0, 0.88));
+          vec3 foamCol = mix(vec3(0.78, 0.90, 0.96), uSunCol * 0.65 + vec3(0.55), 0.42);
+          col = mix(col, foamCol, clamp(foam, 0.0, 0.90));
 
           // Seamless Exponential Atmospheric Horizon Fog (Matches Sky Dome!)
           float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 1.75));
           col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
-          gl_FragColor = vec4(col, 1.0);
+          gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(2.5)), 1.0);
         }
       `,
     });
@@ -794,27 +850,29 @@ class MaritimeEngine3D {
   // ==========================================================================
   // REBUILD ACTIVE 3D SHIP MODEL (OR LIVE-UPDATE NAME!)
   // ==========================================================================
-  _mountShip(shipClass, liveryId, shipName) {
+  _mountShip(shipClass, liveryId, shipName, flagId = 'fr') {
     const liveryHex = getLiveryHex(liveryId);
+    const fl = flagId || 'fr';
     if (
       this.currentShipMesh &&
       this.currentShipMesh.userData.shipClassId === shipClass.id &&
       this.currentShipMesh.userData.liveryHex === liveryHex
     ) {
       this.currentShipMesh.userData.updateName(shipName);
+      if (this.currentShipMesh.userData.setFlag) this.currentShipMesh.userData.setFlag(fl);
       return;
     }
     if (this.currentShipMesh) {
       this.shipContainer.remove(this.currentShipMesh);
       if (this.currentShipMesh.userData.dispose) this.currentShipMesh.userData.dispose();
     }
-    this.currentShipMesh = createShip3D(shipClass, liveryHex, shipName);
+    this.currentShipMesh = createShip3D(shipClass, liveryHex, shipName, { flagId: fl });
     this.currentShipMesh.userData.updateLighting(this.lightingMode);
     this.shipContainer.add(this.currentShipMesh);
   }
 
   // ==========================================================================
-  // TOUCH / MOUSE 360° ORBIT + PINCH ZOOM CAMERA
+  // TOUCH / MOUSE 360° ORBIT + PINCH ZOOM CAMERA (Close Inspection Supported!)
   // ==========================================================================
   _bindOrbitCamera() {
     let dragging = false, lx = 0, ly = 0, pinchDist = 0;
@@ -845,7 +903,7 @@ class MaritimeEngine3D {
       if (e.touches.length === 2 && isInteractive()) {
         const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
         if (pinchDist > 10) {
-          this.orbitZoom = Math.max(0.55, Math.min(2.0, this.orbitZoom * (pinchDist / d)));
+          this.orbitZoom = Math.max(0.38, Math.min(2.1, this.orbitZoom * (pinchDist / d)));
         }
         pinchDist = d;
       }
@@ -853,7 +911,7 @@ class MaritimeEngine3D {
     el.addEventListener('wheel', (e) => {
       if (!isInteractive()) return;
       e.preventDefault();
-      this.orbitZoom = Math.max(0.55, Math.min(2.0, this.orbitZoom * (1 + Math.sign(e.deltaY) * 0.08)));
+      this.orbitZoom = Math.max(0.38, Math.min(2.1, this.orbitZoom * (1 + Math.sign(e.deltaY) * 0.08)));
     }, { passive: false });
   }
 
@@ -870,16 +928,17 @@ class MaritimeEngine3D {
   // ==========================================================================
   // PUBLIC API: LIVE 3D CINEMATIC TITLE SCREEN SHOWCASE!
   // ==========================================================================
-  startTitleShowcase({ shipClass, liveryId, shipName }) {
+  startTitleShowcase({ shipClass, liveryId, shipName, flagId }) {
     this.showroomMode = true;
     this.titleMode = true;
     this.active = true;
     this.shipClass = shipClass;
     this.showroomLiveryId = liveryId || 'navy';
+    this.showroomFlagId = flagId || this.showroomFlagId || 'fr';
     this.showroomShipName = shipName || shipClass.name.toUpperCase();
-    this.port = { windKnots: 12, windDir: 0.9, waveScale: 0.28 };
+    this.port = { windKnots: 9, windDir: 0.9, waveScale: 0.26, hasRain: false };
     this.orbitYaw = 2.38; // Dramatic 3/4 bow hero angle
-    this.orbitPitch = 0.16;
+    this.orbitPitch = 0.18;
     this.orbitZoom = 0.94;
 
     this.boat = {
@@ -898,7 +957,7 @@ class MaritimeEngine3D {
     this.mooringGroup.visible = false;
     this.rainLines.visible = false;
 
-    this._mountShip(shipClass, this.showroomLiveryId, this.showroomShipName);
+    this._mountShip(shipClass, this.showroomLiveryId, this.showroomShipName, this.showroomFlagId);
     this._applyLightingMode(this.lightingMode);
     this._resize();
   }
@@ -906,17 +965,18 @@ class MaritimeEngine3D {
   // ==========================================================================
   // PUBLIC API: 360° INTERACTIVE SHIPYARD SHOWROOM!
   // ==========================================================================
-  startShowroom({ shipClass, liveryId, shipName }) {
+  startShowroom({ shipClass, liveryId, shipName, flagId }) {
     this.showroomMode = true;
     this.titleMode = false;
     this.active = true;
     this.shipClass = shipClass;
     this.showroomLiveryId = liveryId || 'navy';
+    this.showroomFlagId = flagId || this.showroomFlagId || 'fr';
     this.showroomShipName = shipName || shipClass.name.toUpperCase();
-    this.port = { windKnots: 5, windDir: 1.0, waveScale: 0.16 };
+    this.port = { windKnots: 6, windDir: 1.0, waveScale: 0.16, hasRain: false };
     this.orbitYaw = 0.68; // Glorious 3/4 bow-quarter hero angle!
     this.orbitPitch = 0.21;
-    this.orbitZoom = 1.0;
+    this.orbitZoom = 0.96;
 
     this.boat = {
       x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0,
@@ -934,16 +994,24 @@ class MaritimeEngine3D {
     this.mooringGroup.visible = false;
     this.rainLines.visible = false;
 
-    this._mountShip(shipClass, this.showroomLiveryId, this.showroomShipName);
+    this._mountShip(shipClass, this.showroomLiveryId, this.showroomShipName, this.showroomFlagId);
     this._applyLightingMode(this.lightingMode);
     this._resize();
   }
 
-  setShowroomShip(shipClass, liveryId, shipName) {
+  setShowroomShip(shipClass, liveryId, shipName, flagId) {
     if (shipClass) this.shipClass = shipClass;
     if (liveryId) this.showroomLiveryId = liveryId;
+    if (flagId) this.showroomFlagId = flagId;
     if (shipName !== undefined) this.showroomShipName = shipName;
-    this._mountShip(this.shipClass, this.showroomLiveryId, this.showroomShipName);
+    this._mountShip(this.shipClass, this.showroomLiveryId, this.showroomShipName, this.showroomFlagId);
+  }
+
+  setShowroomFlag(flagId) {
+    this.showroomFlagId = flagId || 'fr';
+    if (this.currentShipMesh && this.currentShipMesh.userData.setFlag) {
+      this.currentShipMesh.userData.setFlag(this.showroomFlagId);
+    }
   }
 
   setShowroomName(shipName) {
@@ -964,8 +1032,8 @@ class MaritimeEngine3D {
     this.port = port;
     this.active = true;
     this.cameraMode = 'chase';
-    this.orbitYaw = 0.16; // Centered 3/4 hero chase angle showing ship + full channel ahead!
-    this.orbitPitch = 0.21;
+    this.orbitYaw = 0.14; // Elevated 3/4 hero chase angle with unobstructed view straight ahead!
+    this.orbitPitch = 0.29;
     this.orbitZoom = 1.0;
     this.particles = [];
     this.smokeParticles = [];
@@ -973,6 +1041,7 @@ class MaritimeEngine3D {
     if (this.tugMesh) this.tugMesh.visible = false;
     this.shake = 0;
     this.invuln = 0;
+    this.sessionStats = { elapsed: 0, thrusterSec: 0, maxImpactCmS: 0 };
 
     const hx = 0, hz = -165;
     const portId = (port && port.id) || 'marseille';
@@ -998,9 +1067,12 @@ class MaritimeEngine3D {
     };
     this.lighthouse = { x: hx + layout.lighthouseOffsetX, z: hz + 42 };
 
-    // Build / retrieve cached Unique Architectural 3D Harbor keyed by port.id (28 unique ports!)
+    // Build / retrieve Unique Architectural 3D Harbor — cap cache to 1 port to protect Mobile VRAM!
     this.worldGroup.clear();
     if (!this.harborCache.has(portId)) {
+      if (this.harborCache.size >= 1) {
+        this.harborCache.clear();
+      }
       this.harborCache.set(portId, createHarbor3D(portId, hx, hz));
     }
     this.harborMesh = this.harborCache.get(portId);
@@ -1047,14 +1119,19 @@ class MaritimeEngine3D {
       this.worldGroup.add(rm);
     }
 
-    // Glowing 3D Green Docking Zone + Floating Channel Guidance Chevrons!
+    // Realistic Maritime Docking Zone Outline + Approach Chevrons!
     this.dockingGuide = createDockingGuide3D(this.harbor, shipClass);
     this.worldGroup.add(this.dockingGuide);
 
     this.worldGroup.visible = true;
 
-    // Mount Player's Sculpted 3D Ship with its Custom Name & Hull Color!
-    this._mountShip(shipClass, (ship && (ship.liveryId || ship.livery)) || 'navy', (ship && ship.name) || shipClass.name);
+    // Mount Player's Sculpted 3D Ship with Custom Name, Hull Color & Company Stern Flag!
+    this._mountShip(
+      shipClass,
+      (ship && (ship.liveryId || ship.livery)) || 'navy',
+      (ship && ship.name) || shipClass.name,
+      (ship && ship.flagId) || this.showroomFlagId || 'fr'
+    );
 
     this.boat = {
       x: 4.0, y: 0, z: 12.0,
@@ -1068,6 +1145,9 @@ class MaritimeEngine3D {
       moored: false,
     };
 
+    if (port && typeof port.lightingMode === 'number') {
+      this.lightingMode = port.lightingMode;
+    }
     this._applyLightingMode(this.lightingMode);
     this._resize();
   }
@@ -1075,7 +1155,7 @@ class MaritimeEngine3D {
   callAssistTug() {
     if (this.showroomMode || !this.active || this.boat.moored) return false;
     if (!this.tugMesh) {
-      this.tugMesh = createShip3D({ id: 'tug', length: 10.5, beam: 4.4 }, '#c2410c', 'REMORQUEUR');
+      this.tugMesh = createShip3D({ id: 'tug', length: 10.5, beam: 4.4 }, '#c2410c', 'REMORQUEUR', { isAI: true });
       this.scene.add(this.tugMesh);
     }
     this.tugAssistActive = true;
@@ -1148,10 +1228,16 @@ class MaritimeEngine3D {
     this.time += dt;
     this.beamAngle += dt * 0.54;
 
-    // Animate spinning radar scanners on the vessel!
-    if (this.currentShipMesh && this.currentShipMesh.userData.radars) {
-      for (const rad of this.currentShipMesh.userData.radars) {
-        rad.rotation.y += dt * 2.4;
+    // Animate spinning radar scanners & fluttering stern company flag!
+    if (this.currentShipMesh && this.currentShipMesh.userData) {
+      if (this.currentShipMesh.userData.radars) {
+        for (const rad of this.currentShipMesh.userData.radars) {
+          rad.rotation.y += dt * 2.4;
+        }
+      }
+      if (this.currentShipMesh.userData.updateFlag) {
+        const wKn = (this.port && this.port.windKnots) || 10;
+        this.currentShipMesh.userData.updateFlag(this.time, wKn + Math.abs(this.boat.u) * 1.4);
       }
     }
 
@@ -1167,12 +1253,19 @@ class MaritimeEngine3D {
       return;
     }
 
+    if (!this.boat.moored) {
+      this.sessionStats.elapsed += dt;
+      if (Math.abs(this.boat.bowThruster) > 0.1 || Math.abs(this.boat.sternThruster) > 0.1) {
+        this.sessionStats.thrusterSec += dt;
+      }
+    }
+
     this.shake = Math.max(0, this.shake - dt * 2.2);
     this.invuln = Math.max(0, this.invuln - dt);
 
     this.nextLightning -= dt;
     if (this.nextLightning <= 0) {
-      this.lightning = this.lightingMode === 2 ? (0.45 + Math.random() * 0.55) : 0;
+      this.lightning = (this.lightingMode === 2 && this.port && this.port.hasRain) ? (0.45 + Math.random() * 0.55) : 0;
       this.nextLightning = 9.0 + Math.random() * 14.0;
     }
     this.lightning = Math.max(0, this.lightning - dt * 2.8);
@@ -1413,10 +1506,19 @@ class MaritimeEngine3D {
 
   getDockingTelemetry() {
     const b = this.boat, h = this.harbor, sc = this.shipClass;
-    const distQuay = h.berthSide === 'east'
-      ? Math.max(0, ((38 + h.x) - b.x) - sc.beam * 0.5)
-      : Math.max(0, (b.x - (-38 + h.x)) - sc.beam * 0.5);
-    const alongZ = Math.abs(b.z - h.berthZ);
+    const isEast = h.berthSide === 'east';
+    const quayX = isEast ? (38 + h.x) : (-38 + h.x);
+    const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw);
+    const halfL = sc.length * 0.48;
+    const halfB = sc.beam * 0.5;
+    const bowX = b.x + fx * halfL;
+    const sternX = b.x - fx * halfL;
+    const bowDistQuay = Math.max(0, (isEast ? (quayX - bowX) : (bowX - quayX)) - halfB);
+    const sternDistQuay = Math.max(0, (isEast ? (quayX - sternX) : (sternX - quayX)) - halfB);
+    const distQuay = Math.max(0, (isEast ? (quayX - b.x) : (b.x - quayX)) - halfB);
+
+    const alongOffsetM = Math.round(b.z - h.berthZ);
+    const alongZ = Math.abs(alongOffsetM);
     const inBerthZ = alongZ < (26 - sc.length * 0.22 + 8);
     let ang = Math.abs(((b.yaw % Math.PI) + Math.PI) % Math.PI);
     if (ang > Math.PI * 0.5) ang = Math.PI - ang;
@@ -1426,10 +1528,23 @@ class MaritimeEngine3D {
     const swayKnots = b.v / 0.5144;
     const distToBerthCenter = Math.hypot(b.x - h.berthX, b.z - h.berthZ);
 
+    // Lateral velocity toward the quay wall in cm/s (real Pilot PPU metric!)
+    const vxWorld = fx * b.u + Math.cos(b.yaw) * b.v;
+    const latSpeedTowardQuayMS = isEast ? vxWorld : -vxWorld;
+    const latSpeedCmS = Math.round(latSpeedTowardQuayMS * 100);
+    if (distQuay < 8.5 && latSpeedCmS > (this.sessionStats.maxImpactCmS || 0)) {
+      this.sessionStats.maxImpactCmS = latSpeedCmS;
+    }
+
     const nearZone = inBerthZ && distQuay < 16;
     const ready = inBerthZ && distQuay < 6.8 && angleDeg <= 22 && speedKnots <= 2.8;
     return {
       distQuay: Math.round(distQuay * 10) / 10,
+      bowDistQuay: Math.round(bowDistQuay * 10) / 10,
+      sternDistQuay: Math.round(sternDistQuay * 10) / 10,
+      alongOffsetM,
+      latSpeedCmS,
+      berthSide: h.berthSide,
       distToBerth: Math.round(distToBerthCenter),
       angleDeg,
       speedKnots,
@@ -1462,7 +1577,7 @@ class MaritimeEngine3D {
   // RENDER TRIPLE-A SCENE (HDR + UNREAL BLOOM + VOLUMETRIC + FILM GRADING!)
   // ==========================================================================
   render() {
-    if (!this.active) return;
+    if (!this.active || this.contextLost) return;
 
     const b = this.boat, sc = this.shipClass;
     const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw);
@@ -1476,7 +1591,7 @@ class MaritimeEngine3D {
     // 2) Keep Shadow Frustum, Ocean Mesh & Sky Dome centered around the Ship!
     this.skyDome.position.set(b.x, 0, b.z);
     this.oceanMesh.position.set(Math.round(b.x / 2) * 2, 0, Math.round(b.z / 2) * 2);
-    const mood = MOODS[this.lightingMode] || MOODS[0];
+    const mood = MOODS[this.lightingMode] || MOODS[1];
     this.sunLight.position.set(b.x + mood.sunDir.x * 120, mood.sunDir.y * 120, b.z + mood.sunDir.z * 120);
     this.sunLight.target.position.set(b.x, 0, b.z);
     this.sunLight.target.updateMatrixWorld();
@@ -1491,7 +1606,7 @@ class MaritimeEngine3D {
       }
     }
 
-    // 3) Compute Camera Position (Widescreen Landscape & Portrait-aware AAA framing!)
+    // 3) Compute Camera Position (Unobstructed Forward View + Precision Berth + Bridge + Drone!)
     const shakeX = (Math.random() - 0.5) * this.shake * 0.9;
     const shakeY = (Math.random() - 0.5) * this.shake * 0.9;
     const camTarget = new THREE.Vector3();
@@ -1509,42 +1624,54 @@ class MaritimeEngine3D {
       const camZ = Math.cos(this.orbitYaw) * cp * heroR;
       this.camera.position.set(camX, camY, camZ);
       if (isLandscape && !this.titleMode) {
-        // In Landscape Hangar, shift camera target slightly right so the ship sits centered in the open left 62%!
         const rightX = Math.cos(this.orbitYaw);
         const rightZ = -Math.sin(this.orbitYaw);
         const sideShift = heroR * 0.21;
         camTarget.set(rightX * sideShift, aimY * 0.72, rightZ * sideShift);
       } else if (isLandscape && this.titleMode) {
-        // In Landscape Title Screen, center hero vessel slightly lower-center for dramatic sky + menu balance
         camTarget.set(0, aimY * 0.85, 0);
       } else {
-        // Portrait Showroom: slight downward offset places ship cleanly above the bottom card
         camTarget.set(0, aimY * 0.35 - (portraitMult - 1.0) * sc.length * 0.08, 0);
       }
     } else if (this.cameraMode === 'bridge') {
-      // 'bridge' — Captain's Upper Bridge Wing View looking right over the deck & bow into port!
+      // 'bridge' — Elevated Captain's Bridge Wing looking cleanly right over the bow into port!
       const fwdBridge = sc.id === 'trawler' || sc.id === 'tug' || sc.id === 'psv' || sc.id === 'ferry' || sc.id === 'roro';
       const localEye = new THREE.Vector3(
         0,
-        fwdBridge ? Math.max(6.2, sc.length * 0.37) : Math.max(7.8, sc.length * 0.40),
-        fwdBridge ? -sc.length * 0.27 : sc.length * 0.16
+        fwdBridge ? Math.max(6.8, sc.length * 0.38) : Math.max(9.2, sc.length * 0.42),
+        fwdBridge ? -sc.length * 0.32 : sc.length * 0.12
       );
-      const shipEuler = new THREE.Euler(b.pitch * 0.60, b.yaw, b.roll * 0.60, 'YXZ');
+      const shipEuler = new THREE.Euler(b.pitch * 0.55, b.yaw, b.roll * 0.55, 'YXZ');
       localEye.applyEuler(shipEuler);
       this.camera.position.set(
         b.x + localEye.x + shakeX * 0.35,
         b.y + localEye.y + shakeY * 0.35,
         b.z + localEye.z
       );
-      const lookYaw = b.yaw + Math.max(-1.45, Math.min(1.45, this.orbitYaw - 0.16));
+      const lookYaw = b.yaw + Math.max(-1.45, Math.min(1.45, this.orbitYaw - 0.14));
       const lx = -Math.sin(lookYaw), lz = -Math.cos(lookYaw);
       camTarget.set(
         this.camera.position.x + lx * 95,
-        Math.max(1.0, this.camera.position.y - 7.8),
+        Math.max(0.8, this.camera.position.y - 8.5),
         this.camera.position.z + lz * 95
       );
+    } else if (this.cameraMode === 'berth') {
+      // 'berth' — Precision Side-Quay Docking Camera aligned cleanly along the berth fender line!
+      const sideSign = this.harbor.berthSide === 'east' ? 1 : -1;
+      const distBack = Math.max(20, sc.length * 1.15) * this.orbitZoom;
+      const sideOff = sideSign * (sc.beam * 0.85 + 7.5);
+      this.camera.position.set(
+        b.x + rx * sideOff - fx * distBack * 0.72 + shakeX * 0.4,
+        Math.max(9.5, sc.length * 0.44 + 4.0) + shakeY * 0.4,
+        b.z + rz * sideOff - fz * distBack * 0.72
+      );
+      camTarget.set(
+        b.x + rx * (sideSign * sc.beam * 0.45) + fx * (sc.length * 0.35),
+        b.y + 1.5,
+        b.z + rz * (sideSign * sc.beam * 0.45) + fz * (sc.length * 0.35)
+      );
     } else if (this.cameraMode === 'drone') {
-      const alt = Math.max(46, sc.length * 2.15) * (0.85 + 0.25 * portraitMult);
+      const alt = Math.max(48, sc.length * 2.2) * (0.85 + 0.25 * portraitMult);
       this.camera.position.set(b.x + 12, alt, b.z + 20);
       camTarget.set(b.x - 10, 0, b.z - 16);
     } else if (this.cameraMode === 'bow') {
@@ -1553,26 +1680,26 @@ class MaritimeEngine3D {
       const cp = Math.cos(this.orbitPitch), sp = Math.sin(this.orbitPitch);
       this.camera.position.set(
         b.x + Math.sin(ang) * cp * baseD + shakeX,
-        Math.max(4.5, b.y + 3.0 + sp * baseD * 0.72) + shakeY,
+        Math.max(5.0, b.y + 3.4 + sp * baseD * 0.72) + shakeY,
         b.z + Math.cos(ang) * cp * baseD
       );
       camTarget.set(b.x, b.y + 2.0, b.z);
     } else {
-      // 'chase' — Cinematic 3/4 Hero Chase View with full 360° touch-orbit!
-      const baseD = Math.max(21.0, sc.length * 1.18 + 6.0) * (isLandscape ? 0.94 : (0.88 + 0.58 * (portraitMult - 1.0))) * this.orbitZoom;
+      // 'chase' — Elevated 3/4 Hero Chase View with unobstructed forward sightline over the bow!
+      const baseD = Math.max(22.0, sc.length * 1.24 + 6.5) * (isLandscape ? 0.96 : (0.88 + 0.58 * (portraitMult - 1.0))) * this.orbitZoom;
       const ang = b.yaw + this.orbitYaw;
       const cp = Math.cos(this.orbitPitch), sp = Math.sin(this.orbitPitch);
       this.camera.position.set(
         b.x + Math.sin(ang) * cp * baseD + shakeX,
-        Math.max(5.0, b.y + 3.2 + sp * baseD * 0.68) + shakeY,
+        Math.max(7.2, b.y + 4.4 + sp * baseD * 0.76) + shakeY,
         b.z + Math.cos(ang) * cp * baseD
       );
-      camTarget.set(b.x + fx * (sc.length * 0.24), b.y + (isLandscape ? 2.6 : 2.2), b.z + fz * (sc.length * 0.24));
+      camTarget.set(b.x + fx * (sc.length * 0.42), b.y + (isLandscape ? 2.8 : 2.4), b.z + fz * (sc.length * 0.42));
     }
     this.camera.lookAt(camTarget);
 
     // 4) Animate Lighthouse Volumetric Beam, Buoys & Ocean Multi-Light Reflections!
-    const ws = Number.isFinite(this.port.waveScale) ? this.port.waveScale : 0.35;
+    const ws = Number.isFinite(this.port.waveScale) ? this.port.waveScale : 0.32;
     const lp = this.oceanMat.uniforms.uLightPos.value;
     const lc = this.oceanMat.uniforms.uLightCol.value;
     for (let i = 0; i < 10; i++) lp[i].w = 0;
@@ -1586,7 +1713,6 @@ class MaritimeEngine3D {
         lc[0].set(1.0, 0.88, 0.56);
       }
 
-      // Bob channel buoys on waves + feed their red/green lanterns into ocean water reflections!
       for (let i = 0; i < this.buoys.length; i++) {
         const bu = this.buoys[i];
         const bm = this.buoyMeshes[i];
@@ -1603,18 +1729,18 @@ class MaritimeEngine3D {
         }
       }
 
-      // Harbor entrance red/green pierheads in water reflections
       lp[7].set(this.harbor.x - 22.5, 7.6, this.harbor.z + 41, 2.6 * nightBoost);
       lc[7].set(1.0, 0.18, 0.12);
       lp[8].set(this.harbor.x + 22.5, 7.6, this.harbor.z + 41, 2.6 * nightBoost);
       lc[8].set(0.16, 1.0, 0.48);
     }
 
-    // Ship's own subtle warm deck floodlight reflecting onto the dark choppy waves!
     lp[9].set(b.x - fx * (sc.length * 0.15), b.y + 5.2, b.z - fz * (sc.length * 0.15), 1.45 * nightBoost);
     lc[9].set(1.0, 0.78, 0.42);
 
-    // Update Ocean & Sky Uniforms
+    // Update Ocean & Sky Uniforms (including Live Thruster Jets & Wind Gust Patches!)
+    const wDir = (this.port && Number.isFinite(this.port.windDir)) ? this.port.windDir : 1.0;
+    const wKnots = (this.port && Number.isFinite(this.port.windKnots)) ? this.port.windKnots : 8;
     this.skyMat.uniforms.uTime.value = this.time;
     this.skyMat.uniforms.uLightning.value = this.lightning;
     this.oceanMat.uniforms.uTime.value = this.time;
@@ -1624,9 +1750,12 @@ class MaritimeEngine3D {
     this.oceanMat.uniforms.uBoatForward.value.set(fx, fz);
     this.oceanMat.uniforms.uBoatSize.value.set(sc.length, sc.beam);
     this.oceanMat.uniforms.uBoatSpeed.value = Math.hypot(b.u, b.v);
+    this.oceanMat.uniforms.uThrusters.value.set(b.bowThruster || 0, b.sternThruster || 0);
+    this.oceanMat.uniforms.uWindDir.value.set(Math.sin(wDir), Math.cos(wDir));
+    this.oceanMat.uniforms.uWindStrength.value = Math.min(1.0, Math.max(0.08, (wKnots - 3) / 22));
 
-    // 5) Update Falling Rain Streaks (in Stormy Night Mode during Maneuvers!)
-    const showRain = !this.showroomMode && this.lightingMode === 2;
+    // 5) Update Falling Rain Streaks (ONLY when port weather actually has rain!)
+    const showRain = !this.showroomMode && !!(this.port && this.port.hasRain);
     this.rainLines.visible = showRain;
     if (showRain) {
       const rArr = this.rainLines.geometry.attributes.position.array;
@@ -1700,7 +1829,6 @@ class MaritimeEngine3D {
       const tz = b.z + rz * pushSide * sideDist + fz * fwdOff;
       const tWave = sampleOcean(tx, tz, this.time, ws, this.harbor.x, this.harbor.z);
       this.tugMesh.position.set(tx, tWave.y + 0.04, tz);
-      // Orient escort tug cleanly forward & slightly angled outward pulling/steadying on a taut line
       const dirX = fx * 0.88 + rx * pushSide * 0.46;
       const dirZ = fz * 0.88 + rz * pushSide * 0.46;
       this.tugMesh.rotation.order = 'YXZ';
@@ -1724,12 +1852,12 @@ class MaritimeEngine3D {
           tz - dirZ * (3.2 * tugScale)
         );
         const midPin = shipPin.clone().lerp(tugPin, 0.5);
-        midPin.y -= 0.48; // realistic catenary sag on hawser
+        midPin.y -= 0.48;
         this.tugTowLine.geometry.setFromPoints([shipPin, midPin, tugPin]);
       }
     }
 
-    // 7) Update Living 3D Harbor (Cranes, Trucks, Control Radar, Pilot Launch, Seagulls & Mooring Lines!)
+    // 7) Update Living 3D Harbor (Cranes, Trucks, Windsock, Traffic Ship, Escort Pilot Launch & Seagulls!)
     if (this.harborMesh && this.harborMesh.userData) {
       const ud = this.harborMesh.userData;
       if (ud.rotors) {
@@ -1737,6 +1865,13 @@ class MaritimeEngine3D {
       }
       if (ud.harborRadars) {
         for (const hr of ud.harborRadars) hr.rotation.y += 0.034;
+      }
+      if (ud.windsockGroup && !this.showroomMode) {
+        // Align orange Capitainerie windsock with real live wind direction & flutter with gusts!
+        const flutter = Math.sin(this.time * (3.2 + wKnots * 0.25)) * 0.14;
+        const droop = Math.max(0.05, 0.58 - (wKnots / 28) * 0.52);
+        ud.windsockGroup.rotation.y = wDir + flutter;
+        ud.windsockGroup.rotation.x = droop;
       }
       if (ud.craneTrolleys && !this.showroomMode) {
         for (const ct of ud.craneTrolleys) {
@@ -1755,14 +1890,31 @@ class MaritimeEngine3D {
           tr.mesh.rotation.y = goingPos ? 0 : Math.PI;
         }
       }
+      if (ud.trafficShip && !this.showroomMode) {
+        // Live outer-roadstead coastal vessel cruising smoothly past the breakwater!
+        const span = 290;
+        const txLocal = ((this.time * 3.8 + 70) % (span * 2)) - span;
+        const goingEast = txLocal < 0;
+        const xPos = goingEast ? (-150 + (txLocal + span) * 1.04) : (150 - txLocal * 1.04);
+        const zPos = goingEast ? 94 : 114;
+        ud.trafficShip.position.set(xPos, Math.sin(this.time * 1.4) * 0.14, zPos);
+        ud.trafficShip.rotation.y = goingEast ? -Math.PI * 0.5 : Math.PI * 0.5;
+        if (ud.trafficShip.userData && ud.trafficShip.userData.radars) {
+          for (const rad of ud.trafficShip.userData.radars) rad.rotation.y += 0.04;
+        }
+      }
       if (ud.pilotLaunch && !this.showroomMode) {
-        const pAng = this.time * 0.22;
-        const px = Math.sin(pAng) * 26;
-        const pz = 58 + Math.sin(pAng * 2.0) * 7.5;
-        const dpx = Math.cos(pAng) * 26 * 0.22;
-        const dpz = Math.cos(pAng * 2.0) * 15 * 0.22;
-        ud.pilotLaunch.position.set(px, 0.06 + Math.sin(this.time * 2.2) * 0.14, pz);
-        ud.pilotLaunch.rotation.y = Math.atan2(dpx, dpz);
+        // Escort Pilot Launch greets the player along the approach buoys & patrols the entrance!
+        const approachFactor = Math.max(0, Math.min(1, (b.z - (this.harbor.z + 45)) / 120));
+        const pAng = this.time * 0.28;
+        const px = approachFactor > 0.15
+          ? (b.x - this.harbor.x) * 0.45 + 16 + Math.sin(pAng) * 5
+          : Math.sin(pAng) * 24;
+        const pz = approachFactor > 0.15
+          ? Math.max(52, (b.z - this.harbor.z) - 24)
+          : 56 + Math.sin(pAng * 2.0) * 6.5;
+        ud.pilotLaunch.position.set(px, 0.08 + Math.sin(this.time * 2.4) * 0.14, pz);
+        ud.pilotLaunch.rotation.y = approachFactor > 0.15 ? Math.PI : Math.atan2(Math.cos(pAng) * 24, Math.cos(pAng * 2.0) * 13);
       }
       if (ud.gulls && !this.showroomMode) {
         const showGulls = this.lightingMode !== 2;
@@ -1794,8 +1946,17 @@ class MaritimeEngine3D {
       this.mooringLines[1].geometry.setFromPoints([stnP, new THREE.Vector3(qx, 4.1, b.z + sc.length * 0.45)]);
     }
 
-    // 8) Render Full Triple-A HDR + UnrealBloom + Cinematic Grading Pipeline!
-    this.composer.render();
+    // 8) Render Full Triple-A HDR + UnrealBloom + Cinematic Grading Pipeline (w/ Direct Mobile Fallback!)
+    if (this.useDirectRender) {
+      this.renderer.render(this.scene, this.camera);
+    } else {
+      try {
+        this.composer.render();
+      } catch {
+        this.useDirectRender = true;
+        this.renderer.render(this.scene, this.camera);
+      }
+    }
   }
 }
 

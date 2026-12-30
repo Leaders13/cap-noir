@@ -872,6 +872,38 @@
       border-color: rgba(52, 211, 153, 0.55); border-left-color: #10b981;
       background: linear-gradient(135deg, rgba(10, 44, 40, 0.90), rgba(7, 25, 27, 0.94));
     }
+
+    /* ======================== v20 TABLETTE PILOTE PPU & PAVILLONS ======================== */
+    #ppu-card {
+      position: absolute; right: max(10px, env(safe-area-inset-right)); top: 54px;
+      pointer-events: none; z-index: 18; display: none; flex-direction: column; gap: 4px;
+      background: rgba(5, 16, 26, 0.86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 12px; padding: 6px 8px;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55); width: 138px;
+    }
+    #ppu-card.show { display: flex; }
+    .ppu-head { display: flex; align-items: center; justify-content: space-between; font-size: 8.5px; font-weight: 900; letter-spacing: 0.08em; color: #7dd3fc; }
+    canvas#ppu-canvas { width: 122px; height: 74px; border-radius: 7px; background: #04111d; border: 1px solid rgba(255,255,255,0.1); display: block; }
+    .ppu-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; font-size: 9px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .ppu-pill { background: rgba(255,255,255,0.06); border-radius: 5px; padding: 2px 4px; text-align: center; color: #e2e8f0; }
+    .ppu-pill.ok { color: #6ee7b7; background: rgba(16,185,129,0.18); }
+    .ppu-pill.warn { color: #fde68a; background: rgba(245,158,11,0.18); }
+    .ppu-pill.bad { color: #fca5a5; background: rgba(239,68,68,0.22); }
+    .ppu-lat { grid-column: 1 / -1; }
+    .flag-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+    .flag-chip {
+      appearance: none; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.05);
+      color: #cbd5e1; border-radius: 7px; padding: 4px 2px; font-size: 10px; font-weight: 800; cursor: pointer; text-align: center;
+    }
+    .flag-chip.active { border-color: #ffd366; background: rgba(255, 206, 86, 0.22); color: #ffe399; }
+    .deb-pilot-strip {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.26);
+      border-radius: 11px; padding: 7px 8px;
+    }
+    .deb-p-item { text-align: center; }
+    .deb-p-lbl { font-size: 8.5px; font-weight: 800; color: rgba(186, 230, 253, 0.78); text-transform: uppercase; }
+    .deb-p-val { font-size: 12px; font-weight: 900; color: #f8fafc; margin-top: 2px; font-variant-numeric: tabular-nums; }
   </style>
 </head>
 <body>
@@ -1014,7 +1046,7 @@
       </div>
 
       <div class="title-bottom">
-        <span>CAP NOIR v19 · MAQUETTES 3D RÉALISTES, PORTS &amp; ENCHÈRES DOCKS/NAVIRES</span>
+        <span>CAP NOIR v20 · MÉTÉO VARIÉE, PPU PILOTE, PAVILLONS &amp; 3D RÉALISTE</span>
         <span style="opacity:0.85;">👆 Glissez l’océan pour tourner autour du navire</span>
       </div>
     </div>
@@ -1026,18 +1058,29 @@
           <div class="sim-info-card">
             <div id="sim-ship-name" class="sim-ship-lbl">CAP NOIR</div>
             <div id="sim-port-name" class="sim-port-lbl">Brest · Quai</div>
-            <div id="sim-wind-row" class="sim-wind-row"><span>VENT 12 nds</span><span id="sim-dist-quai">160 m</span></div>
+            <div id="sim-wind-row" class="sim-wind-row"><span>☀️ VENT 8 nds</span><span id="sim-dist-quai">160 m</span></div>
             <div class="hull-track"><div id="sim-hull-fill" class="hull-fill"></div></div>
           </div>
         </div>
 
         <div class="sim-actions">
           <button id="btn-cam" class="sim-btn active" type="button">CAM 3D</button>
-          <button id="btn-light" class="sim-btn active" type="button">🌅 SOIR</button>
+          <button id="btn-light" class="sim-btn active" type="button">☀️ JOUR</button>
           <button id="btn-audio" class="sim-btn" type="button">SON</button>
           <button id="btn-fs-sim" class="sim-btn" type="button" title="Plein écran paysage">⛶</button>
           <button id="btn-exit-sim" class="sim-btn" type="button">CARTE</button>
           <button id="btn-sim-home" class="sim-btn" type="button" title="Menu Principal">🏠</button>
+        </div>
+      </div>
+
+      <!-- LIVE TABLETTE PILOTE PPU (Auto-appears within 65 m of berth!) -->
+      <div id="ppu-card" aria-label="Tablette Pilote PPU">
+        <div class="ppu-head"><span>📟 PPU</span><span id="ppu-side">QUAI BÂB</span></div>
+        <canvas id="ppu-canvas" width="244" height="148"></canvas>
+        <div class="ppu-metrics">
+          <span id="ppu-bow" class="ppu-pill">AV 12.0 m</span>
+          <span id="ppu-stern" class="ppu-pill">AR 12.4 m</span>
+          <span id="ppu-lat" class="ppu-pill ppu-lat">LAT 0 cm/s</span>
         </div>
       </div>
 
@@ -1204,6 +1247,7 @@
         </div>
 
         <div id="sr-liveries" class="livery-row"></div>
+        <div id="sr-flags" class="flag-row" aria-label="Pavillon de poupe"></div>
 
         <div class="card-actions">
           <button id="btn-sr-test" class="btn-secondary" style="flex:0.8;" type="button">🧭 ESSAI 3D</button>
@@ -1232,7 +1276,7 @@
       </div>
       <div class="modal-grid">
         <div class="m-stat"><div class="m-stat-lbl">Contrat</div><div id="arr-reward" class="m-stat-val">+1 450 €</div></div>
-        <div class="m-stat"><div class="m-stat-lbl">Météo port</div><div id="arr-weather" class="m-stat-val">Vent 14 nds</div></div>
+        <div class="m-stat"><div class="m-stat-lbl">Météo port</div><div id="arr-weather" class="m-stat-val">☀️ Grand Beau · 6 nds</div></div>
       </div>
       <button id="btn-choose-manual" class="choice-btn manual" type="button">
         <span class="choice-h">🧭 Faire la manœuvre moi-même (3D)</span>
@@ -1253,6 +1297,11 @@
         <div class="hq-kicker" style="color:#6ee7b7;">⚓ AMARRAGE RÉUSSI AU QUAI</div>
         <h2 id="deb-title" class="modal-title">Manœuvre Rang S</h2>
         <div id="deb-sub" class="card-sub" style="margin-top:3px;">Déchargement terminé au port.</div>
+      </div>
+      <div class="deb-pilot-strip">
+        <div class="deb-p-item"><div class="deb-p-lbl">Douceur Quai</div><div id="deb-impact" class="deb-p-val" style="color:#6ee7b7;">12 cm/s</div></div>
+        <div class="deb-p-item"><div class="deb-p-lbl">Alignement</div><div id="deb-align" class="deb-p-val" style="color:#7dd3fc;">3°</div></div>
+        <div class="deb-p-item"><div class="deb-p-lbl">Durée</div><div id="deb-time" class="deb-p-val" style="color:#ffe399;">0:48</div></div>
       </div>
       <div class="modal-grid">
         <div class="m-stat"><div class="m-stat-lbl">Revenu contrat</div><div id="deb-base" class="m-stat-val">+1 450 €</div></div>
@@ -1290,7 +1339,7 @@
     </div>
   </div>
 
-  <!-- ======================== WORKSHOP & MARITIME AUCTIONS MODAL (v19!) ======================== -->
+  <!-- ======================== WORKSHOP & MARITIME AUCTIONS MODAL (v20!) ======================== -->
   <div id="workshop-modal" class="modal-backdrop">
     <div class="modal-box" style="max-width:480px;">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
@@ -1312,9 +1361,9 @@
     </div>
   </div>
 
-  <script src="./js/data.js?v=19"></script>
-  <script src="./js/audio.js?v=19"></script>
-  <script src="./js/worldmap.js?v=19"></script>
-  <script type="module" src="./js/main.js?v=19"></script>
+  <script src="./js/data.js?v=20"></script>
+  <script src="./js/audio.js?v=20"></script>
+  <script src="./js/worldmap.js?v=20"></script>
+  <script type="module" src="./js/main.js?v=20"></script>
 </body>
 </html>

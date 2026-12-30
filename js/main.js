@@ -1,7 +1,7 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
-import './engine3d.js?v=19';
+import './engine3d.js?v=20';
 
 (() => {
   'use strict';
@@ -1332,10 +1332,11 @@ import './engine3d.js?v=19';
   // --- Full-Screen Interactive 360° 3D Showroom & Baptism Controller ---
   let showroomIndex = 0;
   let selectedLiveryId = 'navy';
+  let selectedFlagId = company.defaultFlagId || 'fr';
   const LIGHT_LABELS = ['🌅 SOIR', '☀️ JOUR', '🌙 NUIT'];
 
   function syncLightingButtons() {
-    const lbl = LIGHT_LABELS[engine3d.lightingMode] || '🌅 SOIR';
+    const lbl = LIGHT_LABELS[engine3d.lightingMode] || '☀️ JOUR';
     if ($('btn-light')) $('btn-light').textContent = lbl;
     if ($('btn-sr-light')) $('btn-sr-light').textContent = lbl;
     if ($('btn-title-light')) $('btn-title-light').textContent = lbl;
@@ -1392,9 +1393,29 @@ import './engine3d.js?v=19';
       sw.onclick = () => {
         selectedLiveryId = liv.id;
         livRow.querySelectorAll('.livery-swatch').forEach((el, i) => el.classList.toggle('active', D.SHIP_LIVERIES[i].id === selectedLiveryId));
-        engine3d.setShowroomShip(sc, selectedLiveryId, $('sr-name-input').value || defaultName);
+        engine3d.setShowroomShip(sc, selectedLiveryId, $('sr-name-input').value || defaultName, selectedFlagId);
       };
       livRow.appendChild(sw);
+    }
+
+    const flagRow = $('sr-flags');
+    if (flagRow && D.SHIP_FLAGS) {
+      flagRow.innerHTML = '';
+      for (const fl of D.SHIP_FLAGS) {
+        const fb = document.createElement('button');
+        fb.type = 'button';
+        fb.className = 'flag-chip' + (fl.id === selectedFlagId ? ' active' : '');
+        fb.textContent = fl.label.split(' ')[0] + ' ' + fl.short;
+        fb.title = `Pavillon : ${fl.label}`;
+        fb.onclick = () => {
+          selectedFlagId = fl.id;
+          company.defaultFlagId = fl.id;
+          flagRow.querySelectorAll('.flag-chip').forEach((el, i) => el.classList.toggle('active', D.SHIP_FLAGS[i].id === selectedFlagId));
+          engine3d.setShowroomFlag(selectedFlagId);
+          D.saveCompany(company);
+        };
+        flagRow.appendChild(fb);
+      }
     }
 
     $('sr-name-input').oninput = () => {
@@ -1407,7 +1428,7 @@ import './engine3d.js?v=19';
       ? `⚓ BAPTISER (${fmtEuro(sc.price)})`
       : `Manque ${fmtEuro(sc.price - company.cash)}`;
 
-    engine3d.setShowroomShip(sc, selectedLiveryId, $('sr-name-input').value || defaultName);
+    engine3d.setShowroomShip(sc, selectedLiveryId, $('sr-name-input').value || defaultName, selectedFlagId);
   }
 
   function open3DShowroom(classIdx) {
@@ -1424,7 +1445,7 @@ import './engine3d.js?v=19';
     $('debrief-modal').classList.remove('open');
 
     engine3d.stage = 6;
-    engine3d.startShowroom({ shipClass: sc, liveryId: selectedLiveryId, shipName: sc.defaultShipName });
+    engine3d.startShowroom({ shipClass: sc, liveryId: selectedLiveryId, shipName: sc.defaultShipName, flagId: selectedFlagId });
     syncLightingButtons();
     renderShowroomPanel();
   }
@@ -1444,7 +1465,7 @@ import './engine3d.js?v=19';
     $('btn-sr-test').onclick = () => {
       const sc = D.SHIP_CLASSES[showroomIndex] || D.SHIP_CLASSES[0];
       const customName = ($('sr-name-input').value || sc.defaultShipName).trim().toUpperCase().slice(0, 24) || sc.defaultShipName;
-      const demoShip = { uid: 'trial_' + sc.id, classId: sc.id, name: `${customName} (ESSAI)`, liveryId: selectedLiveryId, hull: 100, portId: selectedPortId };
+      const demoShip = { uid: 'trial_' + sc.id, classId: sc.id, name: `${customName} (ESSAI)`, liveryId: selectedLiveryId, flagId: selectedFlagId, hull: 100, portId: selectedPortId };
       launch3DManoeuvre(demoShip, null, D.getPort(selectedPortId), true);
     };
   }
@@ -1470,6 +1491,7 @@ import './engine3d.js?v=19';
       classId: sc.id,
       name: customName,
       liveryId: selectedLiveryId,
+      flagId: selectedFlagId,
       portId: selectedPortId,
       hull: 100,
       engineHealth: 100,
@@ -1478,6 +1500,7 @@ import './engine3d.js?v=19';
       contract: null,
       progress: 0,
       trips: 0,
+      totalProfit: 0,
       upgrades: {},
     };
     company.fleet.push(newShip);
@@ -1924,6 +1947,11 @@ import './engine3d.js?v=19';
     if (!ship || !ship.contract) return;
     pendingArrivalShipUid = shipUid;
     const c = ship.contract, dest = D.getPort(c.to), sc = D.getShipClass(ship.classId);
+    if (!c._rolledWeather) {
+      c._rolledWeather = D.rollPortWeather(dest, !!c.stormBonus);
+      D.saveCompany(company);
+    }
+    const wx = c._rolledWeather;
     const manualBonus = Math.round(c.reward * 0.25);
     const tugs = c.tugsNeeded !== undefined ? c.tugsNeeded : (sc.tugsNeeded || 0);
     const tugsLabel = tugs > 0 ? ` + ${tugs} remorqueur${tugs > 1 ? 's' : ''}` : '';
@@ -1935,7 +1963,7 @@ import './engine3d.js?v=19';
     $('arr-port-title').textContent = dest.name;
     $('arr-ship-sub').textContent = `${ship.name} (${sc.capacityLabel}) · ${c.title}${brokerTag}`;
     $('arr-reward').textContent = `+${fmtEuro(c.reward)}`;
-    $('arr-weather').textContent = `Vent ${dest.windKnots} nds${c.stormBonus ? ' · ⛈️ Tempête' : ` · Houle ${dest.waveScale.toFixed(1)}m`}`;
+    $('arr-weather').textContent = `${wx.icon} ${wx.label} · ${wx.windKnots} nds`;
     $('arr-manual-sub').textContent = `0 € de frais + Prime Capitaine +${fmtEuro(manualBonus)} !`;
     $('arr-pilot-sub').textContent = `Pilote${tugsLabel} auto sans risque (-${fmtEuro(shownPilot)}${termDisc > 0 ? ' · 🏢 -50%' : ''})`;
     $('arrival-modal').classList.add('open');
@@ -2002,6 +2030,7 @@ import './engine3d.js?v=19';
     $('bridge-hud').style.display = '';
     $('debrief-modal').classList.remove('open');
     $('fx-drawer').classList.remove('open');
+    if ($('ppu-card')) $('ppu-card').classList.remove('show');
 
     // Configure Bridge Console for this Ship Class!
     $('sim-ship-name').textContent = `${ship.name} · ${sc.name}`;
@@ -2026,13 +2055,22 @@ import './engine3d.js?v=19';
     $('stern-th-tag').textContent = sc.hasSternThruster ? 'AR' : 'N/A';
 
     engine3d.stage = company.stage || 6;
-    const simPort = (contract && contract.stormBonus)
-      ? { ...port, windKnots: Math.min(34, port.windKnots + 8), waveScale: Math.min(1.4, (port.waveScale || 0.4) + 0.35) }
-      : port;
+    const wx = (contract && contract._rolledWeather) || D.rollPortWeather(port, !!(contract && contract.stormBonus));
+    const simPort = {
+      ...port,
+      windKnots: wx.windKnots,
+      windDir: wx.windDir,
+      waveScale: wx.waveScale,
+      lightingMode: wx.lightingMode,
+      hasRain: wx.hasRain,
+      weatherIcon: wx.icon,
+      weatherLabel: wx.label,
+    };
     engine3d.startDockingSession({ ship, shipClass: sc, port: simPort, contract });
     $('btn-cam').textContent = 'CAM 3D';
     syncLightingButtons();
     updateBridgeControlsUI();
+    showGameToast(`${wx.icon} ${port.name.split('·')[0].trim()} · ${wx.label} (${wx.windKnots} nds)`, wx.hasRain ? 'blue' : 'green');
     Audio.playHorn(sc.hornFreq, 1.3);
   }
 
@@ -2074,19 +2112,18 @@ import './engine3d.js?v=19';
   $('btn-deb-return').onclick = exit3DToMap;
 
   $('btn-quick3d').onclick = () => {
-    const sh = company.fleet[0] || { uid: 'demo', classId: 'ferry', name: 'EL DJAZAÏR II (DÉMO)', liveryId: 'navy', hull: 100, portId: selectedPortId };
+    const sh = company.fleet[0] || { uid: 'demo', classId: 'ferry', name: 'EL DJAZAÏR II (DÉMO)', liveryId: 'navy', flagId: selectedFlagId, hull: 100, portId: selectedPortId };
     launch3DManoeuvre(sh, null, D.getPort(selectedPortId), true);
   };
 
-  // --- Camera Cycle (CAM 3D -> PASSERELLE Capitaine -> PROUE -> QUAI Drone!) ---
+  // --- Camera Cycle (CAM 3D -> PASSERELLE Capitaine -> QUAI Précision -> DRONE!) ---
   $('btn-cam').onclick = () => {
-    const order = ['chase', 'bridge', 'bow', 'drone'];
-    const labels = { chase: 'CAM 3D', bridge: 'PASSERELLE', bow: 'PROUE', drone: 'QUAI' };
+    const order = ['chase', 'bridge', 'berth', 'drone'];
+    const labels = { chase: 'CAM 3D', bridge: 'PASSERELLE', berth: 'QUAI', drone: 'DRONE' };
     const next = order[(order.indexOf(engine3d.cameraMode) + 1) % order.length];
     engine3d.cameraMode = next;
-    if (next === 'chase')  { engine3d.orbitYaw = 0.16; engine3d.orbitPitch = 0.21; }
-    if (next === 'bridge') { engine3d.orbitYaw = 0.16; engine3d.orbitPitch = 0.0; }
-    if (next === 'bow')    { engine3d.orbitYaw = 0.36; engine3d.orbitPitch = 0.20; }
+    if (next === 'chase')  { engine3d.orbitYaw = 0.14; engine3d.orbitPitch = 0.29; }
+    if (next === 'bridge') { engine3d.orbitYaw = 0.14; engine3d.orbitPitch = 0.0; }
     $('btn-cam').textContent = labels[next];
   };
 
@@ -2219,12 +2256,24 @@ import './engine3d.js?v=19';
   bindThruster($('th-stern-l'), 'sternThruster', -1);
   bindThruster($('th-stern-r'), 'sternThruster', 1);
 
-  // --- Mooring Completion & Captain Debrief ---
+  // --- Mooring Completion & Detailed Captain Pilot Debrief ---
   $('btn-moor').onclick = () => {
+    const preTel = engine3d.getDockingTelemetry();
+    const stats = engine3d.sessionStats || { elapsed: 0, maxImpactCmS: 0 };
     engine3d.engageMooring();
     const m = activeSimMission;
     const dmg = engine3d.boat.damageTaken;
     const grade = dmg === 0 ? 'S' : (dmg < 12 ? 'A' : 'B');
+
+    const secTot = Math.max(1, Math.round(stats.elapsed || 0));
+    const timeStr = `${Math.floor(secTot / 60)}:${String(secTot % 60).padStart(2, '0')}`;
+    const impactCmS = Math.max(4, Math.min(280, Math.round(stats.maxImpactCmS || Math.abs(preTel.latSpeedCmS || 0))));
+    if ($('deb-impact')) {
+      $('deb-impact').textContent = `${impactCmS} cm/s`;
+      $('deb-impact').style.color = impactCmS <= 30 ? '#6ee7b7' : (impactCmS <= 75 ? '#fde68a' : '#fca5a5');
+    }
+    if ($('deb-align')) $('deb-align').textContent = `${preTel.angleDeg}°`;
+    if ($('deb-time')) $('deb-time').textContent = timeStr;
 
     if (m && !m.freePractice && m.contract) {
       const ship = company.fleet.find((s) => s.uid === m.shipUid);
@@ -2239,6 +2288,7 @@ import './engine3d.js?v=19';
       company.totalEarnings += net;
       company.manualDockings += 1;
       company.completedContracts += 1;
+      if (grade === 'S') company.reputation = (company.reputation || 1) + 1;
       if (ship) {
         const brokerObj = ship.managedByStaffUid
           ? (company.staff || []).find((st) => st.uid === ship.managedByStaffUid)
@@ -2261,7 +2311,7 @@ import './engine3d.js?v=19';
       D.saveCompany(company);
 
       $('deb-title').textContent = `Manœuvre Rang ${grade} !`;
-      $('deb-sub').textContent = `${m.port.name} · Accostage manuel sans frais de pilote`;
+      $('deb-sub').textContent = `${m.port.name} · Accostage manuel${grade === 'S' ? ' · +1 ⭐ Réputation' : ''}`;
       $('deb-base').textContent = `+${fmtEuro(c.reward)}`;
       $('deb-bonus').textContent = `+${fmtEuro(captainBonus)}`;
       $('deb-dmg').textContent = dmgCost > 0 ? `-${fmtEuro(dmgCost)}` : '0 €';
@@ -2270,7 +2320,7 @@ import './engine3d.js?v=19';
       $('deb-title').textContent = `Entraînement Rang ${grade} !`;
       $('deb-sub').textContent = `${engine3d.port.name} · Navire amarré proprement au quai`;
       $('deb-base').textContent = 'Mode libre';
-      $('deb-bonus').textContent = 'Parfait !';
+      $('deb-bonus').textContent = impactCmS <= 30 ? 'Douceur Pro !' : 'Parfait !';
       $('deb-dmg').textContent = `${Math.round(dmg)} %`;
       $('deb-total').textContent = fmtEuro(company.cash);
     }
@@ -2293,17 +2343,100 @@ import './engine3d.js?v=19';
     }
   }
 
-  // --- Live 3D Bridge Telemetry, Gyrocompass, Rudder Dial & Mini-Radar ---
+  // --- Live 3D Bridge Telemetry, Gyrocompass, Tablette Pilote PPU, Rudder Dial & Mini-Radar ---
   const radarCtx = $('radar').getContext('2d');
+  const ppuCanvas = $('ppu-canvas');
+  const ppuCtx = ppuCanvas ? ppuCanvas.getContext('2d') : null;
+
+  function renderPilotPPU(t, b) {
+    const card = $('ppu-card');
+    if (!card || !ppuCtx) return;
+    const showPPU = !b.moored && (t.distToBerth < 68 || engine3d.cameraMode === 'berth');
+    card.classList.toggle('show', showPPU);
+    if (!showPPU) return;
+
+    const isEast = t.berthSide === 'east';
+    if ($('ppu-side')) $('ppu-side').textContent = isEast ? 'QUAI TRIB' : 'QUAI BÂB';
+    const bowEl = $('ppu-bow'), stnEl = $('ppu-stern'), latEl = $('ppu-lat');
+    if (bowEl) {
+      bowEl.textContent = `AV ${t.bowDistQuay.toFixed(1)}m`;
+      bowEl.className = 'ppu-pill ' + (t.bowDistQuay < 4.5 ? 'ok' : (t.bowDistQuay < 12 ? 'warn' : ''));
+    }
+    if (stnEl) {
+      stnEl.textContent = `AR ${t.sternDistQuay.toFixed(1)}m`;
+      stnEl.className = 'ppu-pill ' + (t.sternDistQuay < 4.5 ? 'ok' : (t.sternDistQuay < 12 ? 'warn' : ''));
+    }
+    if (latEl) {
+      const absLat = Math.abs(t.latSpeedCmS || 0);
+      const arrow = t.latSpeedCmS > 4 ? '→ QUAI' : (t.latSpeedCmS < -4 ? '← LARGE' : 'STABLE');
+      latEl.textContent = `LAT ${absLat} cm/s · ${arrow}`;
+      latEl.className = 'ppu-pill ppu-lat ' + (absLat <= 28 ? 'ok' : (absLat <= 65 ? 'warn' : 'bad'));
+    }
+
+    // Draw crisp top-down maritime PPU schematic (Concrete Quay Wall + Fenders + Target Berth + Live Hull!)
+    const W = ppuCanvas.width, H = ppuCanvas.height;
+    ppuCtx.clearRect(0, 0, W, H);
+    ppuCtx.fillStyle = '#061929';
+    ppuCtx.fillRect(0, 0, W, H);
+
+    // Subtle metric grid (every 10m)
+    ppuCtx.strokeStyle = 'rgba(125,211,252,0.08)';
+    ppuCtx.lineWidth = 1;
+    for (let x = 24; x < W; x += 28) { ppuCtx.beginPath(); ppuCtx.moveTo(x, 0); ppuCtx.lineTo(x, H); ppuCtx.stroke(); }
+    for (let y = 20; y < H; y += 28) { ppuCtx.beginPath(); ppuCtx.moveTo(0, y); ppuCtx.lineTo(W, y); ppuCtx.stroke(); }
+
+    const quayPx = isEast ? W - 24 : 24;
+    // Quay concrete slab
+    ppuCtx.fillStyle = '#3c4957';
+    ppuCtx.fillRect(isEast ? quayPx : 0, 0, 24, H);
+    ppuCtx.strokeStyle = '#fbbf24';
+    ppuCtx.lineWidth = 2;
+    ppuCtx.beginPath(); ppuCtx.moveTo(quayPx, 0); ppuCtx.lineTo(quayPx, H); ppuCtx.stroke();
+
+    // Target berth green highlight band
+    ppuCtx.fillStyle = t.ready ? 'rgba(42,255,106,0.32)' : 'rgba(16,185,129,0.18)';
+    ppuCtx.fillRect(isEast ? quayPx - 28 : quayPx, H * 0.18, 28, H * 0.64);
+    ppuCtx.strokeStyle = t.ready ? '#4ade80' : '#10b981';
+    ppuCtx.lineWidth = 1.5;
+    ppuCtx.strokeRect(isEast ? quayPx - 28 : quayPx, H * 0.18, 28, H * 0.64);
+
+    // Map ship relative position into PPU view
+    const scale = 3.2; // px per meter
+    const sc = engine3d.shipClass;
+    const clampedDist = Math.min(34, t.distQuay + sc.beam * 0.5);
+    const sx = isEast ? (quayPx - clampedDist * scale) : (quayPx + clampedDist * scale);
+    const sy = H * 0.5 + Math.max(-52, Math.min(52, t.alongOffsetM * 1.4));
+    const drawL = Math.max(26, Math.min(68, sc.length * 1.9));
+    const drawB = Math.max(10, Math.min(20, sc.beam * 2.2));
+
+    ppuCtx.save();
+    ppuCtx.translate(sx, sy);
+    ppuCtx.rotate(-b.yaw);
+    ppuCtx.fillStyle = t.ready ? '#34d399' : '#38bdf8';
+    ppuCtx.strokeStyle = '#f8fafc';
+    ppuCtx.lineWidth = 1.8;
+    ppuCtx.beginPath();
+    ppuCtx.moveTo(0, -drawL * 0.52); // sharp bow
+    ppuCtx.quadraticCurveTo(drawB * 0.52, -drawL * 0.25, drawB * 0.48, drawL * 0.45);
+    ppuCtx.lineTo(-drawB * 0.48, drawL * 0.45);
+    ppuCtx.quadraticCurveTo(-drawB * 0.52, -drawL * 0.25, 0, -drawL * 0.52);
+    ppuCtx.closePath();
+    ppuCtx.fill();
+    ppuCtx.stroke();
+    ppuCtx.restore();
+  }
+
   function updateBridgeHUD() {
     const b = engine3d.boat, t = engine3d.getDockingTelemetry(), port = engine3d.port;
     $('spd-big').textContent = Math.abs(t.surgeKnots) < 0.15 ? '0.0' : t.surgeKnots.toFixed(1);
     $('spd-big').className = 'spd-big' + (t.surgeKnots < -0.2 ? ' rev' : '');
     $('sway-lbl').textContent = `DÉRIVE ${Math.abs(t.swayKnots).toFixed(1)} nds`;
-    $('sim-wind-row').innerHTML = `<span>VENT ${port.windKnots} nds</span><span>QUAI ${t.distToBerth} m</span>`;
+    const wxIco = (port && port.weatherIcon) || '☀️';
+    $('sim-wind-row').innerHTML = `<span>${wxIco} VENT ${port.windKnots} nds</span><span>QUAI ${t.distToBerth} m</span>`;
     $('sim-hull-fill').style.width = `${Math.max(0, Math.min(100, b.hull))}%`;
     const rd = Math.round(b.rudderDeg);
     $('rudder-deg').textContent = rd === 0 ? '0°' : (rd < 0 ? `${Math.abs(rd)}° BÂB` : `${rd}° TRIB`);
+    renderPilotPPU(t, b);
 
     // Rotate SVG Rudder Angle Dial Needle (-62° .. +62° across semicircular arc)
     const rNeedle = $('rudder-needle');

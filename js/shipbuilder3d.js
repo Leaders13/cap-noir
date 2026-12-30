@@ -15,7 +15,8 @@ import {
   getContainerLineCount,
   createNameplateTexture,
   getGlowSpriteTexture,
-} from './textures3d.js?v=19';
+  getFlagTexture,
+} from './textures3d.js?v=20';
 
 // Shared reusable lightweight geometries
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -236,11 +237,9 @@ function buildLoftedHull({
         const a = baseB + i * 2, b = baseB + i * 2 + 1;
         const c = baseB + (i + 1) * 2 + 1, d = baseB + (i + 1) * 2;
         if (side === 1) {
-          bIdx.push(a, d, c, a, c, b); // outer
-          bIdx.push(a, c, d, a, b, c); // double-sided interior visible!
+          bIdx.push(a, d, c, a, c, b); // single-sided outer winding (DoubleSide material renders interior cleanly without +N/-N cancellation!)
         } else {
           bIdx.push(a, c, d, a, b, c);
-          bIdx.push(a, d, c, a, c, b);
         }
         const ra = baseR + i * 2, rb = baseR + i * 2 + 1;
         const rc = baseR + (i + 1) * 2 + 1, rd = baseR + (i + 1) * 2;
@@ -249,14 +248,14 @@ function buildLoftedHull({
       }
     }
 
-    // Stern taffrail bulwark & cap rail
+    // Stern taffrail bulwark & cap rail (single-sided winding; DoubleSide material renders both sides safely!)
     const sh1 = sheerAt(1);
     const w1 = halfWidthAt(1, 1.0);
     const z1 = zAt(1, 1.0);
     const sb = bPos.length / 3;
     bPos.push(-w1, sh1, z1, w1, sh1, z1, w1, sh1 + bulwarkH, z1, -w1, sh1 + bulwarkH, z1);
     bUv.push(0, 0, 1, 0, 1, 1, 0, 1);
-    bIdx.push(sb, sb + 2, sb + 1, sb, sb + 3, sb + 2, sb, sb + 1, sb + 2, sb, sb + 2, sb + 3);
+    bIdx.push(sb, sb + 1, sb + 2, sb, sb + 2, sb + 3);
 
     const sr = rPos.length / 3;
     rPos.push(-w1 - 0.05, sh1 + bulwarkH + 0.05, z1 + 0.06, w1 + 0.05, sh1 + bulwarkH + 0.05, z1 + 0.06,
@@ -264,12 +263,27 @@ function buildLoftedHull({
     rUv.push(0, 0, 1, 0, 1, 1, 0, 1);
     rIdx.push(sr, sr + 1, sr + 2, sr, sr + 2, sr + 3);
 
+    const sanitizeNormals = (geo) => {
+      geo.computeVertexNormals();
+      const n = geo.attributes.normal;
+      if (!n) return;
+      for (let i = 0; i < n.count; i++) {
+        const nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i);
+        if (!Number.isFinite(nx + ny + nz) || (nx * nx + ny * ny + nz * nz) < 1e-6) {
+          n.setXYZ(i, 0, 1, 0);
+        }
+      }
+      n.needsUpdate = true;
+    };
+
     const bGeo = new THREE.BufferGeometry();
     bGeo.setAttribute('position', new THREE.Float32BufferAttribute(bPos, 3));
     bGeo.setAttribute('uv', new THREE.Float32BufferAttribute(bUv, 2));
     bGeo.setIndex(bIdx);
-    bGeo.computeVertexNormals();
-    const bMesh = new THREE.Mesh(bGeo, hullMat);
+    sanitizeNormals(bGeo);
+    const bulwarkMat = hullMat.clone();
+    bulwarkMat.side = THREE.DoubleSide;
+    const bMesh = new THREE.Mesh(bGeo, bulwarkMat);
     bMesh.castShadow = true;
     bMesh.receiveShadow = true;
     bMesh.name = 'hull_bulwark';
@@ -279,7 +293,7 @@ function buildLoftedHull({
     rGeo.setAttribute('position', new THREE.Float32BufferAttribute(rPos, 3));
     rGeo.setAttribute('uv', new THREE.Float32BufferAttribute(rUv, 2));
     rGeo.setIndex(rIdx);
-    rGeo.computeVertexNormals();
+    sanitizeNormals(rGeo);
     const rMesh = new THREE.Mesh(rGeo, capRailMat);
     rMesh.castShadow = true;
     group.add(rMesh);
@@ -613,7 +627,9 @@ function addSculptedBridge(parent, mats, {
 // ============================================================================
 // MAIN PUBLIC BUILDER: BUILDS ANY OF THE 12 SHIP CLASSES WITH LIVE NAMEPLATES!
 // ============================================================================
-export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP NOIR') {
+export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP NOIR', opts = {}) {
+  const isAI = !!opts.isAI;
+  const flagId = opts.flagId || 'fr';
   const root = new THREE.Group();
   const radars = [];
   const deckPointLights = [];
@@ -738,16 +754,30 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     root.add(bulb);
   }
 
-  // Helper to mount Warm Deck Work Floodlights (gives iconic realistic night deck glow!)
+  // Sculpted Bow Hawsepipes & Stowed Stockless Anchors on Port & Starboard Bows!
+  const ancT = 0.13;
+  const ancZ = -L * (0.5 - ancT);
+  const ancW = hull.halfWidthAt(ancT, 0.72);
+  const ancY = hull.sheerAt(ancT) * 0.58;
+  for (const s of [-1, 1]) {
+    addMesh(root, UNIT_BOX, mats.rubber, [s * (ancW + 0.02), ancY, ancZ], [0.08, 0.42, 0.52], [0, 0, s * 0.14], false);
+    addMesh(root, UNIT_BOX, mats.darkMetal, [s * (ancW + 0.08), ancY - 0.18, ancZ], [0.10, 0.52, 0.16], [0, 0, s * 0.14], false);
+    addMesh(root, UNIT_BOX, mats.darkMetal, [s * (ancW + 0.09), ancY - 0.42, ancZ], [0.11, 0.18, 0.44], [0, 0, s * 0.14], false);
+  }
+
+  // Helper to mount Warm Deck Work Floodlights (Mobile-safe: 0 PointLights on AI ships, max 1 on player ship!)
   function addDeckWorkLight(x, y, z, intensity = 5.5, distance = 12) {
     addMesh(root, UNIT_BOX, mats.glowWarm, [x, y, z], [0.28, 0.14, 0.18], [0, 0, 0], false);
-    addGlowHalo(root, 0xffd27a, [x, y - 0.06, z], 1.8, 0.85);
-    const pl = new THREE.PointLight(0xffb858, intensity, distance, 1.5);
-    pl.position.set(x, y - 0.4, z);
-    pl.userData.baseIntensity = intensity;
-    root.add(pl);
-    deckPointLights.push(pl);
-    return pl;
+    addGlowHalo(root, 0xffd27a, [x, y - 0.06, z], 2.0, 0.85);
+    if (!isAI && deckPointLights.length < 1) {
+      const pl = new THREE.PointLight(0xffb858, intensity, distance, 1.5);
+      pl.position.set(x, y - 0.4, z);
+      pl.userData.baseIntensity = intensity;
+      root.add(pl);
+      deckPointLights.push(pl);
+      return pl;
+    }
+    return null;
   }
 
   // ==========================================================================
@@ -1327,11 +1357,40 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     funnelTips.push({ x: 0, y: deckBaseY + Math.max(5.4, L * 0.22), z: L * 0.37 });
   }
 
+  // 5) Animated Stern Maritime Ensign / Company Flag Staff!
+  const flagGroup = new THREE.Group();
+  const flagSternY = deckBaseY + hullCfg.bulwark + 0.15;
+  flagGroup.position.set(0, flagSternY, L * 0.485);
+  const poleH = Math.max(1.85, L * 0.088);
+  const pole = new THREE.Mesh(UNIT_CYL, mats.white);
+  pole.scale.set(0.032, poleH, 0.032);
+  pole.position.set(0, poleH * 0.46, 0.25);
+  pole.rotation.x = 0.26;
+  flagGroup.add(pole);
+
+  const fW = Math.max(1.05, L * 0.056);
+  const fH = fW * 0.62;
+  const flagGeo = new THREE.PlaneGeometry(fW, fH, 8, 2);
+  flagGeo.translate(fW * 0.5, 0, 0); // anchor left edge at flagpole
+  const flagBasePos = new Float32Array(flagGeo.attributes.position.array);
+  const flagMat = new THREE.MeshStandardMaterial({
+    map: getFlagTexture(flagId),
+    side: THREE.DoubleSide,
+    roughness: 0.72,
+    metalness: 0.04,
+  });
+  const flagMesh = new THREE.Mesh(flagGeo, flagMat);
+  flagMesh.position.set(0, poleH * 0.78, 0.25 + poleH * 0.20);
+  flagMesh.rotation.y = -Math.PI * 0.5; // trails astern (+Z) in the breeze!
+  flagGroup.add(flagMesh);
+  root.add(flagGroup);
+
   // Expose live update hooks on root.userData!
   root.userData = {
     shipClassId: id,
     liveryHex,
     shipName,
+    flagId,
     visualLength: L,
     visualBeam: B,
     radars,
@@ -1345,6 +1404,24 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
       if (nameplateMat.map) nameplateMat.map.dispose();
       nameplateMat.map = createNameplateTexture(newName, 'transparent', '#f8f5ea');
       nameplateMat.needsUpdate = true;
+    },
+    setFlag(newFlagId) {
+      const next = newFlagId || 'fr';
+      if (this.flagId === next) return;
+      this.flagId = next;
+      flagMat.map = getFlagTexture(next);
+      flagMat.needsUpdate = true;
+    },
+    updateFlag(time, windKnots = 10) {
+      const pos = flagGeo.attributes.position.array;
+      const spd = 4.5 + Math.min(18, windKnots) * 0.35;
+      const amp = 0.08 + Math.min(20, windKnots) * 0.008;
+      for (let i = 0; i < pos.length; i += 3) {
+        const bx = flagBasePos[i];
+        const frac = bx / fW;
+        pos[i + 2] = Math.sin(time * spd - frac * 4.8) * amp * frac * fW;
+      }
+      flagGeo.attributes.position.needsUpdate = true;
     },
     updateLighting(mode) {
       // Crisp cinematic golden deck glow without overexposing white superstructure walls!
@@ -1367,6 +1444,8 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     dispose() {
       if (nameplateMat.map) nameplateMat.map.dispose();
       nameplateMat.dispose();
+      flagGeo.dispose();
+      flagMat.dispose();
     },
   };
 

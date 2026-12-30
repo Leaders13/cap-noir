@@ -33,6 +33,95 @@ window.CAP_DATA = (() => {
     { id: 'white',    name: 'Blanc Prestige',hex: '#cbd5e1', rgb: [1.30, 1.30, 1.30] },
   ];
 
+  // Stern Maritime Ensigns / Company Flags selectable in Showroom & Baptism!
+  const SHIP_FLAGS = [
+    { id: 'fr',      label: '🇫🇷 France',   short: 'FR' },
+    { id: 'dz',      label: '🇩🇿 Algérie',  short: 'DZ' },
+    { id: 'ma',      label: '🇲🇦 Maroc',    short: 'MA' },
+    { id: 'tn',      label: '🇹🇳 Tunisie',  short: 'TN' },
+    { id: 'eu',      label: '🇪🇺 Europe',   short: 'EU' },
+    { id: 'capnoir', label: '⚓ Cap Noir',  short: 'CN' },
+  ];
+
+  // Dynamic Varied Port Weather System (Sunny calm days, breezy daylight, golden sunset, clear night, rare storms!)
+  function rollPortWeather(port, isStormContract = false) {
+    const p = port || { region: 'Méditerranée', windKnots: 12, waveScale: 0.5 };
+    const windDir = +(Math.random() * Math.PI * 2).toFixed(2);
+    if (isStormContract) {
+      return {
+        id: 'storm',
+        icon: '⛈️',
+        label: 'Grain & Houle',
+        lightingMode: 2,
+        windKnots: Math.min(30, Math.max(19, Math.round((p.windKnots || 15) + 6 + Math.random() * 4))),
+        windDir,
+        waveScale: +(Math.min(1.05, Math.max(0.76, (p.waveScale || 0.7) * 0.98))).toFixed(2),
+        hasRain: true,
+      };
+    }
+    const sunnyRegion = ['Méditerranée', 'Moyen-Orient', 'Océanie', 'Afrique'].includes(p.region);
+    const roughRegion = ['Europe', 'Asie'].includes(p.region) && (p.windKnots || 12) >= 16;
+    const r = Math.random();
+    if (r < (sunnyRegion ? 0.48 : (roughRegion ? 0.30 : 0.40))) {
+      return {
+        id: 'clear_day',
+        icon: '☀️',
+        label: 'Grand Beau Temps',
+        lightingMode: 1,
+        windKnots: Math.round(4 + Math.random() * 4),
+        windDir,
+        waveScale: +(0.20 + Math.random() * 0.12).toFixed(2),
+        hasRain: false,
+      };
+    }
+    if (r < (sunnyRegion ? 0.74 : (roughRegion ? 0.56 : 0.68))) {
+      return {
+        id: 'sunny_breeze',
+        icon: '🌤️',
+        label: 'Brise Ensoleillée',
+        lightingMode: 1,
+        windKnots: Math.round(9 + Math.random() * 5),
+        windDir,
+        waveScale: +(0.34 + Math.random() * 0.16).toFixed(2),
+        hasRain: false,
+      };
+    }
+    if (r < (sunnyRegion ? 0.91 : 0.84)) {
+      return {
+        id: 'golden_evening',
+        icon: '🌅',
+        label: 'Soirée Dorée',
+        lightingMode: 0,
+        windKnots: Math.round(6 + Math.random() * 6),
+        windDir,
+        waveScale: +(0.28 + Math.random() * 0.16).toFixed(2),
+        hasRain: false,
+      };
+    }
+    if (r < 0.95) {
+      return {
+        id: 'clear_night',
+        icon: '🌙',
+        label: 'Nuit Claire',
+        lightingMode: 2,
+        windKnots: Math.round(5 + Math.random() * 6),
+        windDir,
+        waveScale: +(0.24 + Math.random() * 0.16).toFixed(2),
+        hasRain: false,
+      };
+    }
+    return {
+      id: 'squall',
+      icon: '🌧️',
+      label: 'Averse Côtière',
+      lightingMode: 2,
+      windKnots: Math.round(15 + Math.random() * 6),
+      windDir,
+      waveScale: +(0.62 + Math.random() * 0.20).toFixed(2),
+      hasRain: true,
+    };
+  }
+
   // 28 Iconic World Ports with EXACT REAL GPS Coordinates (lat, lon) + nearest ocean waypoint!
   const PORTS = [
     // --- MÉDITERRANÉE & AFRIQUE DU NORD ---
@@ -1394,6 +1483,7 @@ window.CAP_DATA = (() => {
     STAGES,
     CARGO_TYPES,
     SHIP_LIVERIES,
+    SHIP_FLAGS,
     PORTS,
     SHIP_CLASSES,
     UPGRADES,
@@ -1403,6 +1493,7 @@ window.CAP_DATA = (() => {
     CAREER_GOALS,
     REPAIR_ITEMS,
     getPort,
+    rollPortWeather,
     getPortPhotoKey,
     getPortCardUrl,
     getShipClass,

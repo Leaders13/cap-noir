@@ -28,7 +28,7 @@ function toTex(canvas, { srgb = true, repeat = [1, 1], anisotropy = 4 } = {}) {
 // 1. MARINE PAINTED STEEL HULL (Albedo + Bump + Roughness)
 // ============================================================================
 export function getHullSteelTextures(hexColor = '#1c3352') {
-  const key = 'hull_' + hexColor;
+  const key = 'hull_v20_' + hexColor;
   if (texCache.has(key)) return texCache.get(key);
 
   const W = 512, H = 512;
@@ -36,22 +36,24 @@ export function getHullSteelTextures(hexColor = '#1c3352') {
   const cBump = makeCanvas(W, H), bctx = cBump.getContext('2d');
   const cRough = makeCanvas(W, H), rctx = cRough.getContext('2d');
 
-  // Base hull paint with subtle vertical maritime weathering gradient
+  // Base hull paint with realistic wet lower splash zone & sunlit upper freeboard
   const grad = ctx.createLinearGradient(0, 0, 0, H);
   grad.addColorStop(0.0, hexColor);
-  grad.addColorStop(0.75, hexColor);
-  grad.addColorStop(1.0, '#0c1624');
+  grad.addColorStop(0.72, hexColor);
+  grad.addColorStop(0.88, '#0f1c2d');
+  grad.addColorStop(1.0, '#09121e');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
   bctx.fillStyle = '#808080';
   bctx.fillRect(0, 0, W, H);
 
-  // Satin marine paint roughness (wetter & shinier near lower waterline)
+  // Satin marine paint roughness (glossy wet splash zone near waterline!)
   const rGrad = rctx.createLinearGradient(0, 0, 0, H);
-  rGrad.addColorStop(0.0, '#787878');
-  rGrad.addColorStop(0.72, '#6c6c6c');
-  rGrad.addColorStop(1.0, '#323232'); // wet splash zone sheen!
+  rGrad.addColorStop(0.0, '#727272');
+  rGrad.addColorStop(0.68, '#666666');
+  rGrad.addColorStop(0.86, '#343434');
+  rGrad.addColorStop(1.0, '#1e1e1e');
   rctx.fillStyle = rGrad;
   rctx.fillRect(0, 0, W, H);
 
@@ -60,17 +62,16 @@ export function getHullSteelTextures(hexColor = '#1c3352') {
   const rh = H / rows, cw = W / cols;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const shade = ((r * 13 + c * 7) % 11 - 5) * 2.2;
+      const shade = ((r * 13 + c * 7) % 11 - 5) * 2.0;
       ctx.fillStyle = shade > 0 ? `rgba(255,255,255,${shade / 255})` : `rgba(0,0,0,${-shade / 255})`;
       ctx.fillRect(c * cw, r * rh, cw, rh);
 
-      // Weld seam highlight/shadow
-      ctx.strokeStyle = 'rgba(0,0,0,0.16)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+      ctx.lineWidth = 1.4;
       ctx.strokeRect(c * cw + 0.5, r * rh + 0.5, cw - 1, rh - 1);
 
-      bctx.strokeStyle = '#5a5a5a';
-      bctx.lineWidth = 2;
+      bctx.strokeStyle = '#5c5c5c';
+      bctx.lineWidth = 1.8;
       bctx.strokeRect(c * cw + 1, r * rh + 1, cw - 2, rh - 2);
       bctx.strokeStyle = '#9a9a9a';
       bctx.lineWidth = 1;
@@ -81,41 +82,51 @@ export function getHullSteelTextures(hexColor = '#1c3352') {
     }
   }
 
-  // Crisp upper sheer accent pinstripe
-  ctx.fillStyle = 'rgba(244, 248, 252, 0.88)';
-  ctx.fillRect(0, 14, W, 6);
+  // Crisp upper sheer accent pinstripe + secondary boot stripe
+  ctx.fillStyle = 'rgba(246, 250, 255, 0.90)';
+  ctx.fillRect(0, 14, W, 5);
+  ctx.fillStyle = 'rgba(240, 246, 252, 0.24)';
+  ctx.fillRect(0, H * 0.84, W, 4);
 
-  // Subtle realistic sea-salt & rust streaks under scuppers
-  for (let i = 0; i < 18; i++) {
+  // Realistic anchor-wash, scupper salt & subtle marine rust streaks
+  for (let i = 0; i < 22; i++) {
     const sx = ((i * 67 + 23) % W);
-    const len = 35 + ((i * 41) % 95);
-    const sg = ctx.createLinearGradient(sx, 26, sx, 26 + len);
-    sg.addColorStop(0, i % 3 === 0 ? 'rgba(130,62,28,0.28)' : 'rgba(215,228,240,0.14)');
+    const len = 32 + ((i * 41) % 90);
+    const sg = ctx.createLinearGradient(sx, 24, sx, 24 + len);
+    sg.addColorStop(0, i % 3 === 0 ? 'rgba(136,64,28,0.24)' : 'rgba(220,234,246,0.14)');
     sg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = sg;
-    ctx.fillRect(sx - 2, 26, 4 + (i % 3), len);
+    ctx.fillRect(sx - 2, 24, 3 + (i % 3), len);
   }
 
-  // Subtle salt-spray & micro-roughness grain
+  // Fine salt-spray & micro-roughness grain
   for (let i = 0; i < 1400; i++) {
     const x = (i * 197) % W, y = (i * 313) % H;
     const v = (i % 2 === 0) ? 255 : 0;
-    ctx.fillStyle = `rgba(${v},${v},${v},0.025)`;
+    ctx.fillStyle = `rgba(${v},${v},${v},0.024)`;
     ctx.fillRect(x, y, 2, 2);
-    rctx.fillStyle = `rgba(${v},${v},${v},0.06)`;
+    rctx.fillStyle = `rgba(${v},${v},${v},0.055)`;
     rctx.fillRect(x, y, 3, 3);
   }
 
-  // White draft marks & Plimsoll circle near lower midship
-  ctx.strokeStyle = 'rgba(240,246,252,0.72)';
-  ctx.lineWidth = 2.5;
+  // White Plimsoll load-line circle + authentic metric draft marks (14M / 12M / 10M)
+  ctx.strokeStyle = 'rgba(244,248,255,0.78)';
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
-  ctx.arc(W * 0.5, H * 0.78, 12, 0, Math.PI * 2);
+  ctx.arc(W * 0.5, H * 0.78, 11, 0, Math.PI * 2);
   ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(W * 0.5 - 20, H * 0.78);
-  ctx.lineTo(W * 0.5 + 20, H * 0.78);
+  ctx.moveTo(W * 0.5 - 19, H * 0.78);
+  ctx.lineTo(W * 0.5 + 19, H * 0.78);
   ctx.stroke();
+
+  ctx.fillStyle = 'rgba(244,248,255,0.76)';
+  ctx.font = 'bold 11px monospace';
+  ctx.textAlign = 'center';
+  for (const [label, yFrac] of [['14M', 0.62], ['12M', 0.72], ['10M', 0.82], ['8M', 0.91]]) {
+    ctx.fillText(label, W * 0.14, H * yFrac);
+    ctx.fillText(label, W * 0.86, H * yFrac);
+  }
 
   const res = {
     map: toTex(cMap, { srgb: true, repeat: [2, 1] }),
@@ -1190,4 +1201,155 @@ export function getCathedralStripedTextures() {
   texCache.set('cath_striped', map);
   return map;
 }
+
+// ============================================================================
+// 16. MARITIME COMPANY STERN FLAGS (FR, DZ, MA, TN, EU, CAP NOIR!)
+// ============================================================================
+export function getFlagTexture(flagId = 'fr') {
+  const key = 'flag_v20_' + (flagId || 'fr');
+  if (texCache.has(key)) return texCache.get(key);
+  const W = 256, H = 160;
+  const c = makeCanvas(W, H), ctx = c.getContext('2d');
+
+  if (flagId === 'dz') {
+    ctx.fillStyle = '#006633';
+    ctx.fillRect(0, 0, W * 0.5, H);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(W * 0.5, 0, W * 0.5, H);
+    // Red crescent & star
+    ctx.fillStyle = '#d21034';
+    ctx.beginPath();
+    ctx.arc(W * 0.5, H * 0.5, 36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(W * 0.5 + 11, H * 0.5, 29, 0, Math.PI * 2);
+    ctx.fill();
+    // Clip green half inside crescent hole on left side
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W * 0.5, H);
+    ctx.clip();
+    ctx.fillStyle = '#006633';
+    ctx.beginPath();
+    ctx.arc(W * 0.5 + 11, H * 0.5, 29, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // Star
+    ctx.fillStyle = '#d21034';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? 15 : 6.2;
+      const a = -Math.PI * 0.5 + (i * Math.PI) / 5;
+      const px = W * 0.5 + 16 + Math.cos(a) * r;
+      const py = H * 0.5 + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  } else if (flagId === 'ma') {
+    ctx.fillStyle = '#c1272d';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#006233';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    const pts = [];
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI * 0.5 + (i * 2 * Math.PI) / 5;
+      pts.push([W * 0.5 + Math.cos(a) * 34, H * 0.5 + Math.sin(a) * 34]);
+    }
+    const order = [0, 2, 4, 1, 3, 0];
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (const idx of order) ctx.lineTo(pts[idx][0], pts[idx][1]);
+    ctx.stroke();
+  } else if (flagId === 'tn') {
+    ctx.fillStyle = '#e70013';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(W * 0.5, H * 0.5, 42, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e70013';
+    ctx.beginPath(); ctx.arc(W * 0.5, H * 0.5, 29, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(W * 0.5 + 8, H * 0.5, 23, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e70013';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? 12 : 5;
+      const a = -Math.PI * 0.5 + (i * Math.PI) / 5;
+      const px = W * 0.5 + 12 + Math.cos(a) * r;
+      const py = H * 0.5 + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.fill();
+  } else if (flagId === 'eu') {
+    ctx.fillStyle = '#003399';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#ffcc00';
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI * 2) / 12;
+      const cx = W * 0.5 + Math.cos(a) * 44;
+      const cy = H * 0.5 + Math.sin(a) * 44;
+      ctx.beginPath(); ctx.arc(cx, cy, 5.2, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (flagId === 'capnoir') {
+    ctx.fillStyle = '#0b192c';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(0, 14, W, 8);
+    ctx.fillRect(0, H - 22, W, 8);
+    ctx.strokeStyle = '#ffd36e';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.5, 42); ctx.lineTo(W * 0.5, 118);
+    ctx.moveTo(W * 0.5 - 22, 62); ctx.lineTo(W * 0.5 + 22, 62);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(W * 0.5, 96, 26, 0.25, Math.PI - 0.25);
+    ctx.stroke();
+  } else {
+    // France Tricolore
+    ctx.fillStyle = '#002395';
+    ctx.fillRect(0, 0, W / 3, H);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(W / 3, 0, W / 3, H);
+    ctx.fillStyle = '#ed2939';
+    ctx.fillRect((2 * W) / 3, 0, W / 3, H);
+  }
+
+  // Subtle woven fabric shading
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, 'rgba(255,255,255,0.12)');
+  g.addColorStop(0.5, 'rgba(0,0,0,0.04)');
+  g.addColorStop(1, 'rgba(0,0,0,0.14)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  texCache.set(key, tex);
+  return tex;
+}
+
+// ============================================================================
+// 17. WARM HARBOR APRON LIGHT POOL (Zero-PointLight Mobile GPU Floodlight!)
+// ============================================================================
+export function getLightPoolTexture() {
+  if (texCache.has('light_pool_v20')) return texCache.get('light_pool_v20');
+  const S = 256;
+  const c = makeCanvas(S, S), ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(S * 0.5, S * 0.5, 4, S * 0.5, S * 0.5, S * 0.5);
+  g.addColorStop(0.0, 'rgba(255, 224, 152, 0.85)');
+  g.addColorStop(0.35, 'rgba(255, 198, 108, 0.42)');
+  g.addColorStop(0.70, 'rgba(240, 168, 72, 0.14)');
+  g.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  texCache.set('light_pool_v20', tex);
+  return tex;
+}
+
 
