@@ -1,0 +1,886 @@
+// ============================================================================
+// CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
+// ============================================================================
+(() => {
+  'use strict';
+
+  const D = window.CAP_DATA;
+  const Audio = window.CAP_AUDIO;
+  const $ = (id) => document.getElementById(id);
+
+  // =========================================================================
+  // 1. STATE & INSTANCES
+  // =========================================================================
+  let company = D.loadCompany();
+  let activeScreen = 'hq'; // 'hq' | 'sim'
+  let activeTab = company.fleet.length === 0 ? 'shipyard' : 'fleet';
+  let selectedPortId = company.homePortId || 'brest';
+  let pendingArrivalShipUid = null;
+  let syncEngines = true;
+  let activeSimMission = null; // { shipUid, contract, freePractice }
+  let uiRefreshAcc = 0;
+
+  const worldMap = new window.CAP_WORLDMAP(
+    $('world-map'),
+    (portId) => {
+      selectedPortId = portId;
+      ensurePortContracts(portId);
+      if (activeTab === 'rivals' || activeTab === 'shipyard') setTab('contracts');
+      else renderDrawer();
+    },
+    (shipUid) => {
+      const sh = company.fleet.find((s) => s.uid === shipUid);
+      if (!sh) return;
+      company.selectedShipUid = shipUid;
+      if (sh.status === 'arrived') openArrivalModal(sh.uid);
+      else {
+        selectedPortId = sh.portId;
+        setTab('fleet');
+      }
+    }
+  );
+  worldMap.selectedPortId = selectedPortId;
+
+  const engine3d = new window.CAP_ENGINE($('gl'), {
+    onDamage: () => {
+      const fl = $('damage-flash');
+      fl.style.opacity = '1';
+      setTimeout(() => { fl.style.opacity = '0'; }, 240);
+    },
+  });
+  engine3d.stage = company.stage || 6;
+
+  function ensurePortContracts(portId) {
+    if (!company.contractsByPort[portId] || company.contractsByPort[portId].length < 3) {
+      company.contractsByPort[portId] = D.generateContractsForPort(portId, 6);
+    }
+  }
+  D.PORTS.forEach((p) => ensurePortContracts(p.id));
+
+  function fmtEuro(n) {
+    return Math.round(n).toLocaleString('fr-FR') + ' €';
+  }
+
+  // =========================================================================
+  // 2. WORLD SIMULATION TICK (Player Transits + Live Competing AI Companies!)
+  // =========================================================================
+  function tickWorld(dt) {
+    const scaledDt = dt * (company.timeScale || 1);
+    let stateChanged = false;
+
+    // 1) Advance player ships sailing across oceans
+    for (const ship of company.fleet) {
+      if (ship.status === 'sailing' && ship.contract) {
+        const sc = D.getShipClass(ship.classId);
+        const speedBonus = 0.75 + sc.maxKnots / 24;
+        ship.progress += (scaledDt * speedBonus) / Math.max(8, ship.contract.transitSec);
+        if (ship.progress >= 1) {
+          ship.progress = 1;
+          ship.status = 'arrived';
+          ship.portId = ship.contract.to;
+          stateChanged = true;
+          Audio.playBell();
+          // Auto-open arrival modal if currently on HQ and no modal open
+          if (activeScreen === 'hq' && !$('arrival-modal').classList.contains('open')) {
+            openArrivalModal(ship.uid);
+          }
+        }
+      }
+    }
+
+    // 2) Advance Competing AI Shipping Corporations live on the map!
+    for (const rival of (company.rivals || [])) {
+      for (const rs of rival.ships) {
+        rs.progress += scaledDt * rs.speed;
+        if (rs.progress >= 1) {
+          // Rival completed a contract! Earn cash & pick next world port
+          rs.progress = 0;
+          const prevTo = rs.to;
+          rs.from = prevTo;
+          const others = D.PORTS.filter((p) => p.id !== prevTo);
+          rs.to = others[Math.floor(Math.random() * others.length)].id;
+          rival.cash += Math.round(650 + Math.random() * 1400);
+          // Occasional rival fleet expansion!
+          if (rival.cash > rival.fleetCount * 22000 && rival.fleetCount < 14) {
+            rival.fleetCount += 1;
+          }
+        }
+      }
+    }
+
+    if (stateChanged) {
+      D.saveCompany(company);
+      renderHQTop();
+      renderDrawer();
+    }
+  }
+
+  // =========================================================================
+  // 3. HQ RENDERING (Top Bar, Arrival Strip, Fleet / Contracts / Shipyard / Rivals)
+  // =========================================================================
+  function getRankings() {
+    const entries = [
+      {
+        isPlayer: true,
+        name: company.companyName,
+        specialty: `${company.fleet.length} navire${company.fleet.length > 1 ? 's' : ''} · ${company.completedContracts} contrats`,
+        color: '#ffd366',
+        val: D.companyValuation(company),
+        fleetCount: company.fleet.length,
+      },
+      ...(company.rivals || []).map((r) => ({
+        isPlayer: false,
+        name: r.name,
+        specialty: r.specialty,
+        color: r.color,
+        val: Math.round(r.cash + r.fleetCount * 11000),
+        fleetCount: r.fleetCount,
+      })),
+    ];
+    entries.sort((a, b) => b.val - a.val);
+    return entries;
+  }
+
+  function renderHQTop() {
+    $('hq-cash').textContent = fmtEuro(company.cash);
+    const ranks = getRankings();
+    const myRank = ranks.findIndex((e) => e.isPlayer) + 1;
+    $('hq-rank').textContent = `#${myRank} / ${ranks.length}`;
+    $('btn-speed').textContent = `${company.timeScale}×`;
+
+    const arrived = company.fleet.find((s) => s.status === 'arrived');
+    const strip = $('arrival-strip');
+    if (arrived && arrived.contract) {
+      const dest = D.getPort(arrived.contract.to);
+      $('arrival-text').textContent = `⚓ ${arrived.name} arrivé devant ${dest.name}`;
+      strip.classList.add('show');
+      strip.onclick = () => openArrivalModal(arrived.uid);
+    } else {
+      strip.classList.remove('show');
+    }
+
+    const sailingCount = company.fleet.filter((s) => s.status === 'sailing').length;
+    $('market-pill').textContent = sailingCount > 0
+      ? `🌍 ${sailingCount} navire${sailingCount > 1 ? 's' : ''} en transit · 4 compagnies concurrentes actives`
+      : `🌍 ${company.marketEvent ? company.marketEvent.title : 'Marché mondial actif'} · 4 concurrents en mer`;
+  }
+
+  function setTab(tab) {
+    activeTab = tab;
+    $('hq-drawer').classList.remove('collapsed');
+    $('btn-collapse').textContent = '▾';
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    renderDrawer();
+  }
+
+  function renderDrawer() {
+    const body = $('drawer-body');
+    body.innerHTML = '';
+
+    if (activeTab === 'fleet') renderFleetTab(body);
+    else if (activeTab === 'contracts') renderContractsTab(body);
+    else if (activeTab === 'shipyard') renderShipyardTab(body);
+    else renderRivalsTab(body);
+  }
+
+  function renderFleetTab(body) {
+    if (company.fleet.length === 0) {
+      const c = document.createElement('div');
+      c.className = 'hq-card starter';
+      c.innerHTML = `
+        <div class="card-title">Aucun navire dans votre flotte</div>
+        <div class="card-sub">Vous disposez de <strong>${fmtEuro(company.cash)}</strong>. Rendez-vous au <strong>Chantier</strong> pour acheter votre premier bateau et signer des contrats mondiaux.</div>
+        <div class="card-actions"><button class="btn-primary" type="button" id="go-buy-first">Aller au Chantier →</button></div>
+      `;
+      body.appendChild(c);
+      c.querySelector('#go-buy-first').onclick = () => setTab('shipyard');
+      return;
+    }
+
+    for (const ship of company.fleet) {
+      const sc = D.getShipClass(ship.classId);
+      const curPort = D.getPort(ship.portId);
+      const card = document.createElement('div');
+      card.className = 'hq-card' + (ship.status === 'arrived' ? ' highlight' : '');
+
+      let statusBadge = '<span class="badge blue">AU PORT</span>';
+      let bodyExtra = `<div class="card-sub">📍 ${curPort.name} · Coque ${Math.round(ship.hull)} % · ${sc.capacityLabel}</div>`;
+      let actionsHtml = '';
+
+      if (ship.status === 'sailing' && ship.contract) {
+        const dest = D.getPort(ship.contract.to);
+        const pct = Math.min(100, Math.round(ship.progress * 100));
+        statusBadge = `<span class="badge gold">EN MER ${pct}%</span>`;
+        bodyExtra = `
+          <div class="card-sub">🧭 ${D.getPort(ship.contract.from).name.split('·')[0]} → <strong>${dest.name}</strong> (${ship.contract.title})</div>
+          <div class="prog-bar"><div class="prog-fill" style="width:${pct}%"></div></div>
+        `;
+        actionsHtml = `<div class="card-actions"><button class="btn-secondary" data-act="focus" type="button">Suivre sur la carte</button></div>`;
+      } else if (ship.status === 'arrived' && ship.contract) {
+        const dest = D.getPort(ship.contract.to);
+        statusBadge = '<span class="badge green">ARRIVÉ !</span>';
+        bodyExtra = `<div class="card-sub">⚓ Devant <strong>${dest.name}</strong> — Choisissez : pilote payant ou manœuvre manuelle 3D !</div>`;
+        actionsHtml = `<div class="card-actions"><button class="btn-emerald" data-act="arrive" type="button">⚓ Choisir accostage</button></div>`;
+      } else {
+        const repairCost = ship.hull < 99 ? Math.round((100 - ship.hull) * 8) : 0;
+        actionsHtml = `
+          <div class="card-actions">
+            <button class="btn-primary" data-act="contracts" type="button">Contrats (${curPort.name.split('·')[0].trim()})</button>
+            <button class="btn-secondary" data-act="practice" type="button">Manœuvre 3D</button>
+            ${repairCost > 0 ? `<button class="btn-secondary" data-act="repair" type="button">Réparer (${repairCost}€)</button>` : ''}
+          </div>
+        `;
+      }
+
+      card.innerHTML = `
+        <div class="card-row">
+          <div>
+            <div class="card-title">${ship.name}</div>
+            <div class="card-sub">${sc.name} · ${sc.twinScrew ? 'Bimoteur' : 'Monomoteur'}${sc.hasSternThruster ? ' · Prop. AV+AR' : ' · Prop. AV'}</div>
+          </div>
+          ${statusBadge}
+        </div>
+        ${bodyExtra}
+        ${actionsHtml}
+      `;
+      body.appendChild(card);
+
+      const bind = (sel, fn) => { const el = card.querySelector(sel); if (el) el.onclick = fn; };
+      bind('[data-act="arrive"]', () => openArrivalModal(ship.uid));
+      bind('[data-act="contracts"]', () => {
+        company.selectedShipUid = ship.uid;
+        selectedPortId = ship.portId;
+        worldMap.selectedPortId = ship.portId;
+        worldMap.focusOn(curPort.x, curPort.y);
+        setTab('contracts');
+      });
+      bind('[data-act="practice"]', () => launch3DManoeuvre(ship, null, curPort, true));
+      bind('[data-act="focus"]', () => {
+        const pB = D.getPort(ship.contract.to);
+        worldMap.focusOn(pB.x, pB.y, 2.2);
+      });
+      bind('[data-act="repair"]', () => {
+        const rc = Math.round((100 - ship.hull) * 8);
+        if (company.cash >= rc) {
+          company.cash -= rc; ship.hull = 100; D.saveCompany(company); renderHQTop(); renderDrawer();
+        }
+      });
+    }
+  }
+
+  function renderContractsTab(body) {
+    // Port selector strip
+    const strip = document.createElement('div');
+    strip.className = 'port-chips';
+    for (const p of D.PORTS) {
+      const hasIdle = company.fleet.some((s) => s.status === 'idle' && s.portId === p.id);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'port-chip' + (p.id === selectedPortId ? ' active' : '');
+      b.textContent = (hasIdle ? '🚢 ' : '') + p.name.split('·')[0].trim();
+      b.onclick = () => {
+        selectedPortId = p.id;
+        worldMap.selectedPortId = p.id;
+        worldMap.focusOn(p.x, p.y);
+        ensurePortContracts(p.id);
+        renderDrawer();
+      };
+      strip.appendChild(b);
+    }
+    body.appendChild(strip);
+
+    ensurePortContracts(selectedPortId);
+    const origin = D.getPort(selectedPortId);
+    const idleHere = company.fleet.filter((s) => s.status === 'idle' && s.portId === selectedPortId);
+
+    // Header info
+    const head = document.createElement('div');
+    head.className = 'card-row';
+    head.innerHTML = `<span class="card-sub"><strong>${origin.name}</strong> (${origin.region})</span><button class="port-chip" id="btn-refresh-c" type="button">↻ Nouvelles offres</button>`;
+    body.appendChild(head);
+    head.querySelector('#btn-refresh-c').onclick = () => {
+      company.contractsByPort[selectedPortId] = D.generateContractsForPort(selectedPortId, 6);
+      D.saveCompany(company);
+      renderDrawer();
+    };
+
+    const contracts = company.contractsByPort[selectedPortId] || [];
+    for (const c of contracts) {
+      const dest = D.getPort(c.to);
+      const cm = D.CARGO_TYPES[c.cargoType];
+      // Find a compatible idle ship at this port
+      const compatShip = idleHere.find((s) => D.getShipClass(s.classId).cargos.includes(c.cargoType));
+      const card = document.createElement('div');
+      card.className = 'hq-card';
+      card.innerHTML = `
+        <div class="card-row">
+          <div class="card-title">${cm.icon} ${c.title}</div>
+          <span class="badge green">+${fmtEuro(c.reward)}</span>
+        </div>
+        <div class="card-sub">Vers <strong>${dest.name}</strong> · ${c.distNm} nm · ~${c.transitSec}s · Carburant -${fmtEuro(c.fuelCost)}</div>
+        <div class="card-row">
+          <span class="badge" style="color:${cm.color};">${cm.label}</span>
+          <span class="card-sub">Pilote port : ${fmtEuro(c.pilotFee)} (ou 0 € manuel)</span>
+        </div>
+        <div class="card-actions">
+          ${compatShip
+            ? `<button class="btn-primary" data-sign="${c.id}" type="button">Signer · ${compatShip.name}</button>`
+            : `<button class="btn-secondary" disabled type="button">${idleHere.length === 0 ? 'Aucun navire dispo ici' : `Requiert navire ${cm.label}`}</button>`}
+        </div>
+      `;
+      body.appendChild(card);
+
+      const signBtn = card.querySelector(`[data-sign="${c.id}"]`);
+      if (signBtn && compatShip) {
+        signBtn.onclick = () => {
+          Audio.init();
+          Audio.playHorn(D.getShipClass(compatShip.classId).hornFreq, 1.0);
+          company.cash = Math.max(0, company.cash - c.fuelCost);
+          compatShip.status = 'sailing';
+          compatShip.contract = c;
+          compatShip.progress = 0;
+          company.contractsByPort[selectedPortId] = contracts.filter((x) => x.id !== c.id);
+          ensurePortContracts(selectedPortId);
+          D.saveCompany(company);
+          worldMap.focusOn((origin.x + dest.x) * 0.5, (origin.y + dest.y) * 0.5);
+          renderHQTop();
+          setTab('fleet');
+        };
+      }
+    }
+  }
+
+  function renderShipyardTab(body) {
+    // Port selector strip so player can choose Marseille, Alger, Brest, etc. for delivery!
+    const strip = document.createElement('div');
+    strip.className = 'port-chips';
+    for (const p of D.PORTS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'port-chip' + (p.id === selectedPortId ? ' active' : '');
+      b.textContent = p.name.split('·')[0].trim();
+      b.onclick = () => {
+        selectedPortId = p.id;
+        worldMap.selectedPortId = p.id;
+        worldMap.focusOn(p.x, p.y);
+        renderDrawer();
+      };
+      strip.appendChild(b);
+    }
+    body.appendChild(strip);
+
+    if (company.fleet.length === 0) {
+      const intro = document.createElement('div');
+      intro.className = 'hq-card starter';
+      intro.innerHTML = `
+        <div class="card-title">⚓ Lancez votre compagnie maritime !</div>
+        <div class="card-sub">Vous démarrez avec <strong>${fmtEuro(company.cash)}</strong>. Choisissez votre port de livraison (ex. <strong>Marseille</strong> ou <strong>Alger</strong>), achetez votre premier navire, puis signez des contrats mondiaux !</div>
+      `;
+      body.appendChild(intro);
+    }
+
+    for (const sc of D.SHIP_CLASSES) {
+      const canBuy = company.cash >= sc.price;
+      const cargosTxt = sc.cargos.map((k) => `${D.CARGO_TYPES[k].icon} ${D.CARGO_TYPES[k].label.split(' ')[0]}`).join(' · ');
+      const card = document.createElement('div');
+      card.className = 'hq-card';
+      card.innerHTML = `
+        <div class="card-row">
+          <div>
+            <div class="card-title">${sc.name}</div>
+            <div class="card-sub">${sc.role} · ${sc.capacityLabel}</div>
+          </div>
+          <span class="badge ${canBuy ? 'gold' : ''}">${fmtEuro(sc.price)}</span>
+        </div>
+        <div class="card-sub">${sc.desc}</div>
+        <div class="card-row" style="flex-wrap:wrap;gap:4px;">
+          <span class="badge blue">${sc.twinScrew ? '⚙️ Bimoteur Bâb/Trib' : '⚙️ Monomoteur'}</span>
+          <span class="badge">${sc.hasSternThruster ? '💨 Prop. AV + AR' : '💨 Prop. Étrave'}</span>
+          <span class="badge">${sc.maxKnots} nds</span>
+        </div>
+        <div class="card-sub" style="font-size:10.5px;">Cargaisons : ${cargosTxt}</div>
+        <div class="card-actions">
+          <button class="btn-primary" data-buy="${sc.id}" ${canBuy ? '' : 'disabled'} type="button">
+            ${canBuy ? `Acheter à ${D.getPort(selectedPortId).name.split('·')[0].trim()}` : `Manque ${fmtEuro(sc.price - company.cash)}`}
+          </button>
+        </div>
+      `;
+      body.appendChild(card);
+
+      const buyBtn = card.querySelector(`[data-buy="${sc.id}"]`);
+      if (buyBtn && canBuy) {
+        buyBtn.onclick = () => {
+          Audio.init();
+          Audio.playBell();
+          company.cash -= sc.price;
+          const sameCount = company.fleet.filter((s) => s.classId === sc.id).length;
+          const newShip = {
+            uid: 'ship_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+            classId: sc.id,
+            name: sameCount === 0 ? sc.defaultShipName : `${sc.defaultShipName} ${sameCount + 1}`,
+            portId: selectedPortId,
+            hull: 100,
+            status: 'idle',
+            contract: null,
+            progress: 0,
+            trips: 0,
+          };
+          company.fleet.push(newShip);
+          company.selectedShipUid = newShip.uid;
+          ensurePortContracts(selectedPortId);
+          D.saveCompany(company);
+          renderHQTop();
+          setTab('contracts');
+        };
+      }
+    }
+  }
+
+  function renderRivalsTab(body) {
+    const ranks = getRankings();
+    ranks.forEach((r, idx) => {
+      const card = document.createElement('div');
+      card.className = 'hq-card' + (r.isPlayer ? ' highlight' : '');
+      card.innerHTML = `
+        <div class="card-row">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="badge ${idx === 0 ? 'gold' : ''}">#${idx + 1}</span>
+            <div>
+              <div class="card-title" style="color:${r.isPlayer ? '#6ee7b7' : '#fff'}">${r.name}</div>
+              <div class="card-sub"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${r.color};margin-right:5px;"></span>${r.specialty} · ${r.fleetCount} navires</div>
+            </div>
+          </div>
+          <span class="badge ${r.isPlayer ? 'green' : 'blue'}">${fmtEuro(r.val)}</span>
+        </div>
+      `;
+      body.appendChild(card);
+    });
+
+    const resetRow = document.createElement('div');
+    resetRow.style.marginTop = '4px';
+    resetRow.innerHTML = `<button id="btn-reset-save" class="btn-secondary" style="width:100%;" type="button">Réinitialiser la compagnie (Nouvelle partie)</button>`;
+    body.appendChild(resetRow);
+    resetRow.querySelector('#btn-reset-save').onclick = () => {
+      if (confirm('Recommencer une nouvelle compagnie avec 4 500 € ?')) {
+        company = D.createFreshCompany();
+        D.saveCompany(company);
+        D.PORTS.forEach((p) => ensurePortContracts(p.id));
+        renderHQTop();
+        setTab('shipyard');
+      }
+    };
+  }
+
+  // =========================================================================
+  // 4. PORT ARRIVAL MODAL (PAID PILOT vs MANUAL 3D SHIP-HANDLING!)
+  // =========================================================================
+  function openArrivalModal(shipUid) {
+    const ship = company.fleet.find((s) => s.uid === shipUid);
+    if (!ship || !ship.contract) return;
+    pendingArrivalShipUid = shipUid;
+    const c = ship.contract, dest = D.getPort(c.to), sc = D.getShipClass(ship.classId);
+    const manualBonus = Math.round(c.reward * 0.25);
+
+    $('arr-port-title').textContent = dest.name;
+    $('arr-ship-sub').textContent = `${ship.name} (${sc.name}) · ${c.title}`;
+    $('arr-reward').textContent = `+${fmtEuro(c.reward)}`;
+    $('arr-weather').textContent = `Vent ${dest.windKnots} nds · Houle ${dest.waveScale.toFixed(1)}m`;
+    $('arr-manual-sub').textContent = `0 € de frais + Prime Capitaine +${fmtEuro(manualBonus)} !`;
+    $('arr-pilot-sub').textContent = `Accostage auto sans risque (-${fmtEuro(c.pilotFee)} de pilotage)`;
+    $('arrival-modal').classList.add('open');
+  }
+
+  $('btn-arr-later').onclick = () => $('arrival-modal').classList.remove('open');
+
+  $('btn-choose-pilot').onclick = () => {
+    const ship = company.fleet.find((s) => s.uid === pendingArrivalShipUid);
+    if (!ship || !ship.contract) return;
+    const c = ship.contract;
+    const net = Math.max(0, c.reward - c.pilotFee);
+    company.cash += net;
+    company.totalEarnings += net;
+    company.completedContracts += 1;
+    ship.portId = c.to;
+    ship.status = 'idle';
+    ship.contract = null;
+    ship.progress = 0;
+    ship.trips += 1;
+    selectedPortId = ship.portId;
+    ensurePortContracts(ship.portId);
+    D.saveCompany(company);
+    $('arrival-modal').classList.remove('open');
+    Audio.playBell();
+    renderHQTop();
+    renderDrawer();
+  };
+
+  $('btn-choose-manual').onclick = () => {
+    const ship = company.fleet.find((s) => s.uid === pendingArrivalShipUid);
+    if (!ship || !ship.contract) return;
+    $('arrival-modal').classList.remove('open');
+    launch3DManoeuvre(ship, ship.contract, D.getPort(ship.contract.to), false);
+  };
+
+  // =========================================================================
+  // 5. 3D BRIDGE SIMULATOR LAUNCH, PRO CONTROLS & DEBRIEF
+  // =========================================================================
+  function launch3DManoeuvre(ship, contract, port, freePractice = false) {
+    Audio.init();
+    const sc = D.getShipClass(ship.classId);
+    activeSimMission = { shipUid: ship.uid, contract, port, freePractice };
+    activeScreen = 'sim';
+    $('hq-screen').classList.remove('active');
+    $('sim-screen').classList.add('active');
+    $('debrief-modal').classList.remove('open');
+    $('fx-drawer').classList.remove('open');
+
+    // Configure Bridge Console for this Ship Class!
+    $('sim-ship-name').textContent = `${ship.name} · ${sc.name}`;
+    $('sim-port-name').textContent = `${port.name} · ${port.berthLabel}`;
+    $('col-stbd').style.display = sc.twinScrew ? 'flex' : 'none';
+    $('lbl-eng-p').textContent = sc.twinScrew ? 'BÂB' : 'MOTEUR';
+    $('btn-sync').style.display = sc.twinScrew ? 'inline-block' : 'none';
+    syncEngines = true;
+    $('btn-sync').textContent = 'SYNC ON';
+    $('btn-sync').classList.remove('off');
+
+    // Enable/Disable Stern Thruster buttons based on real ship equipment
+    $('th-stern-l').disabled = !sc.hasSternThruster;
+    $('th-stern-r').disabled = !sc.hasSternThruster;
+    $('stern-th-tag').textContent = sc.hasSternThruster ? 'AR' : 'N/A';
+
+    engine3d.stage = company.stage || 6;
+    engine3d.startDockingSession({ ship, shipClass: sc, port, contract });
+    updateBridgeControlsUI();
+    Audio.playHorn(sc.hornFreq, 1.3);
+  }
+
+  function exit3DToMap() {
+    engine3d.stopSession();
+    activeScreen = 'hq';
+    $('sim-screen').classList.remove('active');
+    $('debrief-modal').classList.remove('open');
+    $('hq-screen').classList.add('active');
+    renderHQTop();
+    renderDrawer();
+  }
+
+  $('btn-exit-sim').onclick = exit3DToMap;
+  $('btn-deb-return').onclick = exit3DToMap;
+
+  $('btn-quick3d').onclick = () => {
+    const sh = company.fleet[0] || { uid: 'demo', classId: 'container', name: 'BRETAGNE EXPRESS (DÉMO)', hull: 100, portId: selectedPortId };
+    launch3DManoeuvre(sh, null, D.getPort(selectedPortId), true);
+  };
+
+  // --- Camera Toggle (3D Chase vs Overhead Drone Quay View) ---
+  $('btn-cam').onclick = () => {
+    engine3d.cameraMode = engine3d.cameraMode === 'chase' ? 'drone' : 'chase';
+    $('btn-cam').textContent = engine3d.cameraMode === 'chase' ? 'CAM 3D' : 'CAM QUAI';
+  };
+
+  // --- FX Stage 1/6 -> 6/6 Switcher ---
+  let toastTimer = null;
+  function setStage(n, showToast = true) {
+    engine3d.stage = Math.max(1, Math.min(6, n));
+    company.stage = engine3d.stage;
+    D.saveCompany(company);
+    $('btn-fx').textContent = `FX ${engine3d.stage}/6`;
+    document.querySelectorAll('#fx-drawer .fx-item').forEach((b) => b.classList.toggle('active', parseInt(b.dataset.stage, 10) === engine3d.stage));
+    if (showToast) {
+      const info = D.STAGES[engine3d.stage];
+      $('st-title').textContent = `${engine3d.stage}/6 · ${info.title}`;
+      $('st-sub').textContent = info.sub;
+      $('stage-toast').classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => $('stage-toast').classList.remove('show'), 2400);
+    }
+  }
+  $('btn-fx').onclick = (e) => { e.stopPropagation(); $('fx-drawer').classList.toggle('open'); };
+  document.querySelectorAll('#fx-drawer .fx-item').forEach((b) => {
+    b.onclick = (e) => { e.stopPropagation(); setStage(parseInt(b.dataset.stage, 10), true); $('fx-drawer').classList.remove('open'); };
+  });
+
+  $('btn-audio').onclick = () => {
+    Audio.init(); Audio.setMuted(!Audio.muted);
+    $('btn-audio').textContent = Audio.muted ? 'MUET' : 'SON';
+    $('btn-audio').classList.toggle('active', !Audio.muted);
+  };
+  $('btn-horn').onclick = () => Audio.playHorn(engine3d.shipClass.hornFreq, 1.45);
+
+  // --- Twin Independent Telegraphs (Port & Starboard) + SYNC + STOP ---
+  function thToPct(th) { return th >= 0 ? (38 + th * 56) : (38 + th * 32); }
+  function pctToTh(pct) {
+    let th = pct >= 38 ? (pct - 38) / 56 : (pct - 38) / 32;
+    if (Math.abs(th) < 0.06) th = 0;
+    return Math.max(-1, Math.min(1, th));
+  }
+  function paintRail(th, fillEl, knobEl) {
+    const pct = thToPct(th);
+    knobEl.style.bottom = `${pct}%`;
+    if (th >= 0) { fillEl.classList.remove('rev'); fillEl.style.bottom = '38%'; fillEl.style.height = `${Math.max(0, pct - 38)}%`; }
+    else { fillEl.classList.add('rev'); fillEl.style.bottom = `${pct}%`; fillEl.style.height = `${Math.max(0, 38 - pct)}%`; }
+  }
+  function updateBridgeControlsUI() {
+    const b = engine3d.boat;
+    paintRail(b.throttlePort, $('fill-port'), $('knob-port'));
+    paintRail(b.throttleStbd, $('fill-stbd'), $('knob-stbd'));
+    $('rudder-knob').style.left = `${50 + (b.rudderTarget / 35) * 44}%`;
+    const rd = Math.round(b.rudderDeg);
+    $('rudder-deg').textContent = rd === 0 ? '0°' : (rd < 0 ? `${Math.abs(rd)}° BÂB` : `${rd}° TRIB`);
+  }
+
+  function bindTelegraph(railEl, side) {
+    let pid = null;
+    const apply = (clientY) => {
+      const r = railEl.getBoundingClientRect();
+      const pct = Math.max(6, Math.min(94, (1 - (clientY - r.top) / r.height) * 100));
+      const val = pctToTh(pct);
+      const twin = engine3d.shipClass.twinScrew;
+      if (!twin || syncEngines) {
+        engine3d.boat.throttlePort = val;
+        engine3d.boat.throttleStbd = val;
+      } else if (side === 'port') {
+        engine3d.boat.throttlePort = val;
+      } else {
+        engine3d.boat.throttleStbd = val;
+      }
+      updateBridgeControlsUI();
+    };
+    railEl.addEventListener('pointerdown', (e) => { Audio.init(); pid = e.pointerId; railEl.setPointerCapture(e.pointerId); apply(e.clientY); });
+    railEl.addEventListener('pointermove', (e) => { if (e.pointerId === pid) apply(e.clientY); });
+    const end = (e) => { if (e.pointerId === pid) pid = null; };
+    railEl.addEventListener('pointerup', end); railEl.addEventListener('pointercancel', end);
+  }
+  bindTelegraph($('rail-port'), 'port');
+  bindTelegraph($('rail-stbd'), 'stbd');
+
+  $('btn-sync').onclick = () => {
+    syncEngines = !syncEngines;
+    $('btn-sync').textContent = syncEngines ? 'SYNC ON' : 'INDÉP.';
+    $('btn-sync').classList.toggle('off', !syncEngines);
+    if (syncEngines) {
+      const avg = (engine3d.boat.throttlePort + engine3d.boat.throttleStbd) * 0.5;
+      engine3d.boat.throttlePort = avg; engine3d.boat.throttleStbd = avg;
+      updateBridgeControlsUI();
+    }
+  };
+  $('btn-stop-all').onclick = () => {
+    engine3d.boat.throttlePort = 0; engine3d.boat.throttleStbd = 0;
+    updateBridgeControlsUI();
+  };
+
+  // --- Rudder Horizontal Slider (-35° .. +35°) ---
+  {
+    const sl = $('rudder-slider'); let pid = null;
+    const apply = (clientX) => {
+      const r = sl.getBoundingClientRect();
+      const norm = Math.max(-1, Math.min(1, ((clientX - r.left) / r.width) * 2 - 1));
+      engine3d.boat.rudderTarget = Math.abs(norm) < 0.08 ? 0 : Math.round(norm * 35);
+      updateBridgeControlsUI();
+    };
+    sl.addEventListener('pointerdown', (e) => { Audio.init(); pid = e.pointerId; sl.setPointerCapture(e.pointerId); apply(e.clientX); });
+    sl.addEventListener('pointermove', (e) => { if (e.pointerId === pid) apply(e.clientX); });
+    const end = (e) => { if (e.pointerId === pid) pid = null; };
+    sl.addEventListener('pointerup', end); sl.addEventListener('pointercancel', end);
+  }
+  $('btn-rudder-zero').onclick = () => { engine3d.boat.rudderTarget = 0; updateBridgeControlsUI(); };
+
+  // --- Bow & Stern Thruster Hold Buttons ---
+  function bindThruster(btnEl, propName, dir) {
+    const start = (e) => {
+      if (btnEl.disabled) return;
+      e.preventDefault(); Audio.init();
+      engine3d.boat[propName] = dir;
+      btnEl.classList.add('active');
+    };
+    const stop = () => {
+      if (engine3d.boat[propName] === dir) engine3d.boat[propName] = 0;
+      btnEl.classList.remove('active');
+    };
+    btnEl.addEventListener('pointerdown', start);
+    btnEl.addEventListener('pointerup', stop);
+    btnEl.addEventListener('pointerleave', stop);
+    btnEl.addEventListener('pointercancel', stop);
+  }
+  bindThruster($('th-bow-l'), 'bowThruster', -1);
+  bindThruster($('th-bow-r'), 'bowThruster', 1);
+  bindThruster($('th-stern-l'), 'sternThruster', -1);
+  bindThruster($('th-stern-r'), 'sternThruster', 1);
+
+  // --- Mooring Completion & Captain Debrief ---
+  $('btn-moor').onclick = () => {
+    engine3d.engageMooring();
+    const m = activeSimMission;
+    const dmg = engine3d.boat.damageTaken;
+    const grade = dmg === 0 ? 'S' : (dmg < 12 ? 'A' : 'B');
+
+    if (m && !m.freePractice && m.contract) {
+      const ship = company.fleet.find((s) => s.uid === m.shipUid);
+      const c = m.contract;
+      const bonusRate = grade === 'S' ? 0.25 : (grade === 'A' ? 0.15 : 0.08);
+      const captainBonus = Math.round(c.reward * bonusRate);
+      const dmgCost = Math.round(dmg * 12);
+      const net = Math.max(0, c.reward + captainBonus - dmgCost);
+
+      company.cash += net;
+      company.totalEarnings += net;
+      company.manualDockings += 1;
+      company.completedContracts += 1;
+      if (ship) {
+        ship.hull = Math.max(20, Math.round(engine3d.boat.hull));
+        ship.portId = c.to;
+        ship.status = 'idle';
+        ship.contract = null;
+        ship.progress = 0;
+        ship.trips += 1;
+      }
+      selectedPortId = c.to;
+      ensurePortContracts(c.to);
+      D.saveCompany(company);
+
+      $('deb-title').textContent = `Manœuvre Rang ${grade} !`;
+      $('deb-sub').textContent = `${m.port.name} · Accostage manuel sans frais de pilote`;
+      $('deb-base').textContent = `+${fmtEuro(c.reward)}`;
+      $('deb-bonus').textContent = `+${fmtEuro(captainBonus)}`;
+      $('deb-dmg').textContent = dmgCost > 0 ? `-${fmtEuro(dmgCost)}` : '0 €';
+      $('deb-total').textContent = fmtEuro(company.cash);
+    } else {
+      $('deb-title').textContent = `Entraînement Rang ${grade} !`;
+      $('deb-sub').textContent = `${engine3d.port.name} · Navire amarré proprement au quai`;
+      $('deb-base').textContent = 'Mode libre';
+      $('deb-bonus').textContent = 'Parfait !';
+      $('deb-dmg').textContent = `${Math.round(dmg)} %`;
+      $('deb-total').textContent = fmtEuro(company.cash);
+    }
+    setTimeout(() => $('debrief-modal').classList.add('open'), 750);
+  };
+
+  // --- Live 3D Bridge Telemetry & Mini-Radar ---
+  const radarCtx = $('radar').getContext('2d');
+  function updateBridgeHUD() {
+    const b = engine3d.boat, t = engine3d.getDockingTelemetry(), port = engine3d.port;
+    $('spd-big').textContent = Math.abs(t.surgeKnots) < 0.15 ? '0.0' : t.surgeKnots.toFixed(1);
+    $('spd-big').className = 'spd-big' + (t.surgeKnots < -0.2 ? ' rev' : '');
+    $('sway-lbl').textContent = `DÉRIVE ${Math.abs(t.swayKnots).toFixed(1)} nds`;
+    $('sim-wind-row').innerHTML = `<span>VENT ${port.windKnots} nds</span><span>QUAI ${t.distToBerth} m</span>`;
+    $('sim-hull-fill').style.width = `${Math.max(0, Math.min(100, b.hull))}%`;
+    const rd = Math.round(b.rudderDeg);
+    $('rudder-deg').textContent = rd === 0 ? '0°' : (rd < 0 ? `${Math.abs(rd)}° BÂB` : `${rd}° TRIB`);
+
+    // Docking alignment panel
+    const dp = $('dock-panel');
+    if (t.nearZone && !b.moored) {
+      dp.classList.add('visible');
+      const dEl = $('dm-dist'), aEl = $('dm-ang'), sEl = $('dm-spd');
+      dEl.textContent = `QUAI ${t.distQuay.toFixed(1)}m`;
+      dEl.className = 'dock-metric ' + (t.distQuay < 6.8 ? 'ok' : 'warn');
+      aEl.textContent = `ANGLE ${t.angleDeg}°`;
+      aEl.className = 'dock-metric ' + (t.angleDeg <= 22 ? 'ok' : 'warn');
+      sEl.textContent = `VIT ${t.speedKnots.toFixed(1)} nds`;
+      sEl.className = 'dock-metric ' + (t.speedKnots <= 2.8 ? 'ok' : 'warn');
+      $('btn-moor').classList.toggle('ready', t.ready);
+    } else {
+      dp.classList.remove('visible');
+    }
+
+    // Draw Mini-Radar (Boat-up)
+    const ctx = radarCtx, W = 124, C = 62, R = 56, range = 170;
+    ctx.clearRect(0, 0, W, W);
+    ctx.strokeStyle = 'rgba(110,220,195,0.22)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(C, C, R * 0.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(C, C, R, 0, Math.PI * 2); ctx.stroke();
+    const cy = Math.cos(b.yaw), sy = Math.sin(b.yaw);
+    const toR = (wx, wz) => { const dx = wx - b.x, dz = wz - b.z; return [C + ((dx * cy - dz * sy) / range) * R, C + ((dx * sy + dz * cy) / range) * R]; };
+
+    // Harbor quay walls on radar
+    ctx.fillStyle = 'rgba(148,163,184,0.65)';
+    for (const box of engine3d.harbor.colliders) {
+      const [x1, y1] = toR((box.minX + box.maxX) * 0.5, (box.minZ + box.maxZ) * 0.5);
+      ctx.fillRect(x1 - 4, y1 - 4, 8, 8);
+    }
+    // Buoys
+    for (const bu of engine3d.buoys) {
+      const [bx, by] = toR(bu.x, bu.z);
+      ctx.fillStyle = bu.isPort ? '#ff4d42' : '#34d399';
+      ctx.beginPath(); ctx.arc(bx, by, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    // Emerald berth beacon
+    const [hx, hy] = toR(engine3d.harbor.berthX, engine3d.harbor.berthZ);
+    ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(hx, hy, 5.5, 0, Math.PI * 2); ctx.fill();
+    // Boat triangle
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(C, C - 7); ctx.lineTo(C + 4.5, C + 5); ctx.lineTo(C - 4.5, C + 5); ctx.closePath(); ctx.fill();
+  }
+
+  // --- HQ Buttons & Keyboard Shortcuts ---
+  document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  $('btn-collapse').onclick = () => {
+    const d = $('hq-drawer'); d.classList.toggle('collapsed');
+    $('btn-collapse').textContent = d.classList.contains('collapsed') ? '▴' : '▾';
+  };
+  $('btn-zoom-in').onclick = () => worldMap.zoomBy(1.25);
+  $('btn-zoom-out').onclick = () => worldMap.zoomBy(0.80);
+  $('btn-speed').onclick = () => {
+    const cycle = [1, 3, 10];
+    company.timeScale = cycle[(cycle.indexOf(company.timeScale) + 1) % cycle.length];
+    $('btn-speed').textContent = `${company.timeScale}×`;
+    D.saveCompany(company);
+  };
+
+  window.addEventListener('keydown', (e) => {
+    if (activeScreen !== 'sim') return;
+    const b = engine3d.boat;
+    if (e.key >= '1' && e.key <= '6') setStage(parseInt(e.key, 10), true);
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') { b.throttlePort = Math.min(1, b.throttlePort + 0.12); b.throttleStbd = Math.min(1, b.throttleStbd + 0.12); updateBridgeControlsUI(); }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') { b.throttlePort = Math.max(-1, b.throttlePort - 0.12); b.throttleStbd = Math.max(-1, b.throttleStbd - 0.12); updateBridgeControlsUI(); }
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { b.rudderTarget = Math.max(-35, b.rudderTarget - 7); updateBridgeControlsUI(); }
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') { b.rudderTarget = Math.min(35, b.rudderTarget + 7); updateBridgeControlsUI(); }
+    if (e.code === 'KeyQ') b.bowThruster = -1;
+    if (e.code === 'KeyE') b.bowThruster = 1;
+    if (e.code === 'KeyX') { b.throttlePort = 0; b.throttleStbd = 0; updateBridgeControlsUI(); }
+    if (e.code === 'KeyC') $('btn-cam').click();
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'KeyQ' || e.code === 'KeyE') engine3d.boat.bowThruster = 0;
+  });
+
+  // Expose helper for debugging
+  window.__CAP_ARMATEUR__ = { company, engine3d, launch3DManoeuvre, setTab };
+
+  // =========================================================================
+  // 6. BOOT & MAIN ANIMATION LOOP
+  // =========================================================================
+  setStage(company.stage || 6, false);
+  renderHQTop();
+  setTab(activeTab);
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  let lastTs = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) * 0.001));
+    lastTs = now;
+
+    // World economy & AI rivals ALWAYS run live!
+    tickWorld(dt);
+
+    if (activeScreen === 'hq') {
+      worldMap.render(company, dt);
+      uiRefreshAcc += dt;
+      if (uiRefreshAcc > 0.65) {
+        uiRefreshAcc = 0;
+        renderHQTop();
+        if (activeTab === 'fleet' && company.fleet.some((s) => s.status === 'sailing')) renderDrawer();
+      }
+    } else if (activeScreen === 'sim') {
+      engine3d.update(dt);
+      engine3d.render();
+      updateBridgeHUD();
+    }
+
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();

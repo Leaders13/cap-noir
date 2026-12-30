@@ -3,2170 +3,569 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#071018" />
+  <meta name="theme-color" content="#061018" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="description" content="CAP NOIR — Simulateur et jeu mobile 3D WebGL2 de navigation maritime nocturne, tempête, phares et amarrage au port." />
-  <title>CAP NOIR — Phares &amp; Ports de Bretagne</title>
+  <meta name="description" content="CAP NOIR — Compagnie Maritime Mondiale & Simulateur 3D WebGL2 de manœuvres portuaires réalistes." />
+  <title>CAP NOIR — Armateur Mondial &amp; Passerelle 3D</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23071018'/%3E%3Cpath d='M26 52l3-28h6l3 28z' fill='%23e8e4d8'/%3E%3Cpath d='M28 38h8l1 7H27zM29 27h6l.6 6h-7.2z' fill='%23b9261d'/%3E%3Ccircle cx='32' cy='19' r='5' fill='%23ffd978'/%3E%3C/svg%3E" />
   <style>
-    *, *::before, *::after {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-      -webkit-user-select: none;
-    }
+    *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
     html, body {
-      margin: 0; padding: 0; width: 100%; height: 100%;
-      overflow: hidden; background: #060d14; color: #f2f5f7;
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #050d15; color: #f1f6fa;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
       touch-action: none;
     }
-    #game-wrap { position: relative; width: 100%; height: 100%; overflow: hidden; background: #060d14; }
-    canvas#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
-    /* HUD */
-    #hud {
-      position: absolute; inset: 0; pointer-events: none;
-      display: flex; flex-direction: column; justify-content: space-between;
-      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-      z-index: 10; transition: opacity 0.25s ease;
+    .screen { position: fixed; inset: 0; width: 100%; height: 100%; display: none; flex-direction: column; }
+    .screen.active { display: flex; }
+
+    /* ======================== WORLD HQ SCREEN ======================== */
+    #hq-screen { background: #040d14; }
+    canvas#world-map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+    .hq-top {
+      position: relative; z-index: 10; pointer-events: none;
+      padding: max(10px, env(safe-area-inset-top)) 12px 8px;
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
     }
-    body.mode-title #hud .hud-top,
-    body.mode-title #hud .hud-bottom,
-    body.mode-title #dock-prompt { opacity: 0; pointer-events: none; }
-    body.mode-title #stage-toast { top: max(18px, env(safe-area-inset-top)); }
-
-    .hud-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; transition: opacity 0.25s ease; }
-    .hud-left-row { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
-
-    /* Mini Marine Radar */
-    .radar-wrap {
-      position: relative; width: 64px; height: 64px; flex-shrink: 0;
-      border-radius: 50%; background: rgba(6, 17, 24, 0.72);
-      border: 1.5px solid rgba(110, 215, 195, 0.35);
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42), inset 0 0 12px rgba(45, 195, 160, 0.14);
-      overflow: hidden;
+    .hq-brand {
+      pointer-events: auto;
+      background: rgba(6, 17, 27, 0.82); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(110, 210, 225, 0.22); border-radius: 14px;
+      padding: 8px 12px; display: flex; flex-direction: column; gap: 2px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); max-width: 62%;
     }
-    canvas#radar { width: 64px; height: 64px; display: block; }
+    .hq-kicker { font-size: 9.5px; font-weight: 800; letter-spacing: 0.14em; color: #ffd36e; text-transform: uppercase; }
+    .hq-cash-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .hq-cash { font-size: 19px; font-weight: 900; color: #6ee7b7; font-variant-numeric: tabular-nums; }
+    .hq-rank { font-size: 11px; font-weight: 800; color: #93c5fd; background: rgba(59, 130, 246, 0.16); padding: 2px 7px; border-radius: 99px; border: 1px solid rgba(147, 197, 253, 0.25); }
 
-    .telemetry-card {
-      background: rgba(8, 17, 26, 0.58); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 13px;
-      padding: 7px 10px; display: flex; flex-direction: column; gap: 4px;
-      min-width: 132px; max-width: 168px; overflow: hidden;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-    }
-    .sector-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase;
-      color: rgba(215, 232, 242, 0.8); font-weight: 700; min-width: 0;
-    }
-    #sector-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
-    .dist-val { font-size: 11.5px; font-weight: 800; color: #ffd37a; font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
-    .hull-row { display: flex; align-items: center; gap: 6px; }
-    .hull-label { font-size: 9px; font-weight: 700; letter-spacing: 0.07em; color: rgba(220, 234, 245, 0.7); }
-    .hull-track { flex: 1; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
-    .hull-fill { height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #e84b3c, #f4b23f 50%, #39d98a); transition: width 0.2s ease; }
-    .score-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding-top: 2px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
-    .score-val { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: #ffffff; }
-    .credits-val { font-size: 11px; font-weight: 800; color: #6ee7b7; font-variant-numeric: tabular-nums; }
-
-    .hud-actions { display: flex; align-items: center; gap: 5px; pointer-events: auto; }
-    .hud-btn {
+    .hq-controls { pointer-events: auto; display: flex; align-items: center; gap: 6px; }
+    .pill-btn {
       appearance: none; border: 1px solid rgba(255, 255, 255, 0.16);
-      background: rgba(8, 17, 26, 0.62); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-      color: #f3f7fa; height: 34px; min-width: 34px; padding: 0 8px; border-radius: 10px;
-      font-size: 11px; font-weight: 700; letter-spacing: 0.03em;
-      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-      cursor: pointer; white-space: nowrap; transition: transform 0.12s ease, background 0.18s ease;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+      background: rgba(7, 19, 30, 0.84); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      color: #eef6fb; height: 36px; min-width: 36px; padding: 0 10px; border-radius: 11px;
+      font-size: 12px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
     }
-    .hud-btn:active { transform: scale(0.93); }
-    .hud-btn.active { background: rgba(244, 184, 72, 0.24); border-color: rgba(255, 212, 118, 0.55); color: #ffe29e; }
+    .pill-btn:active { transform: scale(0.93); }
+    .pill-btn.gold { background: rgba(255, 206, 86, 0.2); border-color: rgba(255, 210, 102, 0.55); color: #ffe399; }
 
-    /* Stage Toast */
-    #stage-toast {
-      position: absolute; top: max(92px, calc(env(safe-area-inset-top) + 80px));
-      left: 14px; right: 14px; pointer-events: none; opacity: 0;
-      transform: translateY(-8px); transition: opacity 0.28s ease, transform 0.28s ease;
-      max-width: 340px; z-index: 35;
+    /* Live Arrival Alert Strip */
+    #arrival-strip {
+      position: relative; z-index: 12; margin: 0 12px; display: none;
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.92), rgba(5, 150, 105, 0.92));
+      color: #032016; border-radius: 13px; padding: 9px 13px;
+      align-items: center; justify-content: space-between; gap: 10px;
+      box-shadow: 0 10px 28px rgba(16, 185, 129, 0.38); cursor: pointer;
     }
-    #stage-toast.show { opacity: 1; transform: translateY(0); }
-    .stage-progress-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-    .stage-num { font-size: 13px; font-weight: 800; color: #ffd366; }
-    .stage-bars { display: flex; gap: 4px; }
-    .stage-bar { width: 18px; height: 3.5px; border-radius: 99px; background: rgba(255, 255, 255, 0.22); }
-    .stage-bar.on { background: #ffd366; box-shadow: 0 0 8px rgba(255, 211, 102, 0.6); }
-    .stage-title { font-size: 24px; font-weight: 800; line-height: 1.06; color: #fff; text-shadow: 0 3px 16px rgba(0, 0, 0, 0.75); }
-    .stage-sub { font-size: 13px; font-weight: 500; color: rgba(226, 236, 244, 0.86); margin-top: 3px; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75); }
+    #arrival-strip.show { display: flex; }
+    .arrival-txt { font-size: 12.5px; font-weight: 900; line-height: 1.25; }
+    .arrival-cta { font-size: 11px; font-weight: 900; background: #042117; color: #6ee7b7; padding: 6px 10px; border-radius: 9px; white-space: nowrap; }
 
-    /* FX Drawer */
-    #fx-drawer {
-      position: absolute; top: max(56px, calc(env(safe-area-inset-top) + 44px)); right: 12px;
-      pointer-events: auto; background: rgba(7, 16, 25, 0.88); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 15px; padding: 7px; width: 220px;
-      display: none; flex-direction: column; gap: 3px; z-index: 25; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    /* Market Ticker */
+    .market-pill {
+      position: relative; z-index: 9; align-self: flex-start; margin: 4px 12px 0;
+      background: rgba(6, 17, 27, 0.72); border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 99px; padding: 4px 11px; font-size: 10.5px; font-weight: 700; color: #cbd5e1;
+      pointer-events: none;
     }
-    #fx-drawer.open { display: flex; }
-    .fx-item {
-      appearance: none; border: 1px solid transparent; background: transparent; color: rgba(236, 244, 249, 0.85);
-      text-align: left; padding: 8px 10px; border-radius: 9px; display: flex; align-items: center; justify-content: space-between;
-      font-size: 12px; font-weight: 600; cursor: pointer;
-    }
-    .fx-item.active { background: rgba(255, 211, 102, 0.16); border-color: rgba(255, 211, 102, 0.35); color: #ffe39b; }
-    .fx-tag { font-size: 10px; font-weight: 800; opacity: 0.75; }
 
-    /* Event Banner */
-    #event-banner {
-      position: absolute; top: 26%; left: 50%; transform: translate(-50%, -50%) scale(0.92);
-      pointer-events: none; text-align: center; opacity: 0; transition: opacity 0.25s ease, transform 0.25s ease;
-      z-index: 14; width: 88%; max-width: 340px;
+    /* Map Zoom Floating Stack */
+    .map-zoom {
+      position: absolute; right: 12px; top: 118px; z-index: 10;
+      display: flex; flex-direction: column; gap: 6px;
     }
-    #event-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-    .event-main { font-size: 22px; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; color: #ffe18f; text-shadow: 0 4px 22px rgba(0, 0, 0, 0.85); }
-    .event-sub { font-size: 13px; font-weight: 600; color: rgba(235, 245, 252, 0.92); margin-top: 3px; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85); }
 
-    /* Mooring / Docking Action Prompt */
-    #dock-prompt {
-      position: absolute; bottom: max(92px, calc(env(safe-area-inset-bottom) + 78px)); left: 50%;
-      transform: translateX(-50%) translateY(14px); opacity: 0; pointer-events: none;
-      z-index: 18; transition: opacity 0.24s ease, transform 0.24s ease;
-      display: flex; flex-direction: column; align-items: center; gap: 6px; width: 220px;
+    /* Bottom HQ Sheet Drawer */
+    .hq-drawer {
+      position: relative; z-index: 15; margin-top: auto;
+      background: rgba(6, 16, 25, 0.92); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid rgba(110, 210, 225, 0.22); border-radius: 22px 22px 0 0;
+      display: flex; flex-direction: column; max-height: 54vh;
+      box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.58);
+      padding-bottom: max(10px, env(safe-area-inset-bottom));
+      transition: max-height 0.25s ease;
     }
-    #dock-prompt.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
-    #dock-status {
-      font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
-      padding: 5px 11px; border-radius: 999px; background: rgba(9, 20, 30, 0.82);
-      border: 1px solid rgba(255, 205, 95, 0.45); color: #ffe299; white-space: nowrap;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+    .hq-drawer.collapsed { max-height: 62px; }
+    .drawer-handle-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 8px 12px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     }
+    .tab-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; flex: 1; }
+    .tab-btn {
+      appearance: none; border: 1px solid transparent; background: rgba(255, 255, 255, 0.04);
+      color: rgba(210, 228, 240, 0.72); border-radius: 10px; padding: 8px 4px;
+      font-size: 11px; font-weight: 800; cursor: pointer; text-align: center; white-space: nowrap;
+    }
+    .tab-btn.active { background: rgba(255, 206, 86, 0.18); border-color: rgba(255, 210, 102, 0.45); color: #ffe399; }
+    .collapse-btn {
+      appearance: none; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.06);
+      color: #cbd5e1; width: 32px; height: 34px; border-radius: 9px; font-size: 13px; font-weight: 900; cursor: pointer;
+    }
+
+    .drawer-body {
+      overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+      padding: 10px 12px 6px; display: flex; flex-direction: column; gap: 8px;
+    }
+
+    /* Cards inside HQ Drawer */
+    .hq-card {
+      flex-shrink: 0;
+      background: rgba(13, 28, 42, 0.82); border: 1px solid rgba(255, 255, 255, 0.10);
+      border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .hq-card.highlight { border-color: rgba(52, 211, 153, 0.55); background: rgba(8, 36, 34, 0.85); }
+    .hq-card.starter { border-color: rgba(255, 211, 102, 0.45); background: rgba(34, 28, 12, 0.58); }
+    .card-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .card-title { font-size: 14px; font-weight: 800; color: #fff; }
+    .card-sub { font-size: 11.5px; color: rgba(203, 222, 236, 0.78); line-height: 1.35; }
+    .badge {
+      font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 99px;
+      background: rgba(255, 255, 255, 0.08); color: #e2e8f0; white-space: nowrap;
+    }
+    .badge.green { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(110, 231, 183, 0.35); }
+    .badge.gold { background: rgba(255, 206, 86, 0.2); color: #ffe399; border: 1px solid rgba(255, 210, 102, 0.4); }
+    .badge.blue { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
+    .badge.red { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+
+    .prog-bar { width: 100%; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+    .prog-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #38bdf8, #ffd366); }
+
+    .card-actions { display: flex; gap: 7px; margin-top: 2px; }
+    .btn-primary {
+      appearance: none; flex: 1; border: none; border-radius: 11px; padding: 10px 12px;
+      font-size: 12px; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase;
+      color: #08131c; background: linear-gradient(180deg, #ffe08a 0%, #f0ad38 100%); cursor: pointer;
+    }
+    .btn-primary:disabled { opacity: 0.42; cursor: default; }
+    .btn-emerald {
+      appearance: none; flex: 1; border: none; border-radius: 11px; padding: 10px 12px;
+      font-size: 12px; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase;
+      color: #042117; background: linear-gradient(180deg, #6ee7b7 0%, #10b981 100%); cursor: pointer;
+    }
+    .btn-secondary {
+      appearance: none; flex: 1; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 11px; padding: 10px 12px;
+      font-size: 11.5px; font-weight: 800; color: #e2ecf4; background: rgba(255, 255, 255, 0.06); cursor: pointer;
+    }
+    .btn-primary:active, .btn-emerald:active, .btn-secondary:active { transform: scale(0.97); }
+
+    .port-chips { display: flex; flex-shrink: 0; align-items: center; gap: 6px; overflow-x: auto; min-height: 36px; padding: 2px 0 4px; touch-action: pan-x; scrollbar-width: none; }
+    .port-chips::-webkit-scrollbar { display: none; }
+    .port-chip {
+      appearance: none; flex-shrink: 0; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06);
+      color: #cbd5e1; border-radius: 99px; padding: 6px 11px; font-size: 11px; font-weight: 800; white-space: nowrap; cursor: pointer;
+    }
+    .port-chip.active { background: rgba(56, 189, 248, 0.24); border-color: rgba(125, 211, 252, 0.65); color: #bae6fd; }
+
+    /* ======================== 3D BRIDGE SIMULATOR SCREEN ======================== */
+    #sim-screen { background: #050d15; }
+    canvas#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+    #damage-flash { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at center, transparent 42%, rgba(228, 52, 42, 0.58) 100%); opacity: 0; transition: opacity 0.2s ease; z-index: 12; }
+
+    #bridge-hud {
+      position: absolute; inset: 0; pointer-events: none; z-index: 15;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    }
+    .sim-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+    .sim-left-group { display: flex; align-items: flex-start; gap: 7px; min-width: 0; }
+    .radar-wrap {
+      width: 62px; height: 62px; flex-shrink: 0; border-radius: 50%;
+      background: rgba(5, 16, 23, 0.78); border: 1.5px solid rgba(110, 215, 195, 0.38);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); overflow: hidden;
+    }
+    canvas#radar { width: 62px; height: 62px; display: block; }
+    .sim-info-card {
+      background: rgba(7, 17, 26, 0.68); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.13); border-radius: 12px; padding: 6px 9px;
+      display: flex; flex-direction: column; gap: 3px; min-width: 138px; max-width: 168px; overflow: hidden;
+    }
+    .sim-ship-lbl { font-size: 10.5px; font-weight: 800; color: #ffe18f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sim-port-lbl { font-size: 10px; font-weight: 700; color: rgba(215, 232, 242, 0.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sim-wind-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 9.5px; color: #7dd3fc; font-weight: 700; white-space: nowrap; }
+    .hull-track { width: 100%; height: 4.5px; border-radius: 99px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+    .hull-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ef4444, #f59e0b 50%, #34d399); }
+
+    .sim-actions { pointer-events: auto; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+    .sim-btn {
+      appearance: none; border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(7, 17, 26, 0.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      color: #f3f7fa; height: 32px; padding: 0 8px; border-radius: 9px;
+      font-size: 10.5px; font-weight: 800; cursor: pointer; white-space: nowrap;
+    }
+    .sim-btn.active { background: rgba(255, 206, 86, 0.24); border-color: rgba(255, 212, 118, 0.55); color: #ffe399; }
+
+    /* Docking Telemetry & Moor Button */
+    #dock-panel {
+      align-self: center; pointer-events: auto; margin-top: auto; margin-bottom: 8px;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      opacity: 0; transform: translateY(10px); transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+    #dock-panel.visible { opacity: 1; transform: translateY(0); }
+    .dock-pills {
+      display: flex; gap: 5px; background: rgba(7, 17, 26, 0.82); backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 11px; padding: 5px 8px;
+    }
+    .dock-metric { font-size: 10.5px; font-weight: 800; color: #cbd5e1; padding: 2px 6px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+    .dock-metric.ok { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+    .dock-metric.warn { background: rgba(245, 158, 11, 0.2); color: #fde68a; }
     #btn-moor {
-      appearance: none; pointer-events: auto; width: 100%; border: none; border-radius: 14px;
-      padding: 13px 16px; font-size: 14px; font-weight: 900; letter-spacing: 0.07em; text-transform: uppercase;
-      color: #051b12; background: linear-gradient(180deg, #6ee7b7 0%, #10b981 100%);
-      box-shadow: 0 8px 26px rgba(16, 185, 129, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.45);
-      cursor: pointer; display: none; align-items: center; justify-content: center; gap: 8px;
-      transition: transform 0.12s ease;
+      appearance: none; border: none; border-radius: 13px; padding: 11px 18px;
+      font-size: 13px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase;
+      color: #042117; background: linear-gradient(180deg, #6ee7b7 0%, #10b981 100%);
+      box-shadow: 0 8px 26px rgba(16, 185, 129, 0.48); cursor: pointer; display: none;
     }
-    #btn-moor:active { transform: scale(0.95); }
-    #btn-moor.ready { display: flex; }
+    #btn-moor.ready { display: block; }
 
-    /* Bottom HUD: Speed + Rudder + Full Marine Telegraph (AV / STOP / AR) */
-    .hud-bottom { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; transition: opacity 0.25s ease; }
-    .speed-block { display: flex; flex-direction: column; align-items: flex-start; padding-left: 2px; padding-bottom: 2px; min-width: 72px; }
-    .speed-num { font-size: 44px; font-weight: 900; line-height: 0.9; letter-spacing: -0.04em; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 4px 18px rgba(0, 0, 0, 0.78); }
-    .speed-num.rev { color: #ff7a70; }
-    .speed-num.stopped { color: #94a3b8; }
-    .speed-unit { font-size: 13px; font-weight: 700; color: rgba(236, 244, 248, 0.88); margin-top: 2px; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.78); }
-    .gear-pill {
-      margin-top: 4px; font-size: 10px; font-weight: 900; letter-spacing: 0.08em;
-      padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, 0.12);
-      color: #ffd678; border: 1px solid rgba(255, 255, 255, 0.14);
+    /* PRO BRIDGE CONSOLE (Bottom of 3D Screen — Twin Engines + Rudder + Bow/Stern Thrusters!) */
+    .bridge-console {
+      pointer-events: auto;
+      background: linear-gradient(180deg, rgba(7, 17, 26, 0.72) 0%, rgba(5, 12, 19, 0.90) 100%);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 18px;
+      padding: 8px 9px; display: grid; grid-template-columns: 1.05fr 1fr 1.08fr; gap: 7px; align-items: stretch;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
     }
-    .gear-pill.rev { background: rgba(239, 68, 68, 0.24); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
-    .gear-pill.stop { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35); }
 
-    .rudder-indicator { flex: 1; max-width: 156px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding-bottom: 6px; opacity: 0.85; }
-    .rudder-track { position: relative; width: 100%; height: 5px; border-radius: 99px; background: rgba(255, 255, 255, 0.16); }
-    .rudder-center { position: absolute; left: 50%; top: -3px; width: 2px; height: 11px; background: rgba(255, 255, 255, 0.38); transform: translateX(-50%); border-radius: 2px; }
-    .rudder-thumb { position: absolute; top: 50%; left: 50%; width: 15px; height: 15px; border-radius: 50%; background: #ffd36e; border: 2px solid #09131c; transform: translate(-50%, -50%); box-shadow: 0 0 12px rgba(255, 211, 110, 0.75); transition: left 0.04s linear; }
-    .rudder-hint { font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(220, 234, 244, 0.7); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8); text-align: center; }
+    /* Left: Speed + Bow/Stern Thrusters */
+    .con-left { display: flex; flex-direction: column; justify-content: space-between; gap: 5px; }
+    .speed-read { display: flex; align-items: baseline; gap: 5px; }
+    .spd-big { font-size: 28px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; color: #fff; }
+    .spd-big.rev { color: #fca5a5; }
+    .spd-unit { font-size: 11px; font-weight: 700; color: rgba(210, 228, 240, 0.8); }
+    .sway-lbl { font-size: 9.5px; font-weight: 700; color: #7dd3fc; font-variant-numeric: tabular-nums; }
 
-    /* Engine Telegraph Column (Horn + AV/STOP/AR Slider + STOP Button) */
-    .controls-right { display: flex; flex-direction: column; align-items: center; gap: 7px; pointer-events: auto; }
-    .horn-btn {
-      appearance: none; width: 40px; height: 40px; border-radius: 50%;
-      border: 1px solid rgba(255, 210, 118, 0.38); background: rgba(12, 22, 32, 0.72);
-      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #ffd985;
-      display: flex; align-items: center; justify-content: center; cursor: pointer;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38); transition: transform 0.1s ease;
+    .thruster-block { display: flex; flex-direction: column; gap: 3px; }
+    .thruster-lbl { font-size: 9px; font-weight: 800; letter-spacing: 0.06em; color: rgba(210, 228, 240, 0.72); display: flex; justify-content: space-between; }
+    .thruster-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+    .th-btn {
+      appearance: none; border: 1px solid rgba(56, 189, 248, 0.28); background: rgba(14, 34, 48, 0.82);
+      color: #bae6fd; border-radius: 8px; padding: 7px 2px; font-size: 10px; font-weight: 900; cursor: pointer; touch-action: none;
     }
-    .horn-btn:active { transform: scale(0.9); background: rgba(255, 200, 90, 0.28); }
+    .th-btn.active { background: rgba(56, 189, 248, 0.42); border-color: #7dd3fc; color: #fff; box-shadow: 0 0 12px rgba(56, 189, 248, 0.45); }
+    .th-btn:disabled { opacity: 0.28; cursor: default; }
 
-    .throttle-panel {
-      display: flex; flex-direction: column; align-items: center; gap: 5px;
-      background: rgba(8, 17, 26, 0.68); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 18px; padding: 7px 6px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
-    }
-    .throttle-lbl { font-size: 9px; font-weight: 800; letter-spacing: 0.08em; color: #ffd37a; }
-    .throttle-lbl.rev { color: #fca5a5; }
-    .throttle-rail {
-      position: relative; width: 34px; height: 130px; border-radius: 99px;
-      background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12);
+    /* Center: Rudder Wheel Slider + Horn */
+    .con-center { display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 6px; padding: 0 2px; }
+    .rudder-head { width: 100%; display: flex; align-items: center; justify-content: space-between; font-size: 9.5px; font-weight: 800; color: #ffd37a; }
+    .rudder-slider {
+      position: relative; width: 100%; height: 34px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14);
       cursor: pointer; touch-action: none;
     }
-    /* Zero / STOP detent line at 28% from bottom */
-    .throttle-zero {
-      position: absolute; left: 2px; right: 2px; bottom: 28%; height: 2px;
-      background: rgba(255, 255, 255, 0.45); pointer-events: none;
+    .rudder-mid { position: absolute; left: 50%; top: 3px; bottom: 3px; width: 2px; background: rgba(255, 255, 255, 0.3); transform: translateX(-50%); pointer-events: none; }
+    .rudder-knob {
+      position: absolute; top: 50%; left: 50%; width: 22px; height: 28px;
+      transform: translate(-50%, -50%); border-radius: 7px;
+      background: linear-gradient(180deg, #ffe08a, #e89e28); border: 2px solid #09131c; pointer-events: none;
     }
-    .throttle-fill {
-      position: absolute; left: 4px; right: 4px; bottom: 28%; height: 0%;
-      border-radius: 6px; background: linear-gradient(180deg, #ffbe4d, #e06d32);
-      opacity: 0.82; pointer-events: none;
+    .center-mini-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 100%; }
+    .mini-ctrl {
+      appearance: none; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.07);
+      color: #e2ecf4; border-radius: 8px; padding: 7px 4px; font-size: 9.5px; font-weight: 800; cursor: pointer;
     }
-    .throttle-fill.rev {
-      background: linear-gradient(180deg, #f87171, #dc2626);
-    }
-    .throttle-knob {
-      position: absolute; left: 50%; bottom: 28%; width: 30px; height: 18px;
-      transform: translate(-50%, 50%); border-radius: 8px;
-      background: #f5f7fa; border: 2px solid #0e1c28;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55); pointer-events: none;
-    }
-    .stop-btn {
-      appearance: none; width: 46px; height: 28px; border-radius: 9px;
-      border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(18, 28, 38, 0.85);
-      color: #e2e8f0; font-size: 9.5px; font-weight: 900; letter-spacing: 0.07em;
-      cursor: pointer; transition: transform 0.1s ease, background 0.15s ease;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-    }
-    .stop-btn:active { transform: scale(0.92); background: rgba(239, 68, 68, 0.38); border-color: rgba(248, 113, 113, 0.5); }
+    .mini-ctrl:active { transform: scale(0.94); }
 
-    #damage-flash { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at center, transparent 42%, rgba(228, 52, 42, 0.58) 100%); opacity: 0; transition: opacity 0.22s ease; z-index: 12; }
-    #touch-ring { position: absolute; width: 68px; height: 68px; border-radius: 50%; border: 2px solid rgba(255, 214, 118, 0.55); background: radial-gradient(circle, rgba(255, 214, 118, 0.16), transparent 70%); pointer-events: none; transform: translate(-50%, -50%) scale(0.8); opacity: 0; transition: opacity 0.15s ease, transform 0.15s ease; z-index: 9; }
-    #touch-ring.active { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-
-    /* Overlays (Title, Port Stopover, Game Over) */
-    .overlay {
-      position: absolute; inset: 0; z-index: 30;
-      display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
-      padding: max(18px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom));
-      background: linear-gradient(180deg, rgba(5, 11, 18, 0.32) 0%, rgba(5, 11, 18, 0.12) 38%, rgba(5, 11, 18, 0.88) 76%, rgba(5, 11, 18, 0.96) 100%);
-      transition: opacity 0.28s ease;
+    /* Right: Twin Independent Engine Telegraphs (BÂB & TRIB) + SYNC + STOP */
+    .con-right { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; }
+    .eng-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+    .sync-btn {
+      appearance: none; border: 1px solid rgba(255, 210, 102, 0.45); background: rgba(255, 206, 86, 0.2);
+      color: #ffe399; border-radius: 6px; padding: 2px 6px; font-size: 9px; font-weight: 900; cursor: pointer;
     }
-    .overlay.hidden { opacity: 0; pointer-events: none; }
-    .overlay-card { width: 100%; max-width: 390px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
-    .brand-kicker { font-size: 11px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; color: #ffd470; }
-    .brand-title { margin: 0; font-size: 38px; font-weight: 900; letter-spacing: 0.04em; line-height: 0.95; color: #fff; text-shadow: 0 6px 28px rgba(0, 0, 0, 0.8); }
-    .brand-desc { margin: 0; font-size: 13.5px; line-height: 1.42; color: rgba(218, 232, 242, 0.88); max-width: 330px; }
-
-    .channel-legend {
-      display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap;
-      width: 100%; padding: 9px 12px; border-radius: 13px;
-      background: rgba(11, 23, 35, 0.76); border: 1px solid rgba(255, 255, 255, 0.12);
-      font-size: 11.5px; font-weight: 600; color: rgba(235, 244, 250, 0.92);
+    .sync-btn.off { background: rgba(56, 189, 248, 0.2); border-color: rgba(125, 211, 252, 0.5); color: #bae6fd; }
+    .stop-all-btn {
+      appearance: none; border: 1px solid rgba(248, 113, 113, 0.45); background: rgba(239, 68, 68, 0.22);
+      color: #fecaca; border-radius: 6px; padding: 2px 7px; font-size: 9px; font-weight: 900; cursor: pointer;
     }
-    .legend-item { display: flex; align-items: center; gap: 5px; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; }
-    .dot.red { background: #ff453a; box-shadow: 0 0 8px #ff453a; }
-    .dot.green { background: #30d158; box-shadow: 0 0 8px #30d158; }
-    .dot.gold { background: #ffd366; box-shadow: 0 0 8px #ffd366; }
-
-    .stage-strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; width: 100%; }
-    .stage-chip {
-      appearance: none; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(10, 22, 34, 0.72);
-      color: rgba(218, 232, 242, 0.78); border-radius: 9px; padding: 7px 4px; font-size: 11px; font-weight: 800; cursor: pointer;
+    .telegraphs { display: flex; align-items: stretch; justify-content: center; gap: 8px; flex: 1; }
+    .tele-col { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1; }
+    .tele-lbl { font-size: 8.5px; font-weight: 800; color: rgba(210, 228, 240, 0.72); }
+    .tele-rail {
+      position: relative; width: 32px; height: 84px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14);
+      cursor: pointer; touch-action: none;
     }
-    .stage-chip.active { background: rgba(255, 206, 92, 0.22); border-color: rgba(255, 206, 92, 0.65); color: #ffe39b; }
-
-    .primary-btn {
-      appearance: none; width: 100%; border: none; border-radius: 15px; padding: 15px 20px;
-      font-size: 15px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase;
-      color: #0b141c; background: linear-gradient(180deg, #ffe08a 0%, #f0ad38 100%);
-      box-shadow: 0 10px 28px rgba(240, 173, 56, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.5);
-      cursor: pointer; transition: transform 0.12s ease;
+    .tele-zero { position: absolute; left: 2px; right: 2px; bottom: 38%; height: 2px; background: rgba(255, 255, 255, 0.45); pointer-events: none; }
+    .tele-fill { position: absolute; left: 3px; right: 3px; bottom: 38%; height: 0%; border-radius: 4px; background: #f59e0b; opacity: 0.8; pointer-events: none; }
+    .tele-fill.rev { background: #ef4444; }
+    .tele-knob {
+      position: absolute; left: 50%; bottom: 38%; width: 28px; height: 14px;
+      transform: translate(-50%, 50%); border-radius: 6px; background: #f8fafc; border: 2px solid #09131c; pointer-events: none;
     }
-    .primary-btn:active { transform: scale(0.97); }
-    .secondary-btn {
-      appearance: none; width: 100%; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 13px;
-      padding: 11px 16px; font-size: 13px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
-      color: #e2ecf4; background: rgba(15, 29, 43, 0.78); cursor: pointer;
-    }
-    .secondary-btn:active { transform: scale(0.97); }
 
-    /* Port Stopover Sheet */
-    .port-sheet {
+    /* Stage Toast & FX Drawer inside 3D */
+    #stage-toast {
+      position: absolute; top: max(84px, calc(env(safe-area-inset-top) + 74px)); left: 12px;
+      pointer-events: none; opacity: 0; transform: translateY(-6px); transition: opacity 0.25s ease, transform 0.25s ease; z-index: 22;
+    }
+    #stage-toast.show { opacity: 1; transform: translateY(0); }
+    .st-title { font-size: 20px; font-weight: 900; color: #fff; text-shadow: 0 3px 14px rgba(0, 0, 0, 0.8); }
+    .st-sub { font-size: 12px; color: rgba(226, 238, 246, 0.88); text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); }
+
+    #fx-drawer {
+      position: absolute; top: max(48px, calc(env(safe-area-inset-top) + 38px)); right: 10px;
+      background: rgba(7, 16, 25, 0.92); backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 14px; padding: 6px; width: 210px;
+      display: none; flex-direction: column; gap: 3px; z-index: 30; pointer-events: auto;
+    }
+    #fx-drawer.open { display: flex; }
+    .fx-item { appearance: none; border: 1px solid transparent; background: transparent; color: #e2ecf4; text-align: left; padding: 7px 9px; border-radius: 8px; display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+    .fx-item.active { background: rgba(255, 206, 86, 0.18); border-color: rgba(255, 210, 102, 0.4); color: #ffe399; }
+
+    /* ======================== MODALS (ARRIVAL CHOICE & DEBRIEF) ======================== */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 50; display: none;
+      align-items: center; justify-content: center; padding: 18px;
+      background: rgba(3, 9, 15, 0.78); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
       width: 100%; max-width: 390px;
-      background: rgba(8, 18, 28, 0.90); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-      border: 1px solid rgba(255, 214, 118, 0.28); border-radius: 20px;
-      padding: 16px; display: flex; flex-direction: column; gap: 11px; text-align: left;
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+      background: rgba(9, 21, 33, 0.96); border: 1px solid rgba(255, 214, 118, 0.30);
+      border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 12px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
     }
-    .port-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-    .port-title { margin: 2px 0 0; font-size: 22px; font-weight: 900; color: #fff; }
-    .port-wallet {
-      padding: 5px 10px; border-radius: 10px; background: rgba(16, 185, 129, 0.16);
-      border: 1px solid rgba(110, 231, 183, 0.35); color: #6ee7b7; font-size: 13px; font-weight: 900; white-space: nowrap;
+    .modal-title { margin: 2px 0 0; font-size: 22px; font-weight: 900; color: #fff; }
+    .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .m-stat { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 8px 10px; }
+    .m-stat-lbl { font-size: 10px; font-weight: 700; color: rgba(203, 222, 236, 0.7); text-transform: uppercase; }
+    .m-stat-val { font-size: 15px; font-weight: 900; color: #ffe18f; margin-top: 2px; }
+    .choice-btn {
+      appearance: none; width: 100%; border-radius: 14px; padding: 13px 14px;
+      display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; cursor: pointer;
     }
-    .port-bonus {
-      font-size: 12px; color: rgba(226, 238, 246, 0.85); background: rgba(255, 255, 255, 0.05);
-      border-radius: 10px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center;
+    .choice-btn.manual {
+      border: 1px solid rgba(110, 231, 183, 0.55);
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(6, 78, 59, 0.55));
+      color: #ecfdf5;
     }
-    .upgrade-list { display: flex; flex-direction: column; gap: 7px; }
-    .upg-btn {
-      appearance: none; width: 100%; border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(14, 28, 42, 0.78); color: #f2f7fa; border-radius: 12px;
-      padding: 9px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      cursor: pointer; text-align: left; transition: background 0.15s ease;
+    .choice-btn.pilot {
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06); color: #e2ecf4;
     }
-    .upg-btn:active { transform: scale(0.98); }
-    .upg-btn:disabled { opacity: 0.45; cursor: default; }
-    .upg-name { font-size: 13px; font-weight: 800; display: block; }
-    .upg-desc { font-size: 11px; color: rgba(196, 215, 228, 0.72); display: block; margin-top: 1px; }
-    .upg-cost { font-size: 12px; font-weight: 900; color: #ffd470; white-space: nowrap; }
-    .port-actions { display: grid; grid-template-columns: 1fr 1.25fr; gap: 8px; margin-top: 2px; }
-
-    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
-    .stat-box { background: rgba(11, 23, 35, 0.76); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; padding: 10px 8px; display: flex; flex-direction: column; gap: 3px; }
-    .stat-val { font-size: 20px; font-weight: 900; color: #ffe18f; font-variant-numeric: tabular-nums; }
-    .stat-lbl { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(210, 226, 238, 0.68); }
-    .controls-foot { font-size: 11.5px; color: rgba(205, 222, 235, 0.68); }
+    .choice-btn:active { transform: scale(0.98); }
+    .choice-h { font-size: 14px; font-weight: 900; }
+    .choice-s { font-size: 11.5px; opacity: 0.85; }
   </style>
 </head>
-<body class="mode-title">
-  <div id="game-wrap">
+<body>
+
+  <!-- ======================== SCREEN 1: WORLD COMPANY HQ ======================== -->
+  <section id="hq-screen" class="screen active">
+    <canvas id="world-map"></canvas>
+
+    <div class="hq-top">
+      <div class="hq-brand">
+        <span class="hq-kicker" id="hq-company-name">CAP NOIR · ARMATEUR</span>
+        <div class="hq-cash-row">
+          <span class="hq-cash" id="hq-cash">4 500 €</span>
+          <span class="hq-rank" id="hq-rank">#5 / 5</span>
+        </div>
+      </div>
+      <div class="hq-controls">
+        <button id="btn-speed" class="pill-btn gold" type="button" title="Vitesse du temps">1×</button>
+        <button id="btn-quick3d" class="pill-btn" type="button" title="Test manœuvre 3D">3D</button>
+      </div>
+    </div>
+
+    <div id="arrival-strip">
+      <div id="arrival-text" class="arrival-txt">⚓ Navire arrivé au port !</div>
+      <span class="arrival-cta">ACCOSTER</span>
+    </div>
+
+    <div id="market-pill" class="market-pill">🌍 Marché mondial actif · 4 compagnies concurrentes en mer</div>
+
+    <div class="map-zoom">
+      <button id="btn-zoom-in" class="pill-btn" type="button">+</button>
+      <button id="btn-zoom-out" class="pill-btn" type="button">−</button>
+    </div>
+
+    <div id="hq-drawer" class="hq-drawer">
+      <div class="drawer-handle-row">
+        <div class="tab-bar">
+          <button class="tab-btn" data-tab="fleet" type="button">Flotte</button>
+          <button class="tab-btn" data-tab="contracts" type="button">Contrats</button>
+          <button class="tab-btn active" data-tab="shipyard" type="button">Chantier</button>
+          <button class="tab-btn" data-tab="rivals" type="button">Rangs</button>
+        </div>
+        <button id="btn-collapse" class="collapse-btn" type="button" aria-label="Replier">▾</button>
+      </div>
+      <div id="drawer-body" class="drawer-body"></div>
+    </div>
+  </section>
+
+  <!-- ======================== SCREEN 2: 3D BRIDGE SIMULATOR ======================== -->
+  <section id="sim-screen" class="screen">
     <canvas id="gl"></canvas>
     <div id="damage-flash"></div>
-    <div id="touch-ring"></div>
 
-    <!-- HUD -->
-    <div id="hud">
-      <div class="hud-top">
-        <div class="hud-left-row">
-          <div class="radar-wrap" title="Radar de port et chenal">
-            <canvas id="radar" width="128" height="128"></canvas>
-          </div>
-          <div class="telemetry-card">
-            <div class="sector-row">
-              <span id="sector-name">PORT DE CAMARET</span>
-              <span id="dist-readout" class="dist-val">260 m</span>
-            </div>
-            <div class="hull-row">
-              <span class="hull-label">COQUE</span>
-              <div class="hull-track"><div id="hull-fill" class="hull-fill"></div></div>
-            </div>
-            <div class="score-row">
-              <span id="score-readout" class="score-val">0 pts</span>
-              <span id="credits-readout" class="credits-val">0 €</span>
-            </div>
+    <div id="bridge-hud">
+      <div class="sim-top">
+        <div class="sim-left-group">
+          <div class="radar-wrap"><canvas id="radar" width="124" height="124"></canvas></div>
+          <div class="sim-info-card">
+            <div id="sim-ship-name" class="sim-ship-lbl">CAP NOIR</div>
+            <div id="sim-port-name" class="sim-port-lbl">Brest · Quai</div>
+            <div id="sim-wind-row" class="sim-wind-row"><span>VENT 12 nds</span><span id="sim-dist-quai">160 m</span></div>
+            <div class="hull-track"><div id="sim-hull-fill" class="hull-fill"></div></div>
           </div>
         </div>
 
-        <div class="hud-actions">
-          <button id="btn-fx" class="hud-btn active" type="button" aria-label="Qualité visuelle">FX 6/6</button>
-          <button id="btn-audio" class="hud-btn" type="button" aria-label="Son">SON</button>
-          <button id="btn-pause" class="hud-btn" type="button" aria-label="Pause">II</button>
+        <div class="sim-actions">
+          <button id="btn-cam" class="sim-btn active" type="button">CAM 3D</button>
+          <button id="btn-fx" class="sim-btn active" type="button">FX 6/6</button>
+          <button id="btn-audio" class="sim-btn" type="button">SON</button>
+          <button id="btn-exit-sim" class="sim-btn" type="button">CARTE</button>
         </div>
       </div>
 
-      <!-- Stage Toast -->
       <div id="stage-toast">
-        <div class="stage-progress-row">
-          <span id="stage-num" class="stage-num">6/6</span>
-          <div id="stage-bars" class="stage-bars">
-            <div class="stage-bar on"></div><div class="stage-bar on"></div><div class="stage-bar on"></div>
-            <div class="stage-bar on"></div><div class="stage-bar on"></div><div class="stage-bar on"></div>
-          </div>
-        </div>
-        <div id="stage-title" class="stage-title">Étalonnage</div>
-        <div id="stage-sub" class="stage-sub">Les couleurs d’un film.</div>
+        <div id="st-title" class="st-title">Étalonnage</div>
+        <div id="st-sub" class="st-sub">Les couleurs d’un film.</div>
       </div>
 
-      <!-- FX Drawer -->
       <div id="fx-drawer">
-        <button class="fx-item" data-stage="1" type="button"><span>Vagues de Gerstner</span><span class="fx-tag">1/6</span></button>
-        <button class="fx-item" data-stage="2" type="button"><span>Textures PBR</span><span class="fx-tag">2/6</span></button>
-        <button class="fx-item" data-stage="3" type="button"><span>Reflets</span><span class="fx-tag">3/6</span></button>
-        <button class="fx-item" data-stage="4" type="button"><span>Bloom nocturne</span><span class="fx-tag">4/6</span></button>
-        <button class="fx-item" data-stage="5" type="button"><span>Lumière volumétrique</span><span class="fx-tag">5/6</span></button>
-        <button class="fx-item active" data-stage="6" type="button"><span>Étalonnage cinéma</span><span class="fx-tag">6/6</span></button>
+        <button class="fx-item" data-stage="1" type="button"><span>Vagues de Gerstner</span><span>1/6</span></button>
+        <button class="fx-item" data-stage="2" type="button"><span>Textures PBR</span><span>2/6</span></button>
+        <button class="fx-item" data-stage="3" type="button"><span>Reflets</span><span>3/6</span></button>
+        <button class="fx-item" data-stage="4" type="button"><span>Bloom nocturne</span><span>4/6</span></button>
+        <button class="fx-item" data-stage="5" type="button"><span>Lumière volumétrique</span><span>5/6</span></button>
+        <button class="fx-item active" data-stage="6" type="button"><span>Étalonnage cinéma</span><span>6/6</span></button>
       </div>
 
-      <!-- Event Banner -->
-      <div id="event-banner">
-        <div id="event-main" class="event-main">ENTRÉE DU PORT</div>
-        <div id="event-sub" class="event-sub">Ralentissez et approchez du quai lumineux</div>
+      <!-- Live Docking Alignment Telemetry + Moor Button -->
+      <div id="dock-panel">
+        <div class="dock-pills">
+          <span id="dm-dist" class="dock-metric">QUAI 12 m</span>
+          <span id="dm-ang" class="dock-metric">ANGLE 8°</span>
+          <span id="dm-spd" class="dock-metric">VIT 2.1 nds</span>
+        </div>
+        <button id="btn-moor" type="button">⚓ LANCER LES AMARRES</button>
       </div>
 
-      <!-- Mooring Prompt -->
-      <div id="dock-prompt">
-        <div id="dock-status">ZONE D'AMARRAGE · RALENTISSEZ</div>
-        <button id="btn-moor" type="button">⚓ AMARRER AU QUAI</button>
-      </div>
-
-      <!-- Bottom HUD -->
-      <div class="hud-bottom">
-        <div class="speed-block">
-          <div id="speed-num" class="speed-num">12</div>
-          <div class="speed-unit">nœuds</div>
-          <div id="gear-pill" class="gear-pill">AVANT</div>
-        </div>
-
-        <div class="rudder-indicator">
-          <div class="rudder-track">
-            <div class="rudder-center"></div>
-            <div id="rudder-thumb" class="rudder-thumb"></div>
-          </div>
-          <div class="rudder-hint">GLISSER POUR BARRER (360°)</div>
-        </div>
-
-        <div class="controls-right">
-          <button id="btn-horn" class="horn-btn" type="button" title="Corne de brume" aria-label="Corne de brume">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 11v2a1 1 0 0 0 1 1h3l6 4V6L7 10H4a1 1 0 0 0-1 1z"/>
-              <path d="M17.5 8.5a5 5 0 0 1 0 7"/>
-              <path d="M20 6a8.5 8.5 0 0 1 0 12"/>
-            </svg>
-          </button>
-          <div class="throttle-panel">
-            <span class="throttle-lbl">AV</span>
-            <div id="throttle-rail" class="throttle-rail" role="slider" aria-label="Télégraphe moteur Avant / Stop / Arrière" aria-valuemin="-35" aria-valuemax="100" aria-valuenow="55">
-              <div class="throttle-zero"></div>
-              <div id="throttle-fill" class="throttle-fill"></div>
-              <div id="throttle-knob" class="throttle-knob"></div>
-            </div>
-            <span class="throttle-lbl rev">AR</span>
-          </div>
-          <button id="btn-stop" class="stop-btn" type="button">STOP</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Title Overlay -->
-    <div id="title-overlay" class="overlay">
-      <div class="overlay-card">
-        <div class="brand-kicker">BRETAGNE · NAVIGATION &amp; AMARRAGE</div>
-        <h1 class="brand-title">CAP NOIR</h1>
-        <p class="brand-desc">Pilotez votre chalutier librement en mer formée : accélérez, stoppez, passez la marche arrière et amarrez-vous au quai de chaque port.</p>
-        <div class="channel-legend">
-          <div class="legend-item"><span class="dot red"></span> Bâbord</div>
-          <div class="legend-item"><span class="dot green"></span> Tribord</div>
-          <div class="legend-item"><span class="dot gold"></span> Port &amp; Quai</div>
-        </div>
-        <div class="stage-strip" id="title-stages" aria-label="Mode visuel 1 à 6">
-          <button class="stage-chip" data-stage="1" type="button">1/6</button>
-          <button class="stage-chip" data-stage="2" type="button">2/6</button>
-          <button class="stage-chip" data-stage="3" type="button">3/6</button>
-          <button class="stage-chip" data-stage="4" type="button">4/6</button>
-          <button class="stage-chip" data-stage="5" type="button">5/6</button>
-          <button class="stage-chip active" data-stage="6" type="button">6/6</button>
-        </div>
-        <button id="btn-play" class="primary-btn" type="button">PRENDRE LA BARRE</button>
-        <div class="controls-foot">Tactile : glisser pour barrer · Gaz AV/STOP/AR · Clavier : ← → ↑ ↓ Espace</div>
-      </div>
-    </div>
-
-    <!-- Port Stopover Overlay (Mooring / Shipyard / Next Port) -->
-    <div id="port-overlay" class="overlay hidden">
-      <div class="port-sheet">
-        <div class="port-head">
+      <!-- PRO SHIP-HANDLING BRIDGE CONSOLE -->
+      <div class="bridge-console">
+        <!-- Left: Speed & Bow/Stern Thrusters -->
+        <div class="con-left">
           <div>
-            <div class="brand-kicker" style="text-align:left;">⚓ AMARRÉ AU QUAI</div>
-            <h2 id="port-title" class="port-title">PORT DE CAMARET</h2>
+            <div class="speed-read">
+              <span id="spd-big" class="spd-big">0.0</span>
+              <span class="spd-unit">nds</span>
+            </div>
+            <div id="sway-lbl" class="sway-lbl">DÉRIVE 0.0 nds</div>
           </div>
-          <div id="port-wallet" class="port-wallet">350 €</div>
-        </div>
-        <div class="port-bonus">
-          <span id="port-summary">Prime d’escale &amp; déchargement</span>
-          <strong id="port-reward" style="color:#ffe18f;">+350 €</strong>
-        </div>
-
-        <div class="upgrade-list">
-          <button id="upg-repair" class="upg-btn" type="button">
-            <div><span class="upg-name">Réparer la coque</span><span id="upg-repair-desc" class="upg-desc">Remet la coque à 100 % au chantier</span></div>
-            <span id="upg-repair-cost" class="upg-cost">Gratuit</span>
-          </button>
-          <button id="upg-engine" class="upg-btn" type="button">
-            <div><span class="upg-name">Moteur Diesel marin</span><span id="upg-engine-desc" class="upg-desc">Vitesse max +2 nœuds &amp; reprise</span></div>
-            <span id="upg-engine-cost" class="upg-cost">250 €</span>
-          </button>
-          <button id="upg-hull" class="upg-btn" type="button">
-            <div><span class="upg-name">Coque acier renforcée</span><span id="upg-hull-desc" class="upg-desc">-25 % de dégâts sur les récifs</span></div>
-            <span id="upg-hull-cost" class="upg-cost">300 €</span>
-          </button>
-          <button id="upg-helm" class="upg-btn" type="button">
-            <div><span class="upg-name">Propulseur d’étrave</span><span id="upg-helm-desc" class="upg-desc">Manœuvres au port ultra-précises</span></div>
-            <span id="upg-helm-cost" class="upg-cost">220 €</span>
-          </button>
+          <div class="thruster-block">
+            <div class="thruster-lbl"><span>PROP. ÉTRAVE</span><span id="bow-th-tag">AV</span></div>
+            <div class="thruster-btns">
+              <button id="th-bow-l" class="th-btn" type="button">◄ BÂB</button>
+              <button id="th-bow-r" class="th-btn" type="button">TRIB ►</button>
+            </div>
+          </div>
+          <div class="thruster-block">
+            <div class="thruster-lbl"><span>PROP. POUPE</span><span id="stern-th-tag">AR</span></div>
+            <div class="thruster-btns">
+              <button id="th-stern-l" class="th-btn" type="button">◄ BÂB</button>
+              <button id="th-stern-r" class="th-btn" type="button">TRIB ►</button>
+            </div>
+          </div>
         </div>
 
-        <div class="port-actions">
-          <button id="btn-undock" class="secondary-btn" type="button">LARGUE AMARRES</button>
-          <button id="btn-next-port" class="primary-btn" style="padding:12px 14px;font-size:13px;" type="button">PORT SUIVANT →</button>
+        <!-- Center: Rudder Wheel & Horn -->
+        <div class="con-center">
+          <div class="rudder-head"><span>BARRE</span><span id="rudder-deg">0°</span></div>
+          <div id="rudder-slider" class="rudder-slider" role="slider" aria-label="Barre de gouvernail">
+            <div class="rudder-mid"></div>
+            <div id="rudder-knob" class="rudder-knob"></div>
+          </div>
+          <div class="center-mini-btns">
+            <button id="btn-rudder-zero" class="mini-ctrl" type="button">ZÉRO 0°</button>
+            <button id="btn-horn" class="mini-ctrl" type="button">CORNE</button>
+          </div>
+          <div style="font-size:9px;color:rgba(203,222,236,0.62);text-align:center;">
+            Bâb AV + Trib AR = pivot sur place
+          </div>
+        </div>
+
+        <!-- Right: Twin Independent Engine Telegraphs (BÂB & TRIB) -->
+        <div class="con-right">
+          <div class="eng-head">
+            <button id="btn-sync" class="sync-btn" type="button">SYNC ON</button>
+            <button id="btn-stop-all" class="stop-all-btn" type="button">STOP</button>
+          </div>
+          <div class="telegraphs">
+            <div class="tele-col">
+              <span class="tele-lbl" id="lbl-eng-p">BÂB</span>
+              <div id="rail-port" class="tele-rail">
+                <div class="tele-zero"></div>
+                <div id="fill-port" class="tele-fill"></div>
+                <div id="knob-port" class="tele-knob"></div>
+              </div>
+            </div>
+            <div class="tele-col" id="col-stbd">
+              <span class="tele-lbl">TRIB</span>
+              <div id="rail-stbd" class="tele-rail">
+                <div class="tele-zero"></div>
+                <div id="fill-stbd" class="tele-fill"></div>
+                <div id="knob-stbd" class="tele-knob"></div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
+  </section>
 
-    <!-- Game Over Overlay -->
-    <div id="gameover-overlay" class="overlay hidden">
-      <div class="overlay-card">
-        <div class="brand-kicker">AVARIE DE COQUE</div>
-        <h2 class="brand-title" style="font-size:34px;">NAUFRAGE</h2>
-        <p id="go-reason" class="brand-desc">Les récifs ont eu raison du chalutier dans la tempête.</p>
-        <div class="stats-grid">
-          <div class="stat-box"><span id="go-score" class="stat-val">0</span><span class="stat-lbl">Score</span></div>
-          <div class="stat-box"><span id="go-best" class="stat-val">0</span><span class="stat-lbl">Record</span></div>
-          <div class="stat-box"><span id="go-ports" class="stat-val">0</span><span class="stat-lbl">Ports</span></div>
-        </div>
-        <button id="btn-retry" class="primary-btn" type="button">REPRENDRE LA MER</button>
+  <!-- ======================== ARRIVAL CHOICE MODAL ======================== -->
+  <div id="arrival-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div>
+        <div class="hq-kicker">⚓ ARRIVÉE DEVANT LE PORT</div>
+        <h2 id="arr-port-title" class="modal-title">Rotterdam</h2>
+        <div id="arr-ship-sub" class="card-sub" style="margin-top:3px;">CAP NOIR · Fret Général</div>
       </div>
+      <div class="modal-grid">
+        <div class="m-stat"><div class="m-stat-lbl">Contrat</div><div id="arr-reward" class="m-stat-val">+1 450 €</div></div>
+        <div class="m-stat"><div class="m-stat-lbl">Météo port</div><div id="arr-weather" class="m-stat-val">Vent 14 nds</div></div>
+      </div>
+      <button id="btn-choose-manual" class="choice-btn manual" type="button">
+        <span class="choice-h">🧭 Faire la manœuvre moi-même (3D)</span>
+        <span id="arr-manual-sub" class="choice-s">0 € de frais de pilote + Prime Capitaine +25 % !</span>
+      </button>
+      <button id="btn-choose-pilot" class="choice-btn pilot" type="button">
+        <span class="choice-h">🧑‍✈️ Payer le pilote &amp; remorqueurs</span>
+        <span id="arr-pilot-sub" class="choice-s">Accostage automatique sans risque (-550 €)</span>
+      </button>
+      <button id="btn-arr-later" class="btn-secondary" type="button">Attendre au mouillage</button>
     </div>
   </div>
 
-<script>
-(() => {
-  'use strict';
-
-  // =========================================================================
-  // 1. RENDER STAGES & BRETON PORTS CONFIG
-  // =========================================================================
-  const STAGES = {
-    1: { title: 'Vagues de Gerstner', sub: 'La mer se creuse et se soulève.' },
-    2: { title: 'Textures PBR', sub: 'Le bois s’use et la coque rouille.' },
-    3: { title: 'Reflets', sub: 'L’eau devient un miroir.' },
-    4: { title: 'Bloom', sub: 'Le phare et les lampes du bateau s’allument.' },
-    5: { title: 'Lumière volumétrique', sub: 'Tu vois le faisceau traverser la pluie.' },
-    6: { title: 'Étalonnage', sub: 'Les couleurs d’un film.' },
-  };
-
-  const PORTS = [
-    { name: 'PORT DE CAMARET', channel: 'CHENAL DU RAZ', length: 245, waveScale: 1.0, bend: 14, reward: 320 },
-    { name: 'PORT D’OUESSANT', channel: 'PASSE DU FROMVEUR', length: 320, waveScale: 1.18, bend: 20, reward: 420 },
-    { name: 'PORT DE DOUARNENEZ', channel: 'MER D’IROISE', length: 390, waveScale: 1.35, bend: 26, reward: 520 },
-    { name: 'PORT DE CONCARNEAU', channel: 'TEMPÊTE DE PENMARC’H', length: 460, waveScale: 1.5, bend: 32, reward: 650 },
-  ];
-
-  // =========================================================================
-  // 2. MATH UTILITIES
-  // =========================================================================
-  const m4 = {
-    create: () => new Float32Array(16),
-    perspective(o, fovy, aspect, near, far) {
-      const f = 1.0 / Math.tan(fovy * 0.5), nf = 1 / (near - far);
-      o.fill(0); o[0] = f / aspect; o[5] = f; o[10] = (far + near) * nf; o[11] = -1; o[14] = 2 * far * near * nf; return o;
-    },
-    lookAt(o, eye, center, up) {
-      let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
-      let len = Math.hypot(zx, zy, zz) || 1; zx /= len; zy /= len; zz /= len;
-      let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
-      len = Math.hypot(xx, xy, xz) || 1; xx /= len; xy /= len; xz /= len;
-      const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
-      o[0] = xx; o[1] = yx; o[2] = zx; o[3] = 0; o[4] = xy; o[5] = yy; o[6] = zy; o[7] = 0;
-      o[8] = xz; o[9] = yz; o[10] = zz; o[11] = 0;
-      o[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]);
-      o[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]);
-      o[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]); o[15] = 1; return o;
-    },
-    mul(o, a, b) {
-      const r = new Float32Array(16);
-      for (let c = 0; c < 4; c++) {
-        const b0 = b[c * 4], b1 = b[c * 4 + 1], b2 = b[c * 4 + 2], b3 = b[c * 4 + 3];
-        r[c * 4 + 0] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3;
-        r[c * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3;
-        r[c * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
-        r[c * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
-      }
-      o.set(r); return o;
-    },
-    compose(o, pos, yaw, pitch, roll, sx = 1, sy = 1, sz = 1) {
-      const cy = Math.cos(yaw), syaw = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
-      o[0] = (cy * cr + syaw * sp * sr) * sx; o[1] = (cp * sr) * sx; o[2] = (-syaw * cr + cy * sp * sr) * sx; o[3] = 0;
-      o[4] = (-cy * sr + syaw * sp * cr) * sy; o[5] = (cp * cr) * sy; o[6] = (syaw * sr + cy * sp * cr) * sy; o[7] = 0;
-      o[8] = (syaw * cp) * sz; o[9] = (-sp) * sz; o[10] = (cy * cp) * sz; o[11] = 0;
-      o[12] = pos[0]; o[13] = pos[1]; o[14] = pos[2]; o[15] = 1; return o;
-    },
-    transformPoint(m, x, y, z) {
-      return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]];
-    },
-  };
-
-  // =========================================================================
-  // 3. SYNCHRONIZED GERSTNER WAVES WITH SHELTERED HARBOR DAMPING
-  // =========================================================================
-  const GERSTNER = [
-    [ 0.86,  0.51, 0.24, 34.0],
-    [-0.58,  0.81, 0.20, 21.5],
-    [ 0.24, -0.97, 0.16, 13.8],
-    [-0.92, -0.39, 0.13,  8.6],
-    [ 0.45,  0.89, 0.10,  5.2],
-  ];
-
-  function harborCalmFactor(x, z, hx, hz) {
-    const d = Math.hypot(x - hx, z - hz);
-    const t = Math.max(0, Math.min(1, (d - 22) / 36));
-    return 0.14 + 0.86 * (t * t * (3 - 2 * t));
-  }
-
-  function sampleOcean(x, z, time, waveScale = 1.0, hx = 0, hz = -260) {
-    const calm = harborCalmFactor(x, z, hx, hz);
-    const sc = waveScale * calm;
-    let y = 0, nx = 0, nz = 0;
-    for (let i = 0; i < GERSTNER.length; i++) {
-      const [dx, dz, steep, wl] = GERSTNER[i];
-      const k = (2 * Math.PI) / wl, c = Math.sqrt(9.81 / k) * 0.88;
-      const f = k * (dx * x + dz * z - c * time);
-      const a = (steep * sc) / k;
-      y += a * Math.sin(f);
-      const cosf = Math.cos(f);
-      nx -= dx * (steep * sc * cosf);
-      nz -= dz * (steep * sc * cosf);
-    }
-    const inv = 1.0 / Math.hypot(nx, 1.0, nz);
-    return { y, nx: nx * inv, ny: inv, nz: nz * inv, calm };
-  }
-
-  // =========================================================================
-  // 4. PROCEDURAL MARITIME AUDIO
-  // =========================================================================
-  class MaritimeAudio {
-    constructor() { this.ctx = null; this.muted = false; this.ready = false; }
-    init() {
-      if (this.ready) { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); return; }
-      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      this.ctx = new AC(); const ctx = this.ctx;
-      this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.42; this.master.connect(ctx.destination);
-      const bufLen = ctx.sampleRate * 3, noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate), data = noiseBuf.getChannelData(0);
-      for (let i = 0; i < bufLen; i++) data[i] = Math.random() * 2 - 1;
-      const surf = ctx.createBufferSource(); surf.buffer = noiseBuf; surf.loop = true;
-      this.surfFilter = ctx.createBiquadFilter(); this.surfFilter.type = 'lowpass'; this.surfFilter.frequency.value = 340;
-      this.surfGain = ctx.createGain(); this.surfGain.gain.value = 0.22;
-      surf.connect(this.surfFilter); this.surfFilter.connect(this.surfGain); this.surfGain.connect(this.master); surf.start();
-
-      const rain = ctx.createBufferSource(); rain.buffer = noiseBuf; rain.loop = true;
-      this.rainFilter = ctx.createBiquadFilter(); this.rainFilter.type = 'bandpass'; this.rainFilter.frequency.value = 2600; this.rainFilter.Q.value = 0.65;
-      this.rainGain = ctx.createGain(); this.rainGain.gain.value = 0.07;
-      rain.connect(this.rainFilter); this.rainFilter.connect(this.rainGain); this.rainGain.connect(this.master); rain.start();
-
-      this.engOsc1 = ctx.createOscillator(); this.engOsc1.type = 'sawtooth'; this.engOsc1.frequency.value = 36;
-      this.engOsc2 = ctx.createOscillator(); this.engOsc2.type = 'triangle'; this.engOsc2.frequency.value = 18;
-      this.engFilter = ctx.createBiquadFilter(); this.engFilter.type = 'lowpass'; this.engFilter.frequency.value = 110;
-      this.engGain = ctx.createGain(); this.engGain.gain.value = 0.11;
-      this.engOsc1.connect(this.engFilter); this.engOsc2.connect(this.engFilter); this.engFilter.connect(this.engGain); this.engGain.connect(this.master);
-      this.engOsc1.start(); this.engOsc2.start(); this.ready = true;
-    }
-    setMuted(m) { this.muted = m; if (this.master && this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.42, this.ctx.currentTime, 0.06); }
-    update(knots, waveIntensity, stage, calmFactor) {
-      if (!this.ready || this.muted) return;
-      const t = this.ctx.currentTime, absK = Math.abs(knots), n = Math.min(1, absK / 18);
-      // Idle diesel chug at 0 knots, deep roar at full throttle or reverse!
-      this.engOsc1.frequency.setTargetAtTime(28 + n * 40, t, 0.12);
-      this.engOsc2.frequency.setTargetAtTime(14 + n * 20, t, 0.12);
-      this.engFilter.frequency.setTargetAtTime(85 + n * 160, t, 0.12);
-      this.engGain.gain.setTargetAtTime(0.055 + n * 0.11, t, 0.12);
-      this.surfFilter.frequency.setTargetAtTime((180 + waveIntensity * 250) * calmFactor + n * 120, t, 0.2);
-      this.surfGain.gain.setTargetAtTime(0.08 + 0.16 * calmFactor, t, 0.25);
-      this.rainGain.gain.setTargetAtTime(stage >= 5 ? 0.07 : 0.0, t, 0.25);
-    }
-    playHorn(isLighthouse = false) {
-      this.init(); if (!this.ready || this.muted) return;
-      const ctx = this.ctx, t = ctx.currentTime, dur = isLighthouse ? 2.0 : 1.35, baseFreq = isLighthouse ? 82 : 112;
-      [baseFreq, baseFreq * 1.498, baseFreq * 2.01].forEach((f, idx) => {
-        const osc = ctx.createOscillator(), filt = ctx.createBiquadFilter(), g = ctx.createGain();
-        osc.type = idx === 0 ? 'sawtooth' : 'triangle'; osc.frequency.setValueAtTime(f, t); osc.frequency.exponentialRampToValueAtTime(f * 0.96, t + dur);
-        filt.type = 'lowpass'; filt.frequency.value = 460;
-        g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(idx === 0 ? 0.22 : 0.09, t + 0.16);
-        g.gain.setValueAtTime(idx === 0 ? 0.2 : 0.08, t + dur - 0.42); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-        osc.connect(filt); filt.connect(g); g.connect(this.master); osc.start(t); osc.stop(t + dur + 0.05);
-      });
-    }
-    playMooringBell() {
-      this.init(); if (!this.ready || this.muted) return;
-      const ctx = this.ctx, t = ctx.currentTime;
-      [523.25, 659.25, 783.99].forEach((f, i) => {
-        const osc = ctx.createOscillator(), g = ctx.createGain();
-        osc.type = 'triangle'; osc.frequency.setValueAtTime(f, t + i * 0.11);
-        g.gain.setValueAtTime(0.001, t + i * 0.11); g.gain.linearRampToValueAtTime(0.16, t + i * 0.11 + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.11 + 0.55);
-        osc.connect(g); g.connect(this.master); osc.start(t + i * 0.11); osc.stop(t + i * 0.11 + 0.6);
-      });
-    }
-    playGateChime(combo) {
-      if (!this.ready || this.muted) return;
-      const ctx = this.ctx, t = ctx.currentTime, f = 440 * Math.pow(1.06, Math.min(combo, 10));
-      const osc = ctx.createOscillator(), g = ctx.createGain();
-      osc.type = 'sine'; osc.frequency.setValueAtTime(f, t); osc.frequency.exponentialRampToValueAtTime(f * 1.25, t + 0.16);
-      g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.14, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
-      osc.connect(g); g.connect(this.master); osc.start(t); osc.stop(t + 0.36);
-    }
-    playImpact(heavy = false) {
-      if (!this.ready || this.muted) return;
-      const ctx = this.ctx, t = ctx.currentTime, osc = ctx.createOscillator(), g = ctx.createGain();
-      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(heavy ? 120 : 165, t); osc.frequency.exponentialRampToValueAtTime(34, t + (heavy ? 0.40 : 0.20));
-      g.gain.setValueAtTime(heavy ? 0.36 : 0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.44 : 0.24));
-      osc.connect(g); g.connect(this.master); osc.start(t); osc.stop(t + 0.46);
-    }
-  }
-  const audio = new MaritimeAudio();
-
-  // =========================================================================
-  // 5. WEBGL2 SETUP & PROCEDURAL PBR TEXTURES
-  // =========================================================================
-  const canvas = document.getElementById('gl');
-  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: true, powerPreference: 'high-performance' });
-  if (!gl) { document.body.innerHTML = '<div style="padding:32px;color:#fff;font-family:sans-serif;text-align:center;"><h2>WebGL2 requis</h2></div>'; return; }
-
-  function compileShader(type, src) {
-    const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
-    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
-    return sh;
-  }
-  function createProgram(vsSrc, fsSrc) {
-    const p = gl.createProgram();
-    gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
-    gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    const u = {}, count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < count; i++) { const info = gl.getActiveUniform(p, i); u[info.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, info.name); }
-    return { program: p, u };
-  }
-
-  function makeTextureFromCanvas(cvs, repeat = true) {
-    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cvs);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    const wrap = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
-    return tex;
-  }
-
-  function createProceduralTextures() {
-    const rng = (seed) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
-
-    const cHull = document.createElement('canvas'); cHull.width = cHull.height = 256; const gH = cHull.getContext('2d'), r1 = rng(101);
-    const gradH = gH.createLinearGradient(0, 0, 0, 256); gradH.addColorStop(0, '#9e261f'); gradH.addColorStop(0.55, '#861d18'); gradH.addColorStop(1, '#3e1210');
-    gH.fillStyle = gradH; gH.fillRect(0, 0, 256, 256);
-    gH.strokeStyle = 'rgba(20,6,5,0.35)'; gH.lineWidth = 2;
-    for (let y = 16; y < 256; y += 24) { gH.beginPath(); gH.moveTo(0, y); gH.lineTo(256, y); gH.stroke(); }
-    for (let i = 0; i < 480; i++) { gH.fillStyle = r1() > 0.45 ? `rgba(128,62,24,${0.14 + r1() * 0.28})` : `rgba(220,212,198,${0.06 + r1() * 0.14})`; gH.fillRect(r1() * 256, r1() * 256, 3 + r1() * 22, 1 + r1() * 4); }
-
-    const cTransom = document.createElement('canvas'); cTransom.width = 512; cTransom.height = 256; const gT = cTransom.getContext('2d');
-    gT.drawImage(cHull, 0, 0, 512, 256); gT.fillStyle = 'rgba(18,12,14,0.62)'; gT.fillRect(0, 190, 512, 66); gT.fillStyle = '#ddd7c9'; gT.fillRect(0, 0, 512, 22);
-    gT.save(); gT.font = '800 54px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'; gT.textAlign = 'center'; gT.textBaseline = 'middle';
-    gT.fillStyle = 'rgba(20,8,8,0.45)'; gT.fillText('CAP NOIR', 258, 104); gT.fillStyle = '#efe9dc'; gT.fillText('CAP NOIR', 256, 101);
-    gT.font = '700 18px sans-serif'; gT.fillStyle = 'rgba(235,226,206,0.78)'; gT.fillText('BREST · 29', 256, 148); gT.restore();
-    for (let i = 0; i < 110; i++) { gT.fillStyle = `rgba(92,28,18,${0.12 + r1() * 0.22})`; gT.fillRect(r1() * 512, r1() * 256, 4 + r1() * 26, 1 + r1() * 3); }
-
-    const cWhite = document.createElement('canvas'); cWhite.width = cWhite.height = 256; const gW = cWhite.getContext('2d'), r2 = rng(202);
-    gW.fillStyle = '#dcd9cf'; gW.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 360; i++) { gW.fillStyle = r2() > 0.35 ? `rgba(140,134,122,${0.05 + r2() * 0.14})` : `rgba(145,76,38,${0.08 + r2() * 0.16})`; gW.fillRect(r2() * 256, r2() * 256, 2 + r2() * 14, 3 + r2() * 22); }
-
-    const cWood = document.createElement('canvas'); cWood.width = cWood.height = 256; const gWd = cWood.getContext('2d'), r3 = rng(303);
-    gWd.fillStyle = '#6f5236'; gWd.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 420; i++) { gWd.fillStyle = r3() > 0.5 ? `rgba(42,28,16,${0.15 + r3() * 0.25})` : `rgba(146,114,74,${0.12 + r3() * 0.18})`; gWd.fillRect(0, r3() * 256, 256, 1 + r3() * 3); }
-
-    const cLight = document.createElement('canvas'); cLight.width = 256; cLight.height = 512; const gL = cLight.getContext('2d'), r4 = rng(404);
-    for (let i = 0; i < 6; i++) { gL.fillStyle = i % 2 === 0 ? '#a8231c' : '#e2dfd5'; gL.fillRect(0, i * (512 / 6), 256, (512 / 6) + 1); }
-    for (let i = 0; i < 500; i++) { gL.fillStyle = `rgba(38,34,30,${0.05 + r4() * 0.14})`; gL.fillRect(r4() * 256, r4() * 512, 2 + r4() * 6, 8 + r4() * 36); }
-
-    const cRock = document.createElement('canvas'); cRock.width = cRock.height = 256; const gR = cRock.getContext('2d'), r5 = rng(505);
-    gR.fillStyle = '#2d3134'; gR.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 650; i++) { const sh = 25 + Math.floor(r5() * 48); gR.fillStyle = r5() > 0.82 ? `rgba(42,62,46,${0.22 + r5() * 0.25})` : `rgba(${sh},${sh + 2},${sh + 4},${0.25 + r5() * 0.35})`; gR.beginPath(); gR.arc(r5() * 256, r5() * 256, 2 + r5() * 14, 0, Math.PI * 2); gR.fill(); }
-
-    const cMetal = document.createElement('canvas'); cMetal.width = cMetal.height = 128; const gM = cMetal.getContext('2d'), r6 = rng(606);
-    gM.fillStyle = '#363c42'; gM.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 260; i++) { gM.fillStyle = r6() > 0.6 ? `rgba(120,62,30,${0.15 + r6() * 0.2})` : `rgba(16,20,24,${0.18 + r6() * 0.25})`; gM.fillRect(r6() * 128, r6() * 128, 2 + r6() * 10, 2 + r6() * 10); }
-
-    // Breton granite harbor quay stone texture (with waterline algae!)
-    const cQuay = document.createElement('canvas'); cQuay.width = cQuay.height = 256; const gQ = cQuay.getContext('2d'), r7 = rng(707);
-    const gradQ = gQ.createLinearGradient(0, 0, 0, 256); gradQ.addColorStop(0, '#6a6d6e'); gradQ.addColorStop(0.65, '#4b5152'); gradQ.addColorStop(1, '#26382f');
-    gQ.fillStyle = gradQ; gQ.fillRect(0, 0, 256, 256);
-    gQ.strokeStyle = 'rgba(20,24,26,0.45)'; gQ.lineWidth = 2;
-    for (let y = 0; y < 256; y += 32) {
-      gQ.beginPath(); gQ.moveTo(0, y); gQ.lineTo(256, y); gQ.stroke();
-      const off = (y / 32) % 2 === 0 ? 0 : 28;
-      for (let x = off; x < 256; x += 56) { gQ.beginPath(); gQ.moveTo(x, y); gQ.lineTo(x, y + 32); gQ.stroke(); }
-    }
-    for (let i = 0; i < 380; i++) { const sh = 65 + Math.floor(r7() * 55); gQ.fillStyle = `rgba(${sh},${sh + 2},${sh},${0.1 + r7() * 0.18})`; gQ.fillRect(r7() * 256, r7() * 256, 4 + r7() * 16, 4 + r7() * 12); }
-
-    return {
-      hullRed: makeTextureFromCanvas(cHull, true), transom: makeTextureFromCanvas(cTransom, false),
-      white: makeTextureFromCanvas(cWhite, true), wood: makeTextureFromCanvas(cWood, true),
-      lighthouse: makeTextureFromCanvas(cLight, true), rock: makeTextureFromCanvas(cRock, true),
-      metal: makeTextureFromCanvas(cMetal, true), quay: makeTextureFromCanvas(cQuay, true),
-    };
-  }
-  const textures = createProceduralTextures();
-
-  // =========================================================================
-  // 6. GEOMETRY BUILDER & 3D MODELS (Trawler, Buoys, Lighthouse, BRETON HARBOR!)
-  // =========================================================================
-  class MeshBuilder {
-    constructor() { this.pos = []; this.nor = []; this.uv = []; this.idx = []; }
-    addVertex(x, y, z, nx, ny, nz, u, v) { const i = this.pos.length / 3; this.pos.push(x, y, z); this.nor.push(nx, ny, nz); this.uv.push(u, v); return i; }
-    addTri(a, b, c) { this.idx.push(a, b, c); }
-    addQuad(a, b, c, d) { this.idx.push(a, b, c, a, c, d); }
-    addBox(cx, cy, cz, sx, sy, sz) {
-      const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
-      const faces = [
-        { n: [0,0,1], v: [[-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]] },
-        { n: [0,0,-1], v: [[hx,-hy,-hz],[-hx,-hy,-hz],[-hx,hy,-hz],[hx,hy,-hz]] },
-        { n: [1,0,0], v: [[hx,-hy,hz],[hx,-hy,-hz],[hx,hy,-hz],[hx,hy,hz]] },
-        { n: [-1,0,0], v: [[-hx,-hy,-hz],[-hx,-hy,hz],[-hx,hy,hz],[-hx,hy,-hz]] },
-        { n: [0,1,0], v: [[-hx,hy,hz],[hx,hy,hz],[hx,hy,-hz],[-hx,hy,-hz]] },
-        { n: [0,-1,0], v: [[-hx,-hy,-hz],[hx,-hy,-hz],[hx,-hy,hz],[-hx,-hy,hz]] },
-      ];
-      const uvs = [[0,1],[1,1],[1,0],[0,0]];
-      for (const f of faces) { const base = this.pos.length / 3; for (let i = 0; i < 4; i++) this.addVertex(cx + f.v[i][0], cy + f.v[i][1], cz + f.v[i][2], f.n[0], f.n[1], f.n[2], uvs[i][0], uvs[i][1]); this.addQuad(base, base + 1, base + 2, base + 3); }
-    }
-    addCylinder(cx, cy, cz, rBot, rTop, height, segs = 16, axis = 'y') {
-      const hy = height * 0.5, slope = (rBot - rTop) / height, ringStart = this.pos.length / 3;
-      for (let i = 0; i <= segs; i++) {
-        const a = (i / segs) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), u = i / segs;
-        let bx = ca * rBot, by = -hy, bz = sa * rBot, tx = ca * rTop, ty = hy, tz = sa * rTop, nx = ca, ny = slope, nz = sa;
-        const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
-        if (axis === 'x') { [bx, by] = [-by, bx]; [tx, ty] = [-ty, tx]; [nx, ny] = [-ny, nx]; }
-        else if (axis === 'z') { [by, bz] = [bz, -by]; [ty, tz] = [tz, -ty]; [ny, nz] = [nz, -ny]; }
-        this.addVertex(cx + bx, cy + by, cz + bz, nx, ny, nz, u, 1);
-        this.addVertex(cx + tx, cy + ty, cz + tz, nx, ny, nz, u, 0);
-      }
-      for (let i = 0; i < segs; i++) { const b0 = ringStart + i * 2; this.addQuad(b0, b0 + 2, b0 + 3, b0 + 1); }
-      if (rTop > 0.001) {
-        const cTop = this.pos.length / 3;
-        if (axis === 'y') this.addVertex(cx, cy + hy, cz, 0, 1, 0, 0.5, 0.5);
-        else if (axis === 'x') this.addVertex(cx - hy, cy, cz, -1, 0, 0, 0.5, 0.5);
-        else this.addVertex(cx, cy, cz - hy, 0, 0, -1, 0.5, 0.5);
-        for (let i = 0; i <= segs; i++) {
-          const a = (i / segs) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
-          if (axis === 'y') this.addVertex(cx + ca * rTop, cy + hy, cz + sa * rTop, 0, 1, 0, 0.5 + ca * 0.5, 0.5 + sa * 0.5);
-          else if (axis === 'x') this.addVertex(cx - hy, cy + ca * rTop, cz + sa * rTop, -1, 0, 0, 0.5 + ca * 0.5, 0.5 + sa * 0.5);
-          else this.addVertex(cx + ca * rTop, cy + sa * rTop, cz - hy, 0, 0, -1, 0.5 + ca * 0.5, 0.5 + sa * 0.5);
-        }
-        for (let i = 0; i < segs; i++) this.addTri(cTop, cTop + 2 + i, cTop + 1 + i);
-      }
-    }
-    addTorus(cx, cy, cz, majorR, minorR, segU = 18, segV = 10, plane = 'xy') {
-      const base = this.pos.length / 3;
-      for (let i = 0; i <= segU; i++) {
-        const u = (i / segU) * Math.PI * 2, cu = Math.cos(u), su = Math.sin(u);
-        for (let j = 0; j <= segV; j++) {
-          const v = (j / segV) * Math.PI * 2, cv = Math.cos(v), sv = Math.sin(v), r = majorR + minorR * cv;
-          let x = r * cu, y = r * su, z = minorR * sv, nx = cv * cu, ny = cv * su, nz = sv;
-          if (plane === 'xz') { [y, z] = [z, y]; [ny, nz] = [nz, ny]; }
-          this.addVertex(cx + x, cy + y, cz + z, nx, ny, nz, i / segU, j / segV);
-        }
-      }
-      const stride = segV + 1;
-      for (let i = 0; i < segU; i++) for (let j = 0; j < segV; j++) { const a = base + i * stride + j; this.addQuad(a, a + stride, a + stride + 1, a + 1); }
-    }
-    addStrut(x1, y1, z1, x2, y2, z2, r = 0.06, segs = 6) {
-      const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, len = Math.hypot(dx, dy, dz) || 1;
-      const ux = dx / len, uy = dy / len, uz = dz / len, ref = Math.abs(uy) < 0.9 ? [0, 1, 0] : [1, 0, 0];
-      let rx = uy * ref[2] - uz * ref[1], ry = uz * ref[0] - ux * ref[2], rz = ux * ref[1] - uy * ref[0];
-      const rl = Math.hypot(rx, ry, rz) || 1; rx /= rl; ry /= rl; rz /= rl;
-      const bx = uy * rz - uz * ry, by = uz * rx - ux * rz, bz = ux * ry - uy * rx, base = this.pos.length / 3;
-      for (let i = 0; i <= segs; i++) {
-        const a = (i / segs) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
-        const nx = rx * ca + bx * sa, ny = ry * ca + by * sa, nz = rz * ca + bz * sa;
-        this.addVertex(x1 + nx * r, y1 + ny * r, z1 + nz * r, nx, ny, nz, i / segs, 0);
-        this.addVertex(x2 + nx * r, y2 + ny * r, z2 + nz * r, nx, ny, nz, i / segs, 1);
-      }
-      for (let i = 0; i < segs; i++) { const k = base + i * 2; this.addQuad(k, k + 2, k + 3, k + 1); }
-    }
-    addRockCluster(seed, radiusX, radiusY, radiusZ, segU = 14, segV = 9) {
-      const base = this.pos.length / 3;
-      for (let iv = 0; iv <= segV; iv++) {
-        const v = iv / segV, phi = v * Math.PI * 0.62, sp = Math.sin(phi), cp = Math.cos(phi);
-        for (let iu = 0; iu <= segU; iu++) {
-          const u = iu / segU, th = u * Math.PI * 2, ct = Math.cos(th), st = Math.sin(th);
-          const n1 = Math.sin(th * 3 + seed) * 0.16 + Math.cos(th * 5 - seed * 1.7) * 0.11;
-          const n2 = Math.sin(phi * 4 + th * 2 + seed * 0.7) * 0.14;
-          const jag = 1 + (n1 + n2) * (0.35 + 0.65 * sp);
-          const x = ct * sp * radiusX * jag, z = st * sp * radiusZ * jag, y = (cp * radiusY * jag) - radiusY * 0.25;
-          const nl = Math.hypot(x / radiusX, Math.max(0.15, cp), z / radiusZ) || 1;
-          this.addVertex(x, y, z, (x / radiusX) / nl, Math.max(0.15, cp) / nl, (z / radiusZ) / nl, u * 3, v * 2);
-        }
-      }
-      const stride = segU + 1;
-      for (let iv = 0; iv < segV; iv++) for (let iu = 0; iu < segU; iu++) { const a = base + iv * stride + iu; this.addQuad(a, a + stride, a + stride + 1, a + 1); }
-    }
-    build() {
-      const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-      const bindAttr = (loc, arr, size) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); };
-      bindAttr(0, this.pos, 3); bindAttr(1, this.nor, 3); bindAttr(2, this.uv, 2);
-      const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
-      const use32 = this.pos.length / 3 > 65535;
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, use32 ? new Uint32Array(this.idx) : new Uint16Array(this.idx), gl.STATIC_DRAW);
-      gl.bindVertexArray(null);
-      return { vao, count: this.idx.length, indexType: use32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT };
-    }
-  }
-
-  function buildTrawlerParts() {
-    const parts = [], hull = new MeshBuilder();
-    const stations = [[4.2,1.72,1.48,0.92,-0.58],[2.6,1.88,1.56,0.96,-0.68],[0.6,1.94,1.54,1.04,-0.74],[-1.5,1.72,1.22,1.18,-0.68],[-3.3,1.10,0.56,1.42,-0.45],[-4.6,0.14,0.05,1.66,-0.10]];
-    for (let s = 0; s < stations.length - 1; s++) {
-      const A = stations[s], B = stations[s + 1], u0 = s / 5, u1 = (s + 1) / 5;
-      let i0 = hull.addVertex(A[2],A[4],A[0],0.9,-0.35,0,u0,1), i1 = hull.addVertex(B[2],B[4],B[0],0.9,-0.35,0,u1,1), i2 = hull.addVertex(B[1],B[3],B[0],0.95,0.12,0,u1,0), i3 = hull.addVertex(A[1],A[3],A[0],0.95,0.12,0,u0,0); hull.addQuad(i0,i1,i2,i3);
-      i0 = hull.addVertex(-B[2],B[4],B[0],-0.9,-0.35,0,u1,1); i1 = hull.addVertex(-A[2],A[4],A[0],-0.9,-0.35,0,u0,1); i2 = hull.addVertex(-A[1],A[3],A[0],-0.95,0.12,0,u0,0); i3 = hull.addVertex(-B[1],B[3],B[0],-0.95,0.12,0,u1,0); hull.addQuad(i0,i1,i2,i3);
-      i0 = hull.addVertex(-A[2],A[4],A[0],0,-1,0,u0,0); i1 = hull.addVertex(A[2],A[4],A[0],0,-1,0,u0,1); i2 = hull.addVertex(B[2],B[4],B[0],0,-1,0,u1,1); i3 = hull.addVertex(-B[2],B[4],B[0],0,-1,0,u1,0); hull.addQuad(i0,i1,i2,i3);
-    }
-    hull.addBox(0, 0.25, 0.4, 3.2, 0.16, 7.2);
-    parts.push({ mesh: hull.build(), tex: textures.hullRed, flatColor: [0.76,0.20,0.14], rough: 0.62, metal: 0.15 });
-
-    const transom = new MeshBuilder();
-    transom.addQuad(transom.addVertex(-1.48,-0.58,4.22,0,0,1,0,1), transom.addVertex(1.48,-0.58,4.22,0,0,1,1,1), transom.addVertex(1.72,0.94,4.22,0,0,1,1,0), transom.addVertex(-1.72,0.94,4.22,0,0,1,0,0));
-    parts.push({ mesh: transom.build(), tex: textures.transom, flatColor: [0.78,0.22,0.16], rough: 0.56, metal: 0.12 });
-
-    const white = new MeshBuilder();
-    white.addBox(-1.76,0.96,1.3,0.14,0.44,5.8); white.addBox(1.76,0.96,1.3,0.14,0.44,5.8); white.addBox(0,0.96,4.18,3.48,0.34,0.14);
-    white.addBox(0,1.65,-0.55,2.38,2.15,2.45); white.addBox(0,2.78,-0.55,2.66,0.18,2.78);
-    white.addTorus(-0.62,1.38,0.72,0.30,0.085,16,8,'xy'); white.addBox(0,0.75,-2.55,1.3,0.45,1.15);
-    parts.push({ mesh: white.build(), tex: textures.white, flatColor: [0.88,0.89,0.88], rough: 0.55, metal: 0.08 });
-
-    const wood = new MeshBuilder();
-    wood.addBox(-1.76,1.21,1.3,0.22,0.09,5.95); wood.addBox(1.76,1.21,1.3,0.22,0.09,5.95); wood.addBox(0,1.16,4.18,3.62,0.09,0.22);
-    wood.addStrut(-1.58,1.15,3.25,-1.46,2.86,2.85,0.09,8); wood.addStrut(1.58,1.15,3.25,1.46,2.86,2.85,0.09,8);
-    wood.addStrut(-1.54,2.86,2.85,1.54,2.86,2.85,0.095,8); wood.addStrut(-1.46,2.82,2.85,-1.20,2.75,0.65,0.065,6); wood.addStrut(1.46,2.82,2.85,1.20,2.75,0.65,0.065,6);
-    wood.addBox(0.05,1.38,0.69,0.66,1.42,0.08);
-    wood.addCylinder(0,4.85,-0.75,0.11,0.06,4.2,10,'y'); wood.addBox(0,5.25,-0.75,2.15,0.09,0.09);
-    wood.addStrut(0,6.6,-0.75,-1.45,2.86,2.85,0.022,5); wood.addStrut(0,6.6,-0.75,1.45,2.86,2.85,0.022,5); wood.addStrut(0,6.6,-0.75,0,1.65,-4.4,0.024,5);
-    wood.addStrut(-1.05,5.25,-0.75,-1.45,2.85,0.6,0.02,5); wood.addStrut(1.05,5.25,-0.75,1.45,2.85,0.6,0.02,5);
-    wood.addBox(0,4.35,-0.92,1.15,0.11,0.16); wood.addBox(-1.12,0.66,1.45,0.72,0.56,0.86); wood.addBox(1.12,0.68,1.55,0.68,0.62,0.78);
-    parts.push({ mesh: wood.build(), tex: textures.wood, flatColor: [0.78,0.56,0.18], rough: 0.76, metal: 0.06 });
-
-    const metal = new MeshBuilder();
-    metal.addTorus(-1.32,0.36,4.32,0.31,0.12,16,10,'xy'); metal.addTorus(1.32,0.36,4.32,0.31,0.12,16,10,'xy');
-    metal.addTorus(-1.86,0.45,2.4,0.24,0.09,12,8,'xy'); metal.addTorus(1.86,0.45,2.4,0.24,0.09,12,8,'xy');
-    metal.addCylinder(0,0.96,2.45,0.48,0.48,1.75,16,'x'); metal.addCylinder(-0.90,0.96,2.45,0.64,0.64,0.10,16,'x'); metal.addCylinder(0.90,0.96,2.45,0.64,0.64,0.10,16,'x');
-    metal.addBox(-0.96,0.65,2.45,0.16,0.72,0.35); metal.addBox(0.96,0.65,2.45,0.16,0.72,0.35);
-    metal.addCylinder(0.86,3.25,0.1,0.09,0.08,1.1,10,'y'); metal.addBox(0,2.89,-0.55,2.52,0.06,2.62);
-    metal.addBox(-0.62,2.12,0.69,0.78,0.66,0.06); metal.addBox(0.68,2.12,0.69,0.78,0.66,0.06);
-    parts.push({ mesh: metal.build(), tex: textures.metal, flatColor: [0.22,0.25,0.28], rough: 0.45, metal: 0.65 });
-
-    const floats = new MeshBuilder();
-    for (let i = -3; i <= 3; i++) floats.addCylinder(i * 0.23, 1.46, 2.45, 0.10, 0.08, 0.16, 8, 'y');
-    parts.push({ mesh: floats.build(), tex: textures.hullRed, flatColor: [0.92,0.36,0.12], rough: 0.4, metal: 0.05 });
-
-    const windows = new MeshBuilder();
-    windows.addBox(-0.62,2.12,0.73,0.66,0.54,0.05); windows.addBox(0.68,2.12,0.73,0.66,0.54,0.05);
-    windows.addBox(-1.21,2.12,-0.45,0.06,0.54,1.25); windows.addBox(1.21,2.12,-0.45,0.06,0.54,1.25); windows.addBox(0,2.14,-1.79,1.85,0.56,0.06);
-    parts.push({ mesh: windows.build(), tex: textures.white, flatColor: [0.36,0.62,0.84], rough: 0.15, metal: 0.2, nightEmissive: [1.0,0.72,0.32], nightEmissiveStrength: 1.45 });
-
-    const deckLamps = new MeshBuilder();
-    deckLamps.addBox(-1.26,2.74,2.86,0.22,0.13,0.15); deckLamps.addBox(1.26,2.74,2.86,0.22,0.13,0.15); deckLamps.addBox(0,2.66,0.76,0.34,0.12,0.12);
-    parts.push({ mesh: deckLamps.build(), tex: textures.white, flatColor: [1.0,0.92,0.7], rough: 0.2, metal: 0.1, nightEmissive: [1.0,0.84,0.46], nightEmissiveStrength: 2.4 });
-
-    const mastBulb = new MeshBuilder(); mastBulb.addCylinder(0,6.95,-0.75,0.09,0.09,0.20,10,'y');
-    parts.push({ mesh: mastBulb.build(), tex: textures.white, flatColor: [1,1,0.95], rough: 0.1, metal: 0.1, nightEmissive: [1.0,0.98,0.92], nightEmissiveStrength: 3.2 });
-
-    const portNav = new MeshBuilder(); portNav.addBox(-1.32,2.88,-0.25,0.14,0.14,0.16);
-    parts.push({ mesh: portNav.build(), tex: textures.white, flatColor: [1.0,0.2,0.18], rough: 0.2, metal: 0.1, nightEmissive: [1.0,0.18,0.14], nightEmissiveStrength: 3.0 });
-
-    const stbdNav = new MeshBuilder(); stbdNav.addBox(1.32,2.88,-0.25,0.14,0.14,0.16);
-    parts.push({ mesh: stbdNav.build(), tex: textures.white, flatColor: [0.16,1.0,0.42], rough: 0.2, metal: 0.1, nightEmissive: [0.14,1.0,0.44], nightEmissiveStrength: 3.0 });
-    return parts;
-  }
-
-  function buildBuoyMesh() {
-    const body = new MeshBuilder(), bulb = new MeshBuilder(), simple = new MeshBuilder();
-    body.addCylinder(0, 0, 0, 1.25, 1.15, 0.9, 12, 'y');
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25, a2 = ((i + 1) / 4) * Math.PI * 2 + Math.PI * 0.25;
-      body.addStrut(Math.cos(a) * 0.86, 0.38, Math.sin(a) * 0.86, Math.cos(a) * 0.28, 3.2, Math.sin(a) * 0.28, 0.075, 5);
-      body.addStrut(Math.cos(a) * 0.60, 1.65, Math.sin(a) * 0.60, Math.cos(a2) * 0.60, 1.65, Math.sin(a2) * 0.60, 0.055, 5);
-    }
-    body.addCylinder(0, 3.28, 0, 0.42, 0.36, 0.22, 10, 'y');
-    bulb.addCylinder(0, 3.62, 0, 0.24, 0.22, 0.46, 10, 'y');
-    simple.addCylinder(0, 1.4, 0, 1.15, 0.08, 3.2, 8, 'y');
-    return { body: body.build(), bulb: bulb.build(), simple: simple.build() };
-  }
-
-  function buildLighthouseParts() {
-    const parts = [];
-    const island = new MeshBuilder(); island.addRockCluster(1.2, 22, 6.0, 16, 18, 10); island.addRockCluster(4.8, 12, 4.2, 10, 12, 8);
-    parts.push({ mesh: island.build(), tex: textures.rock, flatColor: [0.35,0.38,0.42], rough: 0.82, metal: 0.05 });
-    const tower = new MeshBuilder(); tower.addCylinder(0, 18.2, 0, 4.3, 2.75, 29.0, 22, 'y');
-    parts.push({ mesh: tower.build(), tex: textures.lighthouse, flatColor: [0.85,0.22,0.18], rough: 0.68, metal: 0.06 });
-    const iron = new MeshBuilder(); iron.addCylinder(0, 32.8, 0, 3.45, 3.45, 0.65, 20, 'y'); iron.addTorus(0, 33.7, 0, 3.35, 0.12, 20, 6, 'xz');
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; iron.addStrut(Math.cos(a) * 2.55, 33, Math.sin(a) * 2.55, Math.cos(a) * 2.55, 36.2, Math.sin(a) * 2.55, 0.12, 5); }
-    parts.push({ mesh: iron.build(), tex: textures.metal, flatColor: [0.22,0.24,0.26], rough: 0.48, metal: 0.6 });
-    const dome = new MeshBuilder(); dome.addCylinder(0, 37.6, 0, 2.95, 0.18, 2.8, 18, 'y'); dome.addBox(-8.6, 9.8, 2.2, 7.6, 0.65, 5.8);
-    parts.push({ mesh: dome.build(), tex: textures.hullRed, flatColor: [0.76,0.18,0.14], rough: 0.6, metal: 0.1 });
-    const cottage = new MeshBuilder(); cottage.addBox(-8.6, 7.3, 2.2, 7.0, 4.6, 5.2);
-    parts.push({ mesh: cottage.build(), tex: textures.white, flatColor: [0.88,0.88,0.86], rough: 0.65, metal: 0.05 });
-    const lantern = new MeshBuilder(); lantern.addCylinder(0, 34.7, 0, 2.38, 2.38, 3.2, 18, 'y');
-    parts.push({ mesh: lantern.build(), tex: textures.white, flatColor: [1.0,0.92,0.55], rough: 0.1, metal: 0.0, nightEmissive: [1.0,0.94,0.72], nightEmissiveStrength: 7.0 });
-    const lhWin = new MeshBuilder(); lhWin.addBox(-9.5,7.6,4.85,1.35,1.45,0.15); lhWin.addBox(-7.1,7.6,4.85,1.35,1.45,0.15); lhWin.addBox(0,22,3.55,1.0,1.5,0.25); lhWin.addBox(0,14.5,3.92,1.0,1.5,0.25);
-    parts.push({ mesh: lhWin.build(), tex: textures.white, flatColor: [0.28,0.36,0.44], rough: 0.2, metal: 0.1, nightEmissive: [1.0,0.76,0.34], nightEmissiveStrength: 3.4 });
-    return parts;
-  }
-
-  // Authentic Breton Fishing Harbor (centered at harbor origin: entrance faces +Z, sheltered basin around (0,0), quay on the LEFT & BACK!)
-  function buildHarborParts() {
-    const parts = [];
-    // Stone quays & protective breakwaters:
-    // - West Main Fishing Quay: x = -22, z = -34..+18 (width 12, height 4.4)
-    // - North Back Quay: x = -22..+24, z = -34 (width 52, depth 12)
-    // - East Breakwater Jetty: x = +24, z = -34..+22 (width 8)
-    // - South Entrance Arms leaving a generous 28m entrance gap (x = -14..+14 at z = +24)!
-    const stone = new MeshBuilder();
-    stone.addBox(-26, 0.8, -6, 12, 4.8, 56);   // West main mooring quay (inner face at x = -20)
-    stone.addBox(  0, 0.8, -32, 64, 4.8, 12);  // North back quay (inner face at z = -26)
-    stone.addBox( 24, 0.8, -2, 8, 4.8, 52);    // East breakwater
-    stone.addBox(-20, 0.8, 22, 14, 4.8, 7);    // South-West pierhead (inner tip x = -13)
-    stone.addBox( 20, 0.8, 22, 12, 4.8, 7);    // South-East pierhead (inner tip x = +14)
-    parts.push({ mesh: stone.build(), tex: textures.quay, flatColor: [0.46,0.48,0.50], rough: 0.84, metal: 0.05 });
-
-    // Wooden quay fender bumper beams along the West mooring quay (inner face x = -19.8)
-    const wood = new MeshBuilder();
-    wood.addBox(-19.8, 2.0, -4, 0.6, 1.4, 24);
-    wood.addBox(-19.8, 1.1, -12, 0.5, 2.8, 0.5);
-    wood.addBox(-19.8, 1.1, -4, 0.5, 2.8, 0.5);
-    wood.addBox(-19.8, 1.1,  4, 0.5, 2.8, 0.5);
-    // Wooden floating pontoon fingers & fish crates on quay
-    wood.addBox(-23.2, 3.6, -8, 1.8, 1.1, 2.4);
-    wood.addBox(-23.5, 3.6, -4.5, 1.5, 0.9, 1.6);
-    parts.push({ mesh: wood.build(), tex: textures.wood, flatColor: [0.58,0.42,0.22], rough: 0.78, metal: 0.05 });
-
-    // Breton Harbor Buildings (La Criée / Fish Market & Capitainerie) on West & North Quays
-    const buildings = new MeshBuilder();
-    buildings.addBox(-28.5, 6.2, -10, 8.0, 6.2, 16.0);  // La Criée hall
-    buildings.addBox(-14.0, 6.0, -35, 14.0, 5.8, 7.5);  // Capitainerie
-    buildings.addBox(  6.0, 5.6, -35, 11.0, 5.0, 7.0);  // Hangar à filets
-    parts.push({ mesh: buildings.build(), tex: textures.white, flatColor: [0.85,0.84,0.80], rough: 0.68, metal: 0.05 });
-
-    // Dark Slate Roofs, Iron Mooring Bollards, Streetlamp Poles, Harbor Crane & Pierhead Light Towers
-    const iron = new MeshBuilder();
-    // Pitched-feel roofs
-    iron.addBox(-28.5, 9.6, -10, 8.8, 0.9, 16.8);
-    iron.addBox(-14.0, 9.2, -35, 14.8, 0.9, 8.2);
-    iron.addBox(  6.0, 8.4, -35, 11.8, 0.9, 7.8);
-    // Iron Mooring Bollards along the West Mooring Quay!
-    for (const bz of [-14, -8, -2, 4, 10]) {
-      iron.addCylinder(-20.8, 3.55, bz, 0.34, 0.28, 0.85, 10, 'y');
-      iron.addCylinder(-20.8, 3.98, bz, 0.44, 0.44, 0.16, 10, 'y');
-    }
-    // Tall Harbor Streetlamp Poles
-    for (const [lx, lz] of [[-21.5, -14], [-21.5, 4], [-10, -28], [10, -28]]) {
-      iron.addCylinder(lx, 6.4, lz, 0.14, 0.10, 6.4, 8, 'y');
-      iron.addBox(lx + (lx < -15 ? 0.6 : 0), 9.5, lz + (lz < -24 ? 0.6 : 0), 1.3, 0.16, 0.3);
-    }
-    // Pierhead entrance beacon towers (Port Red at x=-14.5, z=22; Starboard Green at x=+15.5, z=22)
-    iron.addCylinder(-14.5, 5.2, 22, 0.85, 0.65, 4.2, 12, 'y');
-    iron.addCylinder( 15.5, 5.2, 22, 0.85, 0.65, 4.2, 12, 'y');
-    parts.push({ mesh: iron.build(), tex: textures.metal, flatColor: [0.24,0.27,0.32], rough: 0.5, metal: 0.6 });
-
-    // Glowing Harbor Building Windows & Warm Quay Streetlamp Bulbs
-    const warmLights = new MeshBuilder();
-    // Streetlamp bulbs
-    for (const [lx, lz] of [[-20.8, -14], [-20.8, 4], [-10, -27.4], [10, -27.4]]) {
-      warmLights.addBox(lx, 9.3, lz, 0.55, 0.30, 0.55);
-    }
-    // La Criée glowing windows facing the mooring berth!
-    for (const wz of [-15, -10, -5]) {
-      warmLights.addBox(-24.4, 6.4, wz, 0.18, 1.8, 2.4);
-    }
-    // Capitainerie windows facing south into basin
-    for (const wx of [-18, -14, -10, 3, 9]) {
-      warmLights.addBox(wx, 6.2, -31.1, 2.2, 1.6, 0.18);
-    }
-    parts.push({
-      mesh: warmLights.build(), tex: textures.white, flatColor: [1.0,0.88,0.55],
-      rough: 0.15, metal: 0.0, nightEmissive: [1.0,0.78,0.38], nightEmissiveStrength: 3.0,
-    });
-
-    // Emerald Mooring Berth Zone Strip right along the West Quay edge (z = -12..+4)!
-    const berthGlow = new MeshBuilder();
-    berthGlow.addBox(-19.5, 3.28, -4, 0.45, 0.22, 16.5);
-    berthGlow.addCylinder(-20.4, 4.4, -12, 0.26, 0.26, 0.55, 10, 'y');
-    berthGlow.addCylinder(-20.4, 4.4,   4, 0.26, 0.26, 0.55, 10, 'y');
-    parts.push({
-      mesh: berthGlow.build(), tex: textures.white, flatColor: [0.18,0.95,0.58],
-      rough: 0.1, metal: 0.0, nightEmissive: [0.16, 1.0, 0.56], nightEmissiveStrength: 3.6,
-    });
-
-    // Pierhead Entrance Beacons: Red (West/Port) & Green (East/Starboard)
-    const pierRed = new MeshBuilder(); pierRed.addCylinder(-14.5, 7.7, 22, 0.45, 0.45, 0.85, 12, 'y');
-    parts.push({ mesh: pierRed.build(), tex: textures.white, flatColor: [1,0.2,0.16], rough: 0.1, metal: 0, nightEmissive: [1.0,0.16,0.12], nightEmissiveStrength: 4.4 });
-    const pierGreen = new MeshBuilder(); pierGreen.addCylinder(15.5, 7.7, 22, 0.45, 0.45, 0.85, 12, 'y');
-    parts.push({ mesh: pierGreen.build(), tex: textures.white, flatColor: [0.16,1,0.44], rough: 0.1, metal: 0, nightEmissive: [0.14,1.0,0.46], nightEmissiveStrength: 4.4 });
-
-    return parts;
-  }
-
-  function buildRockVariants() {
-    const out = [];
-    for (let i = 0; i < 3; i++) { const mb = new MeshBuilder(); mb.addRockCluster(2.3 + i * 3.1, 4.6 + i * 0.9, 3.6 + i * 0.8, 4.2 + i * 0.7, 12, 8); out.push(mb.build()); }
-    return out;
-  }
-
-  function buildOceanGrid(N = 128) {
-    const pos = [], idx = [];
-    for (let iz = 0; iz <= N; iz++) {
-      const tz = (iz / N) * 2 - 1, wz = Math.sign(tz) * Math.pow(Math.abs(tz), 1.85) * 380.0;
-      for (let ix = 0; ix <= N; ix++) {
-        const tx = (ix / N) * 2 - 1, wx = Math.sign(tx) * Math.pow(Math.abs(tx), 1.85) * 380.0;
-        pos.push(wx, 0, wz);
-      }
-    }
-    const stride = N + 1;
-    for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) { const a = iz * stride + ix; idx.push(a, a + stride, a + stride + 1, a, a + stride + 1, a + 1); }
-    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-    const pb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
-    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx), gl.STATIC_DRAW);
-    gl.bindVertexArray(null);
-    return { vao, count: idx.length, indexType: gl.UNSIGNED_INT };
-  }
-
-  function buildVolumetricBeamMesh() {
-    const mb = new MeshBuilder(), len = 210, r0 = 2.0, r1 = 26.0, segs = 24;
-    for (const dir of [1, -1]) {
-      const base = mb.pos.length / 3;
-      for (let i = 0; i <= segs; i++) {
-        const a = (i / segs) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
-        mb.addVertex(ca * r0, sa * r0, dir * 1.0, ca, sa, 0, i / segs, 0.0);
-        mb.addVertex(ca * r1, sa * r1, dir * len, ca, sa, 0, i / segs, 1.0);
-      }
-      for (let i = 0; i < segs; i++) { const k = base + i * 2; mb.addQuad(k, k + 2, k + 3, k + 1); }
-    }
-    return mb.build();
-  }
-
-  function buildRainMesh(count = 760) {
-    const pos = [], meta = [], idx = []; let s = 918273;
-    const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-    for (let i = 0; i < count; i++) {
-      const ox = (rnd() * 2 - 1) * 32, oy = rnd() * 26, oz = (rnd() * 2 - 1) * 36, seed = rnd(), base = i * 4;
-      for (const [cu, cv] of [[-1,0],[1,0],[1,1],[-1,1]]) { pos.push(ox, oy, oz); meta.push(seed, 0.6 + rnd() * 0.7, cu, cv); }
-      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    }
-    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-    const b0 = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b0); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
-    const b1 = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b1); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(meta), gl.STATIC_DRAW); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
-    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
-    gl.bindVertexArray(null);
-    return { vao, count: idx.length };
-  }
-
-  function buildQuadVAO() {
-    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null); return vao;
-  }
-
-  const trawlerParts = buildTrawlerParts(), buoyAsset = buildBuoyMesh(), lighthouseParts = buildLighthouseParts(), harborParts = buildHarborParts();
-  const rockMeshes = buildRockVariants(), oceanMesh = buildOceanGrid(128), beamMesh = buildVolumetricBeamMesh(), rainMesh = buildRainMesh(760), quadVAO = buildQuadVAO();
-
-  // =========================================================================
-  // 7. GLSL SHADERS (With Harbor Calm Basin & Quay Lamp Reflections!)
-  // =========================================================================
-  const skyProg = createProgram(
-    `#version 300 es
-    layout(location=0) in vec2 aPos; out vec2 vUv;
-    void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.999, 1.0); }`,
-    `#version 300 es
-    precision highp float; in vec2 vUv; out vec4 fragColor;
-    uniform float uTime, uAspect, uLightning; uniform int uStage; uniform vec3 uCamFwd, uCamRight, uCamUp;
-    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-    float fbm(vec2 p){float v=0.0,a=0.5;for(int i=0;i<4;i++){v+=a*noise(p);p=p*2.04+vec2(13.1,7.7);a*=0.5;}return v;}
-    void main() {
-      vec2 ndc = vUv * 2.0 - 1.0;
-      vec3 rd = normalize(uCamFwd + ndc.x * uAspect * 0.62 * uCamRight + ndc.y * 0.62 * uCamUp);
-      float elev = clamp(rd.y, -0.2, 1.0);
-      if (uStage == 1) { fragColor = vec4(mix(vec3(0.30,0.37,0.42), vec3(0.11,0.16,0.21), smoothstep(-0.02,0.45,elev)), 1.0); return; }
-      vec2 cloudUV = rd.xz / (max(elev, 0.04) + 0.22) * 1.4 + vec2(uTime * 0.015, uTime * 0.008);
-      float clouds = smoothstep(0.28, 0.82, fbm(cloudUV * 1.25) * 0.65 + fbm(cloudUV * 2.6 - vec2(uTime * 0.022, 0.0)) * 0.35);
-      vec3 col;
-      if (uStage <= 3) {
-        col = mix(vec3(0.42,0.44,0.43), vec3(0.08,0.11,0.13), smoothstep(-0.02,0.52,elev));
-        col = mix(col, vec3(0.20,0.23,0.25), clouds * 0.55 * smoothstep(-0.02,0.25,elev));
-      } else {
-        col = mix(vec3(0.045,0.082,0.105), vec3(0.012,0.024,0.036), smoothstep(-0.02,0.50,elev));
-        col += vec3(0.035,0.055,0.068) * clouds * smoothstep(-0.02,0.32,elev);
-        col += vec3(0.32,0.42,0.55) * uLightning * (0.35 + 0.65 * clouds);
-      }
-      fragColor = vec4(col, 1.0);
-    }`
-  );
-
-  const oceanProg = createProgram(
-    `#version 300 es
-    layout(location=0) in vec3 aPos;
-    uniform mat4 uViewProj; uniform vec2 uCenter, uHarborPos; uniform float uTime, uWaveScale;
-    out vec3 vWorldPos, vNormal; out float vCrest, vCalm;
-    const vec4 W[5] = vec4[5](vec4(0.86,0.51,0.24,34.0),vec4(-0.58,0.81,0.20,21.5),vec4(0.24,-0.97,0.16,13.8),vec4(-0.92,-0.39,0.13,8.6),vec4(0.45,0.89,0.10,5.2));
-    void main() {
-      vec3 p = vec3(aPos.x + uCenter.x, 0.0, aPos.z + uCenter.y);
-      float calm = 0.14 + 0.86 * smoothstep(22.0, 58.0, length(p.xz - uHarborPos));
-      float sc = uWaveScale * calm;
-      vec3 disp = vec3(0.0), tang = vec3(1,0,0), bino = vec3(0,0,1);
-      float crest = 0.0;
-      for (int i = 0; i < 5; i++) {
-        vec2 d = W[i].xy; float steep = W[i].z * sc, k = 6.2831853 / W[i].w, c = sqrt(9.81 / k) * 0.88;
-        float f = k * (dot(d, p.xz) - c * uTime), a = steep / k, sf = sin(f), cf = cos(f);
-        disp += vec3(d.x * a * cf * 0.55, a * sf, d.y * a * cf * 0.55);
-        tang += vec3(-d.x * d.x * steep * sf * 0.55, d.x * steep * cf, -d.x * d.y * steep * sf * 0.55);
-        bino += vec3(-d.x * d.y * steep * sf * 0.55, d.y * steep * cf, -d.y * d.y * steep * sf * 0.55);
-        crest += max(0.0, sf) * steep;
-      }
-      vWorldPos = p + disp; vNormal = normalize(cross(bino, tang)); vCrest = crest; vCalm = calm;
-      gl_Position = uViewProj * vec4(vWorldPos, 1.0);
-    }`,
-    `#version 300 es
-    precision highp float;
-    in vec3 vWorldPos, vNormal; in float vCrest, vCalm; out vec4 fragColor;
-    uniform float uTime, uBoatSpeed, uBeamAngle, uLightning; uniform int uStage;
-    uniform vec3 uCamPos, uBoatPos, uLhPos, uLightPos[12], uLightCol[12]; uniform vec2 uBoatFwd, uBerthPos;
-    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-    vec3 rippleNormal(vec2 xz, float t, float df, float calm) {
-      float eps = 0.22; vec2 p1 = xz * 0.42 + vec2(t * 0.55, -t * 0.38), p2 = xz * 1.15 + vec2(-t * 0.72, t * 0.61), p3 = xz * 2.65 + vec2(t * 1.1, t * 0.85);
-      float h0 = noise(p1) * 0.55 + noise(p2) * 0.30 + noise(p3) * 0.15;
-      float hx = noise(p1 + vec2(eps, 0)) * 0.55 + noise(p2 + vec2(eps * 2.2, 0)) * 0.30 + noise(p3 + vec2(eps * 4.0, 0)) * 0.15;
-      float hz = noise(p1 + vec2(0, eps)) * 0.55 + noise(p2 + vec2(0, eps * 2.2)) * 0.30 + noise(p3 + vec2(0, eps * 4.0)) * 0.15;
-      float str = mix(0.45, 0.12, df) * mix(0.45, 1.0, calm);
-      return normalize(vec3((h0 - hx) * str * 4.5, 1.0, (h0 - hz) * str * 4.5));
-    }
-    void main() {
-      vec3 toCam = uCamPos - vWorldPos; float dist = length(toCam); vec3 V = toCam / max(dist, 0.001);
-      float distFade = smoothstep(18.0, 240.0, dist);
-      if (uStage == 1) {
-        vec3 fn = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos))); if (fn.y < 0.0) fn = -fn;
-        float ndl = max(dot(fn, normalize(vec3(0.4, 0.8, 0.3))), 0.0);
-        vec3 base = mix(vec3(0.14,0.27,0.33), vec3(0.32,0.48,0.54), ndl * 0.75 + clamp(vCrest * 0.5, 0.0, 0.4));
-        fragColor = vec4(mix(base, vec3(0.26,0.33,0.38), clamp(1.0 - exp(-dist * 0.0055), 0.0, 1.0)), 1.0); return;
-      }
-      vec3 rn = rippleNormal(vWorldPos.xz, uTime, distFade, vCalm);
-      vec3 N = normalize(vec3(vNormal.x + rn.x * 0.75, max(0.35, vNormal.y), vNormal.z + rn.z * 0.75));
-      float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.02), 4.2);
-
-      // Boat wake scales naturally with speed (fades completely at 0 knots STOP!)
-      vec2 rel = vWorldPos.xz - uBoatPos.xz, fwd = normalize(uBoatFwd), right = vec2(-fwd.y, fwd.x);
-      float along = dot(rel, fwd), across = abs(dot(rel, right)), wakeFoam = 0.0;
-      float spdFactor = clamp(abs(uBoatSpeed) / 11.0, 0.0, 1.35);
-      if (spdFactor > 0.04 && along < 3.5 && along > -58.0) {
-        float behind = max(0.0, -along + 1.8), ww = 1.55 + behind * 0.26;
-        float core = exp(-pow(across / max(0.8, ww * 0.46), 2.0)), edgeV = exp(-pow((across - ww * 0.88) / (0.85 + behind * 0.06), 2.0));
-        float lenFade = exp(-behind * 0.042) * smoothstep(3.6, 0.5, along);
-        float fn1 = noise(vec2(across * 1.4, along * 0.55 - uTime * 3.8)), fn2 = noise(vec2(across * 3.1, along * 1.2 - uTime * 5.2));
-        wakeFoam = (core * 0.85 + edgeV * 0.72) * lenFade * smoothstep(0.24, 0.78, fn1 * 0.65 + fn2 * 0.35) * spdFactor;
-      }
-      float crestFoam = smoothstep(0.42, 0.88, vCrest * 1.15 + noise(vWorldPos.xz * 0.45 + vec2(uTime * 0.4, -uTime * 0.3)) * 0.35) * 0.55 * (1.0 - distFade * 0.65) * vCalm;
-      float surfFoam = smoothstep(24.0, 16.5, length(vWorldPos.xz - uLhPos.xz)) * smoothstep(0.3, 0.8, noise(vWorldPos.xz * 0.4 - uTime * 0.6)) * 0.70;
-      float totalFoam = clamp(wakeFoam + crestFoam + surfFoam, 0.0, 1.0);
-
-      // Subtle glowing emerald mooring berth guide ring on the calm harbor water!
-      vec2 bRel = vWorldPos.xz - uBerthPos;
-      float berthBox = max(abs(bRel.x) / 4.2, abs(bRel.y) / 8.0);
-      float berthRing = (smoothstep(1.06, 0.96, berthBox) - smoothstep(0.88, 0.78, berthBox)) * (0.65 + 0.35 * sin(uTime * 3.6));
-
-      vec3 col = vec3(0.0);
-      if (uStage < 4) {
-        vec3 waterBase = mix(vec3(0.07,0.14,0.16), vec3(0.16,0.27,0.28), clamp(vCrest * 0.85 + 0.15, 0.0, 1.0));
-        vec3 sunDir = normalize(vec3(0.35, 0.65, -0.55));
-        col = waterBase * (0.52 + 0.58 * max(dot(N, sunDir), 0.0));
-        if (uStage >= 3) {
-          vec3 R = reflect(-V, N);
-          vec3 skyRef = mix(vec3(0.38,0.42,0.43), vec3(0.13,0.17,0.20), clamp(R.y * 2.2, 0.0, 1.0));
-          col = mix(col, skyRef, fresnel * 0.88) + vec3(0.75,0.80,0.82) * pow(max(dot(N, normalize(sunDir + V)), 0.0), 140.0) * 0.85;
-        } else { col += vec3(0.18,0.22,0.24) * fresnel * 0.38; }
-        col = mix(col, vec3(0.78,0.84,0.85), totalFoam * 0.82);
-        col += vec3(0.12, 0.85, 0.52) * max(0.0, berthRing) * 0.85;
-        col = mix(col, vec3(0.32,0.36,0.37), clamp(1.0 - exp(-dist * 0.0048), 0.0, 1.0));
-      } else {
-        col = mix(vec3(0.012,0.026,0.036), vec3(0.028,0.055,0.068), clamp(vCrest * 0.7, 0.0, 1.0));
-        vec3 R = reflect(-V, N);
-        vec3 skyRef = mix(vec3(0.065,0.11,0.135), vec3(0.018,0.032,0.048), clamp(R.y * 2.5, 0.0, 1.0)) + vec3(0.18,0.24,0.32) * uLightning;
-        col = mix(col, skyRef, fresnel * 0.82);
-        for (int i = 0; i < 12; i++) {
-          vec3 lc = uLightCol[i]; if (lc.r + lc.g + lc.b < 0.01) continue;
-          vec3 Lv = uLightPos[i] - vWorldPos; float ld = length(Lv); vec3 L = Lv / max(ld, 0.001), H = normalize(L + V);
-          float specSharp = pow(max(dot(N, H), 0.0), i == 0 ? 112.0 : 76.0);
-          float specBroad = pow(max(dot(N, H), 0.0), i == 0 ? 26.0 : 22.0);
-          float atten = (i == 0) ? 1.0 / (1.0 + ld * 0.0032 + ld * ld * 0.000010)
-                      : (i == 1) ? 1.0 / (1.0 + ld * 0.060 + ld * ld * 0.010)
-                      : 1.0 / (1.0 + ld * 0.024 + ld * ld * 0.0012);
-          col += lc * (specSharp * 2.5 + specBroad * 0.22 + max(dot(N, L), 0.0) * 0.08) * atten * (0.45 + 0.55 * fresnel);
-        }
-        if (uStage >= 5) {
-          vec2 fromLh = vWorldPos.xz - uLhPos.xz; float dLh = length(fromLh);
-          if (dLh > 6.0 && dLh < 260.0) {
-            float align = abs(dot(normalize(fromLh), vec2(sin(uBeamAngle), cos(uBeamAngle))));
-            col += vec3(0.55,0.50,0.34) * smoothstep(0.94, 0.998, align) * exp(-dLh * 0.0075) * (0.35 + 0.65 * fresnel);
-          }
-        }
-        float bd = length(vWorldPos.xz - uBoatPos.xz);
-        col = mix(col, vec3(0.18,0.24,0.28) + vec3(0.65,0.45,0.22) / (1.0 + bd * bd * 0.016), totalFoam * 0.84);
-        col += vec3(0.14, 1.0, 0.56) * max(0.0, berthRing) * 1.15;
-        float fog = 1.0 - exp(-dist * ((uStage >= 5) ? 0.0036 : 0.0026));
-        vec3 fogCol = ((uStage >= 5) ? vec3(0.030,0.052,0.066) : vec3(0.018,0.034,0.046)) + vec3(0.12,0.16,0.22) * uLightning;
-        col = mix(col, fogCol, clamp(fog, 0.0, 0.92));
-      }
-      fragColor = vec4(col, 1.0);
-    }`
-  );
-
-  const objProg = createProgram(
-    `#version 300 es
-    layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aUv;
-    uniform mat4 uModel, uViewProj; out vec3 vWorldPos, vNormal; out vec2 vUv;
-    void main() { vec4 wp = uModel * vec4(aPos, 1.0); vWorldPos = wp.xyz; vNormal = normalize(mat3(uModel) * aNor); vUv = aUv; gl_Position = uViewProj * wp; }`,
-    `#version 300 es
-    precision highp float; in vec3 vWorldPos, vNormal; in vec2 vUv; out vec4 fragColor;
-    uniform sampler2D uTex; uniform vec3 uFlatColor, uTint, uEmissive, uCamPos, uBoatLightPos[2], uLhLightPos, uQuayLightPos[2];
-    uniform float uRoughness, uMetalness, uEmissiveStrength, uLightning; uniform int uStage;
-    void main() {
-      vec3 N = normalize(vNormal), toCam = uCamPos - vWorldPos; float dist = length(toCam); vec3 V = toCam / max(dist, 0.001);
-      if (uStage == 1) {
-        vec3 col = uFlatColor * (0.48 + 0.56 * max(dot(N, normalize(vec3(0.4,0.85,0.35))), 0.0));
-        fragColor = vec4(mix(col, vec3(0.26,0.33,0.38), clamp(1.0 - exp(-dist * 0.0028), 0.0, 0.85)), 1.0); return;
-      }
-      vec3 albedo = texture(uTex, vUv).rgb * uTint, col = vec3(0.0);
-      if (uStage < 4) {
-        vec3 sunDir = normalize(vec3(0.35,0.72,-0.45)), hemi = mix(vec3(0.18,0.22,0.24), vec3(0.55,0.58,0.58), N.y * 0.5 + 0.5);
-        float spec = pow(max(dot(N, normalize(sunDir + V)), 0.0), mix(90.0, 10.0, uRoughness)) * mix(0.65, 0.08, uRoughness);
-        col = albedo * (hemi * 0.65 + vec3(0.75,0.78,0.76) * max(dot(N, sunDir), 0.0) * 0.72) + vec3(spec);
-        col = mix(col, vec3(0.32,0.36,0.37), clamp(1.0 - exp(-dist * 0.0026), 0.0, 0.85));
-      } else {
-        vec3 hemi = mix(vec3(0.038,0.058,0.072), vec3(0.13,0.175,0.21), N.y * 0.5 + 0.5) + vec3(0.16,0.21,0.28) * uLightning;
-        col = albedo * hemi;
-        for (int i = 0; i < 2; i++) {
-          vec3 Lv = uBoatLightPos[i] - vWorldPos; float ld = length(Lv); vec3 L = Lv / max(ld, 0.001);
-          float atten = 1.0 / (1.0 + ld * 0.38 + ld * ld * 0.18);
-          float spec = pow(max(dot(N, normalize(L + V)), 0.0), mix(56.0, 10.0, uRoughness)) * (1.0 - uRoughness) * 0.45;
-          col += (albedo * max(0.0, (dot(N, L) + 0.32) / 1.32) * 1.15 + vec3(spec)) * vec3(1.0,0.74,0.36) * atten * 0.92;
-        }
-        // Harbor Quay Streetlamps illuminating the dock, buildings & moored trawler!
-        for (int i = 0; i < 2; i++) {
-          vec3 Qv = uQuayLightPos[i] - vWorldPos; float qd = length(Qv); vec3 QL = Qv / max(qd, 0.001);
-          float qAtt = 1.0 / (1.0 + qd * 0.05 + qd * qd * 0.0055);
-          col += albedo * max(0.0, (dot(N, QL) + 0.35) / 1.35) * vec3(1.0,0.80,0.44) * qAtt * 1.65;
-        }
-        vec3 LvL = uLhLightPos - vWorldPos; float ldL = length(LvL); vec3 LL = LvL / max(ldL, 0.001);
-        col += albedo * max(0.0, (dot(N, LL) + 0.45) / 1.45) * vec3(1.0,0.88,0.62) * (1.0 / (1.0 + ldL * 0.018 + ldL * ldL * 0.00045)) * 2.2;
-        col += uEmissive * uEmissiveStrength;
-        float fog = 1.0 - exp(-dist * ((uStage >= 5) ? 0.0028 : 0.0020));
-        vec3 fogCol = (uStage >= 5) ? vec3(0.032,0.055,0.068) : vec3(0.020,0.036,0.048);
-        col = mix(col, fogCol, clamp(fog * (1.0 - clamp(uEmissiveStrength * 0.22, 0.0, 0.90)), 0.0, 0.85));
-      }
-      fragColor = vec4(col, 1.0);
-    }`
-  );
-
-  const beamProg = createProgram(
-    `#version 300 es
-    layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aUv;
-    uniform mat4 uModel, uViewProj; out vec3 vWorldPos, vNormal; out vec2 vUv;
-    void main() { vec4 wp = uModel * vec4(aPos, 1.0); vWorldPos = wp.xyz; vNormal = normalize(mat3(uModel) * aNor); vUv = aUv; gl_Position = uViewProj * wp; }`,
-    `#version 300 es
-    precision highp float; in vec3 vWorldPos, vNormal; in vec2 vUv; out vec4 fragColor; uniform vec3 uCamPos; uniform float uTime;
-    void main() {
-      vec3 V = normalize(uCamPos - vWorldPos);
-      float edge = pow(abs(dot(normalize(vNormal), V)), 1.35), along = pow(1.0 - clamp(vUv.y, 0.0, 1.0), 1.15);
-      float mist = 0.84 + 0.16 * sin(vUv.y * 24.0 - uTime * 2.2 + vUv.x * 10.0);
-      float alpha = edge * along * smoothstep(0.0, 0.03, vUv.y) * mist * 0.56;
-      fragColor = vec4(vec3(1.0, 0.93, 0.74) * alpha * 2.2, alpha);
-    }`
-  );
-
-  const rainProg = createProgram(
-    `#version 300 es
-    layout(location=0) in vec3 aBase; layout(location=1) in vec4 aMeta;
-    uniform mat4 uViewProj; uniform vec3 uCamPos, uCamRight, uBoatPos; uniform float uTime; out float vAlpha; out vec3 vTint;
-    void main() {
-      vec3 p = aBase;
-      p.x = mod(p.x - uTime * 5.2 - uCamPos.x + 32.0, 64.0) - 32.0 + uCamPos.x;
-      p.y = mod(p.y - (uTime * (24.0 + aMeta.y * 12.0) + aMeta.x * 40.0) - uCamPos.y + 10.0, 26.0) - 6.0 + uCamPos.y;
-      p.z = mod(p.z - uCamPos.z + 36.0, 72.0) - 36.0 + uCamPos.z;
-      vec3 wp = p + uCamRight * (aMeta.z * 0.025) + normalize(vec3(-0.22, -1.0, 0.04)) * (aMeta.w * (1.25 + aMeta.y * 0.60));
-      float warm = exp(-length(wp - (uBoatPos + vec3(0.0, 2.2, 1.0))) * 0.08), dCam = length(wp - uCamPos);
-      vTint = mix(vec3(0.72,0.82,0.90), vec3(1.0,0.85,0.56), warm);
-      vAlpha = (0.18 + warm * 0.36) * smoothstep(2.5, 7.0, dCam) * smoothstep(48.0, 12.0, dCam) * (1.0 - abs(aMeta.w - 0.5) * 1.3);
-      gl_Position = uViewProj * vec4(wp, 1.0);
-    }`,
-    `#version 300 es
-    precision mediump float; in float vAlpha; in vec3 vTint; out vec4 fragColor;
-    void main() { fragColor = vec4(vTint * vAlpha, vAlpha); }`
-  );
-
-  const spriteProg = createProgram(
-    `#version 300 es
-    layout(location=0) in vec2 aQuad; uniform mat4 uViewProj; uniform vec3 uWorldPos, uCamRight, uCamUp; uniform float uSize; out vec2 vUv;
-    void main() { vUv = aQuad; gl_Position = uViewProj * vec4(uWorldPos + uCamRight * (aQuad.x * uSize) + uCamUp * (aQuad.y * uSize), 1.0); }`,
-    `#version 300 es
-    precision mediump float; in vec2 vUv; out vec4 fragColor; uniform vec3 uColor; uniform float uIntensity;
-    void main() { float r = length(vUv); float a = (exp(-r * r * 18.0) + exp(-r * 3.8) * 0.38 * smoothstep(1.0, 0.12, r)) * uIntensity; fragColor = vec4(uColor * a, a); }`
-  );
-
-  const quadVS = `#version 300 es\nlayout(location=0) in vec2 aPos; out vec2 vUv; void main(){vUv=aPos*0.5+0.5; gl_Position=vec4(aPos,0,1);}`;
-  const brightProg = createProgram(quadVS, `#version 300 es\nprecision highp float; in vec2 vUv; out vec4 fragColor; uniform sampler2D uScene; uniform float uThreshold;\nvoid main(){vec3 c=texture(uScene,vUv).rgb; float lum=dot(c,vec3(0.2126,0.7152,0.0722)); fragColor=vec4(c*smoothstep(uThreshold,uThreshold+0.75,lum),1.0);}`);
-  const blurProg = createProgram(quadVS, `#version 300 es\nprecision highp float; in vec2 vUv; out vec4 fragColor; uniform sampler2D uTex; uniform vec2 uDir;\nvoid main(){const float w[5]=float[5](0.227027,0.1945946,0.1216216,0.054054,0.016216); vec3 s=texture(uTex,vUv).rgb*w[0]; for(int i=1;i<5;i++){vec2 o=uDir*float(i)*1.55; s+=texture(uTex,vUv+o).rgb*w[i]+texture(uTex,vUv-o).rgb*w[i];} fragColor=vec4(s,1.0);}`);
-  const compositeProg = createProgram(quadVS, `#version 300 es
-    precision highp float; in vec2 vUv; out vec4 fragColor; uniform sampler2D uScene, uBloom; uniform int uStage; uniform float uTime;
-    vec3 acesFilm(vec3 x){return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);}
-    void main() {
-      vec3 col = texture(uScene, vUv).rgb;
-      if (uStage >= 4) col += texture(uBloom, vUv).rgb * ((uStage == 6) ? 0.68 : 0.62);
-      if (uStage == 6) {
-        col = acesFilm(col * 1.15);
-        float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-        col *= mix(vec3(0.84, 0.99, 1.08), vec3(1.12, 1.02, 0.86), smoothstep(0.14, 0.76, luma));
-        col = mix(col, smoothstep(0.0, 1.0, col), 0.20);
-        vec2 p = vUv * 2.0 - 1.0;
-        col *= clamp(1.0 - dot(p * vec2(0.75, 0.9), p * vec2(0.75, 0.9)) * 0.24, 0.60, 1.0);
-        col += (fract(sin(dot(vUv * 512.0 + uTime * 17.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.020;
-      } else if (uStage >= 4) { col = pow(clamp(col / (col + vec3(0.88)), 0.0, 1.0), vec3(0.95)); }
-      fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
-    }`
-  );
-
-  // =========================================================================
-  // 8. FRAMEBUFFERS
-  // =========================================================================
-  const hasFloatFBO = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
-  let sceneFBO = null, bloomFBO = [null, null], renderW = 1, renderH = 1;
-  function createFBO(w, h, withDepth, tryHDR) {
-    const fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
-    const useHDR = tryHDR && hasFloatFBO;
-    gl.texImage2D(gl.TEXTURE_2D, 0, useHDR ? gl.RGBA16F : gl.RGBA8, w, h, 0, gl.RGBA, useHDR ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    let rb = null;
-    if (withDepth) { rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
-    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (!ok && useHDR) { gl.deleteFramebuffer(fbo); gl.deleteTexture(tex); if (rb) gl.deleteRenderbuffer(rb); return createFBO(w, h, withDepth, false); }
-    return { fbo, tex, rb, w, h, hdr: useHDR };
-  }
-  function destroyFBO(o) { if (!o) return; gl.deleteFramebuffer(o.fbo); gl.deleteTexture(o.tex); if (o.rb) gl.deleteRenderbuffer(o.rb); }
-  function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
-    const w = Math.max(2, Math.floor(canvas.clientWidth * dpr)), h = Math.max(2, Math.floor(canvas.clientHeight * dpr));
-    if (w === renderW && h === renderH && sceneFBO) return;
-    renderW = w; renderH = h; canvas.width = w; canvas.height = h;
-    destroyFBO(sceneFBO); destroyFBO(bloomFBO[0]); destroyFBO(bloomFBO[1]);
-    sceneFBO = createFBO(w, h, true, true);
-    const bw = Math.max(2, Math.floor(w * 0.35)), bh = Math.max(2, Math.floor(h * 0.35));
-    bloomFBO[0] = createFBO(bw, bh, false, true); bloomFBO[1] = createFBO(bw, bh, false, true);
-  }
-  window.addEventListener('resize', resize); resize();
-
-  // =========================================================================
-  // 9. GAME STATE, HARBORS, UPGRADES & COLLISION BOXES
-  // =========================================================================
-  const state = {
-    mode: 'title', // 'title' | 'playing' | 'docked' | 'paused' | 'gameover'
-    stage: 6,
-    portIndex: 0,
-    portsDocked: 0,
-    hasClaimedPortReward: false,
-    enteredHarborBanner: false,
-    score: 0,
-    credits: 0,
-    bestScore: parseInt(localStorage.getItem('cap_noir_best') || '0', 10) || 0,
-    combo: 0,
-    hull: 100,
-    invulnTimer: 0,
-    shake: 0,
-    time: 0,
-    beamAngle: 1.48,
-    lightning: 0,
-    nextLightning: 8.0,
-
-    upgrades: { engine: 0, hull: 0, helm: 0 },
-
-    boat: {
-      x: 0, y: 0, z: 0,
-      yaw: 0, yawVel: 0, pitch: 0, roll: 0,
-      throttle: 0.55, // -0.35 (Reverse) .. 0 (STOP) .. +1.0 (Full Ahead)
-      speed: 11.0,    // knots (can be negative in reverse or 0 when stopped!)
-      steerInput: 0,
-    },
-
-    gates: [],
-    rocks: [],
-    harbor: { x: 0, z: -265, berthX: -16.8, berthZ: -269, colliders: [] },
-    lighthouse: { x: 36, z: -238 },
-    spray: [],
-  };
-
-  function channelCenterX(z, cfg) {
-    const t = Math.max(0, Math.min(1, -z / cfg.length));
-    return Math.sin(t * Math.PI * 1.8) * cfg.bend + Math.sin(t * Math.PI * 3.5 + 0.6) * (cfg.bend * 0.28);
-  }
-
-  function buildSector(index, keepProgress = false) {
-    const cfg = PORTS[Math.min(index, PORTS.length - 1)], extra = Math.max(0, index - (PORTS.length - 1));
-    const sectorLen = cfg.length + extra * 90, waveScale = cfg.waveScale + extra * 0.12;
-    state.currentCfg = { ...cfg, length: sectorLen, waveScale };
-    state.hasClaimedPortReward = false;
-    state.enteredHarborBanner = false;
-
-    state.boat.x = 0; state.boat.z = 0; state.boat.yaw = 0; state.boat.yawVel = 0; state.boat.steerInput = 0;
-    state.boat.throttle = 0.55; state.boat.speed = 10.5;
-    if (!keepProgress) {
-      state.hull = 100; state.score = 0; state.credits = 0; state.combo = 0; state.portsDocked = 0;
-      state.upgrades = { engine: 0, hull: 0, helm: 0 };
-    }
-
-    state.gates = []; state.rocks = [];
-    const spacing = 38, count = Math.floor((sectorLen - 58) / spacing);
-    for (let i = 1; i <= count; i++) {
-      const gz = -i * spacing, cx = channelCenterX(gz, state.currentCfg), halfW = Math.max(12.5, 16.5 - index * 0.8 - (i / count) * 1.6);
-      state.gates.push({ z: gz, cx, halfW, passed: false, port: { x: cx - halfW, z: gz, phase: i * 0.7 }, stbd: { x: cx + halfW, z: gz, phase: i * 0.7 + 1.4 } });
-      const sr = halfW + 15 + ((i * 37) % 16);
-      state.rocks.push({ x: cx - sr, z: gz - ((i * 19) % 18) + 9, r: 4.2 + ((i * 13) % 3) * 0.8, rot: (i * 1.3) % 6.28, variant: i % 3 });
-      state.rocks.push({ x: cx + sr, z: gz + ((i * 23) % 18) - 9, r: 4.2 + ((i * 17) % 3) * 0.8, rot: (i * 2.1) % 6.28, variant: (i + 1) % 3 });
-      if (i % 2 === 0) state.rocks.push({ x: cx + (i % 4 === 0 ? -1 : 1) * (halfW + 36 + ((i * 29) % 24)), z: gz - 14, r: 5.6, rot: i * 0.9, variant: (i + 2) % 3 });
-    }
-
-    // Place Sheltered Harbor Basin straight ahead at end of channel, with Lighthouse on the rocky headland just right of the harbor entrance!
-    const endX = channelCenterX(-sectorLen, state.currentCfg);
-    const hx = endX, hz = -sectorLen - 16;
-    state.harbor = {
-      x: hx, z: hz,
-      berthX: hx - 16.5, // right alongside the glowing West Quay (x = hx - 20)
-      berthZ: hz - 4.0,
-      entranceX: hx,
-      entranceZ: hz + 22,
-      // World-space AABBs matching the 5 harbor stone walls in buildHarborParts()
-      colliders: [
-        { minX: hx - 32, maxX: hx - 20, minZ: hz - 34, maxZ: hz + 22 }, // West Quay
-        { minX: hx - 32, maxX: hx + 32, minZ: hz - 38, maxZ: hz - 26 }, // North Quay
-        { minX: hx + 20, maxX: hx + 28, minZ: hz - 28, maxZ: hz + 24 }, // East Breakwater
-        { minX: hx - 27, maxX: hx - 13, minZ: hz + 18.5, maxZ: hz + 25.5 }, // SW Pierhead
-        { minX: hx + 14, maxX: hx + 26, minZ: hz + 18.5, maxZ: hz + 25.5 }, // SE Pierhead
-      ],
-    };
-    state.lighthouse = { x: hx + 40, z: hz + 24 };
-    updateThrottleUI();
-    updateHudText();
-  }
-
-  // =========================================================================
-  // 10. UI, MARINE RADAR & FULL STOP / REVERSE TELEGRAPH CONTROLS
-  // =========================================================================
-  const $ = (id) => document.getElementById(id);
-  const elSectorName = $('sector-name'), elDist = $('dist-readout'), elHullFill = $('hull-fill'), elScore = $('score-readout'), elCredits = $('credits-readout');
-  const elSpeedNum = $('speed-num'), elGearPill = $('gear-pill'), elRudderThumb = $('rudder-thumb');
-  const elThrottleRail = $('throttle-rail'), elThrottleFill = $('throttle-fill'), elThrottleKnob = $('throttle-knob');
-  const elDamageFlash = $('damage-flash'), elTouchRing = $('touch-ring');
-  const elTitleOverlay = $('title-overlay'), elPortOverlay = $('port-overlay'), elGameOverOverlay = $('gameover-overlay');
-  const elFxBtn = $('btn-fx'), elFxDrawer = $('fx-drawer'), elAudioBtn = $('btn-audio'), elPauseBtn = $('btn-pause');
-  const elStageToast = $('stage-toast'), elStageNum = $('stage-num'), elStageBars = $('stage-bars'), elStageTitle = $('stage-title'), elStageSub = $('stage-sub');
-  const elEventBanner = $('event-banner'), elEventMain = $('event-main'), elEventSub = $('event-sub');
-  const elDockPrompt = $('dock-prompt'), elDockStatus = $('dock-status'), elBtnMoor = $('btn-moor');
-  const radarCanvas = $('radar'), radarCtx = radarCanvas.getContext('2d');
-  let stageToastTimer = null, eventBannerTimer = null;
-
-  function setStage(n, showToast = true) {
-    state.stage = Math.max(1, Math.min(6, n));
-    elFxBtn.textContent = `FX ${state.stage}/6`;
-    document.querySelectorAll('[data-stage]').forEach((b) => b.classList.toggle('active', parseInt(b.dataset.stage, 10) === state.stage));
-    if (showToast) {
-      const info = STAGES[state.stage];
-      elStageNum.textContent = `${state.stage}/6`; elStageTitle.textContent = info.title; elStageSub.textContent = info.sub;
-      Array.from(elStageBars.children).forEach((bar, i) => bar.classList.toggle('on', i < state.stage));
-      elStageToast.classList.add('show'); clearTimeout(stageToastTimer);
-      stageToastTimer = setTimeout(() => elStageToast.classList.remove('show'), 2600);
-    }
-  }
-  function showBanner(main, sub, ms = 2200) {
-    elEventMain.textContent = main; elEventSub.textContent = sub; elEventBanner.classList.add('show');
-    clearTimeout(eventBannerTimer); eventBannerTimer = setTimeout(() => elEventBanner.classList.remove('show'), ms);
-  }
-
-  // Throttle maps [-0.35 .. +1.0] onto rail [4% .. 96%] with 0.0 (STOP) anchored at 28%!
-  function throttleToPct(th) {
-    if (th >= 0) return 28 + th * 68;
-    return 28 + (th / 0.35) * 24;
-  }
-  function pctToThrottle(pct) {
-    let th;
-    if (pct >= 28) th = (pct - 28) / 68;
-    else th = ((pct - 28) / 24) * 0.35;
-    // Gentle magnetic snap around STOP (0) so stopping cleanly on touch is effortless!
-    if (Math.abs(th) < 0.055) th = 0;
-    return Math.max(-0.35, Math.min(1.0, th));
-  }
-  function updateThrottleUI() {
-    const th = state.boat.throttle, pct = throttleToPct(th);
-    elThrottleKnob.style.bottom = `${pct}%`;
-    if (th >= 0) {
-      elThrottleFill.classList.remove('rev');
-      elThrottleFill.style.bottom = '28%';
-      elThrottleFill.style.height = `${Math.max(0, pct - 28)}%`;
-    } else {
-      elThrottleFill.classList.add('rev');
-      elThrottleFill.style.bottom = `${pct}%`;
-      elThrottleFill.style.height = `${Math.max(0, 28 - pct)}%`;
-    }
-    elThrottleRail.setAttribute('aria-valuenow', String(Math.round(th * 100)));
-  }
-
-  function updateHudText() {
-    const cfg = state.currentCfg || PORTS[0];
-    elSectorName.textContent = cfg.name;
-    const distPort = Math.max(0, Math.round(Math.hypot(state.boat.x - state.harbor.berthX, state.boat.z - state.harbor.berthZ)));
-    elDist.textContent = `${distPort} m`;
-    elHullFill.style.width = `${Math.max(0, Math.min(100, state.hull))}%`;
-    elScore.textContent = `${Math.floor(state.score)} pts`;
-    elCredits.textContent = `${state.credits} €`;
-
-    const spd = state.boat.speed;
-    const dispSpd = Math.abs(spd) < 0.35 ? 0 : Math.round(spd);
-    elSpeedNum.textContent = String(dispSpd);
-    elSpeedNum.className = 'speed-num' + (dispSpd < 0 ? ' rev' : dispSpd === 0 ? ' stopped' : '');
-    if (state.boat.throttle === 0 && dispSpd === 0) {
-      elGearPill.textContent = 'STOP'; elGearPill.className = 'gear-pill stop';
-    } else if (state.boat.throttle < 0 || dispSpd < 0) {
-      elGearPill.textContent = 'ARRIÈRE'; elGearPill.className = 'gear-pill rev';
-    } else if (state.boat.throttle === 0) {
-      elGearPill.textContent = 'ERRE'; elGearPill.className = 'gear-pill stop';
-    } else {
-      elGearPill.textContent = state.boat.throttle > 0.78 ? 'PLEIN GAZ' : 'AVANT'; elGearPill.className = 'gear-pill';
-    }
-    elRudderThumb.style.left = `${50 + state.boat.steerInput * 44}%`;
-  }
-
-  function drawRadar() {
-    const ctx = radarCtx, W = 128, C = 64, R = 58, range = 165;
-    ctx.clearRect(0, 0, W, W);
-    // Rings & crosshairs
-    ctx.strokeStyle = 'rgba(110, 220, 195, 0.22)'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(C, C, R * 0.5, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(C, C, R, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(C, 6); ctx.lineTo(C, W - 6); ctx.moveTo(6, C); ctx.lineTo(W - 6, C); ctx.stroke();
-
-    const b = state.boat, cy = Math.cos(b.yaw), sy = Math.sin(b.yaw);
-    const toRadar = (wx, wz) => {
-      const dx = wx - b.x, dz = wz - b.z;
-      // Rotate into boat-up frame (boat forward = -Z -> radar -Y)
-      const lx = dx * cy - dz * sy;
-      const lz = dx * sy + dz * cy;
-      return [C + (lx / range) * R, C + (lz / range) * R, Math.hypot(lx, lz)];
-    };
-
-    // Draw rocks
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
-    for (const rk of state.rocks) {
-      const [rx, ry, d] = toRadar(rk.x, rk.z);
-      if (d < range) { ctx.beginPath(); ctx.arc(rx, ry, 2.5, 0, Math.PI * 2); ctx.fill(); }
-    }
-    // Draw buoys
-    for (const g of state.gates) {
-      for (const [bu, col] of [[g.port, '#ff4d42'], [g.stbd, '#34d399']]) {
-        const [bx, by, d] = toRadar(bu.x, bu.z);
-        if (d < range) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(bx, by, 3.0, 0, Math.PI * 2); ctx.fill(); }
-      }
-    }
-    // Draw Harbor Mooring Berth (glowing emerald/gold marker — clamped to rim if beyond range!)
-    const [hx, hy, hd] = toRadar(state.harbor.berthX, state.harbor.berthZ);
-    let px = hx, py = hy;
-    if (hd > range - 8) {
-      const ang = Math.atan2(hy - C, hx - C);
-      px = C + Math.cos(ang) * (R - 3); py = C + Math.sin(ang) * (R - 3);
-    }
-    ctx.fillStyle = '#34d399';
-    ctx.beginPath(); ctx.arc(px, py, 5.2, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#ffd366'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(px, py, 7.5 + Math.sin(state.time * 5) * 1.5, 0, Math.PI * 2); ctx.stroke();
-
-    // Boat heading triangle at center
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.moveTo(C, C - 7); ctx.lineTo(C + 5, C + 5); ctx.lineTo(C - 5, C + 5); ctx.closePath(); ctx.fill();
-  }
-
-  // Port Stopover & Upgrades UI
-  function refreshPortSheet() {
-    const cfg = state.currentCfg || PORTS[0];
-    $('port-title').textContent = cfg.name;
-    $('port-wallet').textContent = `${state.credits} €`;
-
-    const needRepair = state.hull < 99.5;
-    const repairCost = needRepair ? Math.min(state.credits, Math.round((100 - state.hull) * 1.5)) : 0;
-    $('upg-repair-desc').textContent = needRepair ? `Coque actuelle : ${Math.round(state.hull)} % → 100 %` : 'Coque déjà intacte (100 %)';
-    $('upg-repair-cost').textContent = needRepair ? (repairCost > 0 ? `${repairCost} €` : 'Gratuit') : 'OK';
-    $('upg-repair').disabled = !needRepair;
-
-    const engCost = 220 + state.upgrades.engine * 180;
-    $('upg-engine-desc').textContent = `Niveau ${state.upgrades.engine}/3 · Max ${18 + state.upgrades.engine * 2} nds`;
-    $('upg-engine-cost').textContent = state.upgrades.engine >= 3 ? 'MAX' : `${engCost} €`;
-    $('upg-engine').disabled = state.upgrades.engine >= 3 || state.credits < engCost;
-
-    const hullCost = 260 + state.upgrades.hull * 200;
-    $('upg-hull-desc').textContent = `Niveau ${state.upgrades.hull}/3 · Résistance +${state.upgrades.hull * 20}%`;
-    $('upg-hull-cost').textContent = state.upgrades.hull >= 3 ? 'MAX' : `${hullCost} €`;
-    $('upg-hull').disabled = state.upgrades.hull >= 3 || state.credits < hullCost;
-
-    const helmCost = 200 + state.upgrades.helm * 160;
-    $('upg-helm-desc').textContent = `Niveau ${state.upgrades.helm}/3 · Virage & manœuvres +`;
-    $('upg-helm-cost').textContent = state.upgrades.helm >= 3 ? 'MAX' : `${helmCost} €`;
-    $('upg-helm').disabled = state.upgrades.helm >= 3 || state.credits < helmCost;
-  }
-
-  function moorAtPort() {
-    if (state.mode !== 'playing') return;
-    state.mode = 'docked';
-    state.boat.throttle = 0; state.boat.speed = 0; state.boat.steerInput = 0;
-    // Gently align trawler parallel right alongside the glowing West Quay bollards!
-    state.boat.x = state.harbor.berthX;
-    state.boat.z = Math.max(state.harbor.z - 11, Math.min(state.harbor.z + 3, state.boat.z));
-    state.boat.yaw = 0;
-    updateThrottleUI();
-    audio.playMooringBell();
-    audio.playHorn(true);
-
-    const cfg = state.currentCfg || PORTS[0];
-    if (!state.hasClaimedPortReward) {
-      state.hasClaimedPortReward = true;
-      state.portsDocked += 1;
-      const bonus = cfg.reward + state.combo * 35;
-      state.credits += bonus;
-      state.score += 500 + bonus;
-      $('port-summary').textContent = `Escale réussie (${cfg.channel})`;
-      $('port-reward').textContent = `+${bonus} €`;
-    } else {
-      $('port-summary').textContent = 'Déjà déchargé à ce quai';
-      $('port-reward').textContent = 'Amarré';
-    }
-    elDockPrompt.classList.remove('visible');
-    refreshPortSheet();
-    elPortOverlay.classList.remove('hidden');
-  }
-
-  $('upg-repair').addEventListener('click', () => {
-    const cost = Math.min(state.credits, Math.round((100 - state.hull) * 1.5));
-    state.credits -= cost; state.hull = 100; audio.playGateChime(4); refreshPortSheet(); updateHudText();
-  });
-  $('upg-engine').addEventListener('click', () => {
-    const cost = 220 + state.upgrades.engine * 180;
-    if (state.upgrades.engine < 3 && state.credits >= cost) { state.credits -= cost; state.upgrades.engine++; audio.playGateChime(6); refreshPortSheet(); updateHudText(); }
-  });
-  $('upg-hull').addEventListener('click', () => {
-    const cost = 260 + state.upgrades.hull * 200;
-    if (state.upgrades.hull < 3 && state.credits >= cost) { state.credits -= cost; state.upgrades.hull++; audio.playGateChime(6); refreshPortSheet(); updateHudText(); }
-  });
-  $('upg-helm').addEventListener('click', () => {
-    const cost = 200 + state.upgrades.helm * 160;
-    if (state.upgrades.helm < 3 && state.credits >= cost) { state.credits -= cost; state.upgrades.helm++; audio.playGateChime(6); refreshPortSheet(); updateHudText(); }
-  });
-
-  $('btn-undock').addEventListener('click', () => {
-    elPortOverlay.classList.add('hidden');
-    state.mode = 'playing';
-    // Push boat 2m off quay so player can freely maneuver out in reverse or forward!
-    state.boat.x = state.harbor.berthX + 2.6;
-    state.boat.throttle = 0; state.boat.speed = 0;
-    updateThrottleUI();
-    audio.playHorn(false);
-    showBanner('AMARRES LARGUÉES', 'Passez AV ou AR pour manœuvrer librement', 2000);
-  });
-
-  $('btn-next-port').addEventListener('click', () => {
-    elPortOverlay.classList.add('hidden');
-    state.portIndex += 1;
-    buildSector(state.portIndex, true);
-    state.mode = 'playing';
-    audio.playHorn(false);
-    const next = state.currentCfg;
-    showBanner(`CAP VERS ${next.name}`, next.channel, 2400);
-  });
-
-  elBtnMoor.addEventListener('click', (e) => { e.stopPropagation(); moorAtPort(); });
-
-  function startGame() {
-    audio.init(); audio.playHorn(false); document.body.classList.remove('mode-title');
-    state.portIndex = 0; buildSector(0, false); state.mode = 'playing';
-    elTitleOverlay.classList.add('hidden'); elPortOverlay.classList.add('hidden'); elGameOverOverlay.classList.add('hidden'); elFxDrawer.classList.remove('open');
-    showBanner('CAP VERS PORT DE CAMARET', 'Suivez les bouées puis ralentissez au port pour amarrer', 2600);
-  }
-  function triggerGameOver(reason) {
-    state.mode = 'gameover'; const fs = Math.floor(state.score);
-    if (fs > state.bestScore) { state.bestScore = fs; localStorage.setItem('cap_noir_best', String(fs)); }
-    $('go-reason').textContent = reason; $('go-score').textContent = String(fs); $('go-best').textContent = String(state.bestScore); $('go-ports').textContent = String(state.portsDocked);
-    elDockPrompt.classList.remove('visible');
-    elGameOverOverlay.classList.remove('hidden');
-  }
-
-  $('btn-play').addEventListener('click', startGame); $('btn-retry').addEventListener('click', startGame);
-  elFxBtn.addEventListener('click', (e) => { e.stopPropagation(); elFxDrawer.classList.toggle('open'); });
-  document.querySelectorAll('[data-stage]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); setStage(parseInt(b.dataset.stage, 10), true); elFxDrawer.classList.remove('open'); }));
-  elAudioBtn.addEventListener('click', (e) => { e.stopPropagation(); audio.init(); audio.setMuted(!audio.muted); elAudioBtn.textContent = audio.muted ? 'MUET' : 'SON'; elAudioBtn.classList.toggle('active', !audio.muted); });
-  elPauseBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (state.mode === 'playing') { state.mode = 'paused'; elPauseBtn.textContent = '▶'; showBanner('PAUSE', 'Appuyez sur ▶ pour reprendre la barre', 999999); }
-    else if (state.mode === 'paused') { state.mode = 'playing'; elPauseBtn.textContent = 'II'; elEventBanner.classList.remove('show'); }
-  });
-  $('btn-horn').addEventListener('click', (e) => { e.stopPropagation(); audio.playHorn(false); state.shake = Math.max(state.shake, 0.16); });
-  $('btn-stop').addEventListener('click', (e) => {
-    e.stopPropagation(); audio.init();
-    state.boat.throttle = 0; updateThrottleUI();
-  });
-
-  let throttlePointer = null;
-  function applyThrottleEvent(y) {
-    const r = elThrottleRail.getBoundingClientRect();
-    const pct = Math.max(4, Math.min(96, (1 - (y - r.top) / r.height) * 100));
-    state.boat.throttle = pctToThrottle(pct);
-    updateThrottleUI();
-  }
-  elThrottleRail.addEventListener('pointerdown', (e) => { e.stopPropagation(); audio.init(); throttlePointer = e.pointerId; elThrottleRail.setPointerCapture(e.pointerId); applyThrottleEvent(e.clientY); });
-  elThrottleRail.addEventListener('pointermove', (e) => { if (e.pointerId === throttlePointer) applyThrottleEvent(e.clientY); });
-  elThrottleRail.addEventListener('pointerup', (e) => { if (e.pointerId === throttlePointer) throttlePointer = null; });
-  elThrottleRail.addEventListener('pointercancel', () => { throttlePointer = null; });
-
-  let steerPointer = null, steerOriginX = 0, touchSteer = 0;
-  canvas.addEventListener('pointerdown', (e) => {
-    elFxDrawer.classList.remove('open'); if (state.mode !== 'playing') return; audio.init();
-    steerPointer = e.pointerId; steerOriginX = e.clientX; touchSteer = 0; canvas.setPointerCapture(e.pointerId);
-    elTouchRing.style.left = `${e.clientX}px`; elTouchRing.style.top = `${e.clientY}px`; elTouchRing.classList.add('active');
-  });
-  canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== steerPointer || state.mode !== 'playing') return;
-    touchSteer = Math.max(-1, Math.min(1, (e.clientX - steerOriginX) / 76));
-    elTouchRing.style.left = `${e.clientX}px`; elTouchRing.style.top = `${e.clientY}px`;
-  });
-  const endSteer = (e) => { if (e.pointerId !== steerPointer) return; steerPointer = null; touchSteer = 0; elTouchRing.classList.remove('active'); };
-  canvas.addEventListener('pointerup', endSteer); canvas.addEventListener('pointercancel', endSteer);
-
-  const keys = {};
-  window.addEventListener('keydown', (e) => {
-    keys[e.code] = true;
-    if (e.key >= '1' && e.key <= '6') setStage(parseInt(e.key, 10), true);
-    if (e.code === 'KeyX') { state.boat.throttle = 0; updateThrottleUI(); }
-    if (e.code === 'KeyE' || e.code === 'Enter') {
-      if (state.mode === 'playing' && elBtnMoor.classList.contains('ready')) moorAtPort();
-    }
-    if (e.code === 'Space') {
-      if (state.mode === 'title' || state.mode === 'gameover') startGame();
-      else if (state.mode === 'playing') audio.playHorn(false);
-    }
-  });
-  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
-
-  // =========================================================================
-  // 11. PHYSICS, 360° NAVIGATION, HARBOR COLLISIONS & DOCKING CHECK
-  // =========================================================================
-  function damageHull(amount, heavy, msg) {
-    if (state.invulnTimer > 0) return;
-    const resist = 1 - state.upgrades.hull * 0.20;
-    state.hull = Math.max(0, state.hull - amount * resist);
-    state.combo = 0; state.invulnTimer = heavy ? 1.1 : 0.6;
-    state.shake = Math.max(state.shake, heavy ? 0.85 : 0.4); audio.playImpact(heavy);
-    elDamageFlash.style.opacity = '1'; setTimeout(() => { elDamageFlash.style.opacity = '0'; }, 240);
-    if (state.hull <= 0) triggerGameOver(msg || 'La coque a cédé contre les récifs.');
-  }
-
-  function updateSimulation(dt) {
-    state.time += dt; state.beamAngle += dt * 0.52; const cfg = state.currentCfg || PORTS[0];
-    state.nextLightning -= dt;
-    if (state.nextLightning <= 0) { state.lightning = state.stage >= 4 ? (0.45 + Math.random() * 0.55) : 0; state.nextLightning = 7.5 + Math.random() * 11; }
-    state.lightning = Math.max(0, state.lightning - dt * 2.8); state.shake = Math.max(0, state.shake - dt * 2.2); state.invulnTimer = Math.max(0, state.invulnTimer - dt);
-    const b = state.boat;
-
-    if (state.mode === 'title') {
-      const lookZ = b.z - 28, tx = channelCenterX(lookZ, cfg);
-      let diff = Math.atan2(-(tx - b.x), -(lookZ - b.z)) - b.yaw;
-      while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2;
-      b.steerInput = Math.max(-0.8, Math.min(0.8, -diff * 1.6)); b.yaw += diff * dt * 1.5;
-      b.speed = 12.5 + Math.sin(state.time * 0.9) * 1.1;
-      const mps = b.speed * 0.72; b.x -= Math.sin(b.yaw) * mps * dt; b.z -= Math.cos(b.yaw) * mps * dt;
-      if (b.z < -cfg.length + 95) { b.z = 0; b.x = 0; b.yaw = 0; }
-    } else if (state.mode === 'playing') {
-      let ks = 0; if (keys['ArrowLeft'] || keys['KeyA'] || keys['KeyQ']) ks -= 1; if (keys['ArrowRight'] || keys['KeyD']) ks += 1;
-      if (keys['ArrowUp'] || keys['KeyW'] || keys['KeyZ']) { b.throttle = Math.min(1, b.throttle + dt * 0.55); updateThrottleUI(); }
-      if (keys['ArrowDown'] || keys['KeyS']) { b.throttle = Math.max(-0.35, b.throttle - dt * 0.55); updateThrottleUI(); }
-      b.steerInput += ((steerPointer !== null ? touchSteer : ks) - b.steerInput) * Math.min(1, dt * 8.5);
-
-      // Authentic marine acceleration, coasting to STOP (0 nds), and REVERSE (-5 nds)!
-      const maxAhead = 18.0 + state.upgrades.engine * 2.0;
-      const maxRev = -5.5;
-      const targetKnots = b.throttle >= 0
-        ? (b.throttle * maxAhead - (b.throttle > 0.1 ? Math.max(0, b.pitch) * 2.4 : 0))
-        : (b.throttle / 0.35) * Math.abs(maxRev);
-      const accelRate = b.throttle === 0 ? 1.55 : (Math.sign(targetKnots) !== Math.sign(b.speed) ? 3.2 : 1.9 + state.upgrades.engine * 0.25);
-      b.speed += (targetKnots - b.speed) * Math.min(1, dt * accelRate);
-      if (b.throttle === 0 && Math.abs(b.speed) < 0.12) b.speed = 0;
-
-      // Full 360° helm + bow thruster assist at low harbor maneuvering speeds!
-      const helmMult = 1.0 + state.upgrades.helm * 0.16;
-      const dirSign = b.speed < -0.4 ? -1 : 1;
-      const rudderAuth = Math.max(0.58, Math.min(1.35, Math.abs(b.speed) / 9.0 + 0.42));
-      const turnRate = -b.steerInput * dirSign * rudderAuth * 0.96 * helmMult;
-      b.yawVel += (turnRate - b.yawVel) * Math.min(1, dt * 4.8);
-      b.yaw += b.yawVel * dt;
-
-      const mps = b.speed * 0.76;
-      b.x -= Math.sin(b.yaw) * mps * dt;
-      b.z -= Math.cos(b.yaw) * mps * dt;
-
-      if (b.speed > 1.5) state.score += mps * dt * (1 + state.combo * 0.22);
-
-      // Buoy gates & buoy scrapes
-      for (const g of state.gates) {
-        if (!g.passed && b.z <= g.z && Math.abs(b.x - g.cx) < g.halfW + 20) {
-          g.passed = true;
-          if (Math.abs(b.x - g.cx) <= g.halfW - 1.2) {
-            state.combo += 1; const bonus = 60 + state.combo * 25; state.score += bonus; state.credits += 15;
-            audio.playGateChime(state.combo);
-            if (state.combo % 3 === 0) showBanner(`CAP PARFAIT x${state.combo}`, `+${bonus} pts · +15 €`, 1200);
-          } else { state.combo = 0; }
-        }
-        for (const bu of [g.port, g.stbd]) {
-          const dx = b.x - bu.x, dz = b.z - bu.z, d = Math.hypot(dx, dz);
-          if (d < 3.3) { b.x += (dx / (d || 1)) * (3.5 - d); damageHull(8, false, 'Collision avec une bouée.'); }
-        }
-      }
-
-      // Reef rocks
-      for (const rk of state.rocks) {
-        const dx = b.x - rk.x, dz = b.z - rk.z, hitR = rk.r + 2.0, d = Math.hypot(dx, dz);
-        if (d < hitR) {
-          const push = hitR - d + 0.6; b.x += (dx / (d || 1)) * push; b.z += (dz / (d || 1)) * push;
-          if (Math.abs(b.speed) > 3.5) damageHull(24, true, 'Le chalutier a heurté un récif.');
-          b.speed *= 0.35;
-        }
-      }
-
-      // Lighthouse island collision
-      const lhDx = b.x - state.lighthouse.x, lhDz = b.z - state.lighthouse.z, lhD = Math.hypot(lhDx, lhDz);
-      if (lhD < 21.5) {
-        const push = 21.5 - lhD + 0.6; b.x += (lhDx / (lhD || 1)) * push; b.z += (lhDz / (lhD || 1)) * push;
-        if (Math.abs(b.speed) > 3.5) damageHull(26, true, 'Échouage sur les rochers du phare.');
-        b.speed *= 0.3;
-      }
-
-      // Harbor Stone Quay & Breakwater AABB Collisions (soft fender bump when slow, hull damage only if rammed fast!)
-      const boatR = 2.4;
-      for (const box of state.harbor.colliders) {
-        const cx = Math.max(box.minX, Math.min(b.x, box.maxX));
-        const cz = Math.max(box.minZ, Math.min(b.z, box.maxZ));
-        const dx = b.x - cx, dz = b.z - cz, d = Math.hypot(dx, dz);
-        if (d < boatR) {
-          const nx = d > 0.001 ? dx / d : 1, nz = d > 0.001 ? dz / d : 0;
-          b.x += nx * (boatR - d + 0.05); b.z += nz * (boatR - d + 0.05);
-          if (Math.abs(b.speed) > 7.0) {
-            damageHull(14, false, 'Choc violent contre le quai du port.');
-          }
-          b.speed *= 0.45;
-        }
-      }
-
-      // Harbor Entrance Notification & Mooring Berth Detection!
-      const distHarbor = Math.hypot(b.x - state.harbor.x, b.z - state.harbor.z);
-      if (!state.enteredHarborBanner && distHarbor < 42) {
-        state.enteredHarborBanner = true;
-        showBanner(`BIENVENUE · ${cfg.name}`, 'Approchez du quai vert à gauche et ralentissez (< 4 nds)', 2800);
-      }
-
-      const distBerth = Math.hypot(b.x - state.harbor.berthX, b.z - state.harbor.berthZ);
-      const inBerthZone = distBerth < 15.5;
-      if (inBerthZone) {
-        elDockPrompt.classList.add('visible');
-        if (Math.abs(b.speed) <= 4.2) {
-          elDockStatus.textContent = `PRÊT À AMARRER (${Math.abs(Math.round(b.speed))} nds)`;
-          elBtnMoor.classList.add('ready');
-        } else {
-          elDockStatus.textContent = `RALENTISSEZ (< 4 nds) · ACTUEL ${Math.abs(Math.round(b.speed))} nds`;
-          elBtnMoor.classList.remove('ready');
-        }
-      } else {
-        elDockPrompt.classList.remove('visible');
-        elBtnMoor.classList.remove('ready');
-      }
-    }
-
-    // 4-point Gerstner buoyancy solver (automatically calms down inside the sheltered harbor!)
-    const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw), rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw);
-    const hx = state.harbor.x, hz = state.harbor.z;
-    const bow   = sampleOcean(b.x + fx * 3.8, b.z + fz * 3.8, state.time, cfg.waveScale, hx, hz);
-    const stern = sampleOcean(b.x - fx * 3.8, b.z - fz * 3.8, state.time, cfg.waveScale, hx, hz);
-    const port  = sampleOcean(b.x - rx * 1.9, b.z - rz * 1.9, state.time, cfg.waveScale, hx, hz);
-    const stbd  = sampleOcean(b.x + rx * 1.9, b.z + rz * 1.9, state.time, cfg.waveScale, hx, hz);
-    b.y += (((bow.y + stern.y + port.y + stbd.y) * 0.25 + 0.12) - b.y) * Math.min(1, dt * 7.5);
-    b.pitch += ((Math.atan2(bow.y - stern.y, 7.6) * 0.88 + Math.max(0, b.throttle) * 0.035) - b.pitch) * Math.min(1, dt * 5.2);
-    b.roll += ((Math.atan2(port.y - stbd.y, 3.8) * 0.92 + b.steerInput * 0.14 * Math.min(1, Math.abs(b.speed) / 8)) - b.roll) * Math.min(1, dt * 5.2);
-
-    if (b.speed > 7 && bow.calm > 0.35 && Math.random() < dt * 22) {
-      const side = Math.random() > 0.5 ? 1 : -1;
-      state.spray.push({ x: b.x + fx * 3.6 + rx * side * (1.2 + Math.random() * 0.6), y: b.y + 0.6 + Math.random() * 0.4, z: b.z + fz * 3.6 + rz * side * (1.2 + Math.random() * 0.6), vx: rx * side * (2.2 + Math.random() * 2.5), vy: 1.8 + Math.random() * 2.2, vz: rz * side * (2.2 + Math.random() * 2.5), life: 0, maxLife: 0.45 + Math.random() * 0.4, size: 0.65 + Math.random() * 0.7 });
-    }
-    for (let i = state.spray.length - 1; i >= 0; i--) { const p = state.spray[i]; p.life += dt; if (p.life >= p.maxLife) { state.spray.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy -= 7.2 * dt; }
-    audio.update(b.speed, cfg.waveScale, state.stage, bow.calm);
-    updateHudText();
-    drawRadar();
-  }
-
-  // =========================================================================
-  // 12. RENDERER
-  // =========================================================================
-  const matProj = m4.create(), matView = m4.create(), matViewProj = m4.create(), matModel = m4.create(), matBoat = m4.create();
-  function drawMesh(prog, mesh, tex, opts) {
-    gl.uniformMatrix4fv(prog.u.uModel, false, matModel); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(prog.u.uTex, 0);
-    gl.uniform3fv(prog.u.uFlatColor, opts.flatColor || [0.7,0.7,0.7]); gl.uniform3fv(prog.u.uTint, opts.tint || [1,1,1]);
-    gl.uniform1f(prog.u.uRoughness, opts.rough ?? 0.6); gl.uniform1f(prog.u.uMetalness, opts.metal ?? 0.1);
-    gl.uniform3fv(prog.u.uEmissive, opts.emissive || [0,0,0]); gl.uniform1f(prog.u.uEmissiveStrength, opts.emissiveStrength || 0);
-    gl.bindVertexArray(mesh.vao); gl.drawElements(gl.TRIANGLES, mesh.count, mesh.indexType, 0);
-  }
-
-  function render() {
-    resize(); const b = state.boat, cfg = state.currentCfg || PORTS[0], aspect = renderW / renderH, isPortrait = aspect < 0.85;
-    const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw), camBack = isPortrait ? 16.8 : 13.6, camHigh = isPortrait ? 6.2 : 5.0;
-    const camPos = [b.x - fx * camBack + Math.sin(state.time * 43) * 0.25 * state.shake, b.y + camHigh + Math.cos(state.time * 37) * 0.22 * state.shake, b.z - fz * camBack];
-    const camTarget = [b.x + fx * 22, b.y + 3.1, b.z + fz * 22];
-    m4.perspective(matProj, (isPortrait ? 56 : 46) * Math.PI / 180, aspect, 0.4, 1100.0);
-    m4.lookAt(matView, camPos, camTarget, [Math.sin(b.roll) * 0.07, 1, 0]); m4.mul(matViewProj, matProj, matView);
-    const camRight = [matView[0], matView[4], matView[8]], camUp = [matView[1], matView[5], matView[9]], camFwd = [-matView[2], -matView[6], -matView[10]];
-    m4.compose(matBoat, [b.x, b.y, b.z], b.yaw, b.pitch, b.roll);
-
-    const lhScale = 1.32, lhLanternPos = [state.lighthouse.x, 34.8 * lhScale - 0.4, state.lighthouse.z];
-    const hx = state.harbor.x, hz = state.harbor.z;
-    const quayLamp1 = [hx - 20.8, 9.3, hz - 14], quayLamp2 = [hx - 20.8, 9.3, hz + 4];
-    const quayLamp3 = [hx - 10, 9.3, hz - 27.4], quayLamp4 = [hx + 10, 9.3, hz - 27.4];
-    const pierRedPos = [hx - 14.5, 7.7, hz + 22], pierGreenPos = [hx + 15.5, 7.7, hz + 22];
-    const boatLightL = m4.transformPoint(matBoat, -1.24, 2.70, 2.82), boatLightR = m4.transformPoint(matBoat, 1.24, 2.70, 2.82);
-    const boatDeckCenter = m4.transformPoint(matBoat, 0, 2.5, 2.8), boatMastTop = m4.transformPoint(matBoat, 0, 7.0, -0.75);
-    const boatPortNav = m4.transformPoint(matBoat, -1.35, 2.9, -0.25), boatStbdNav = m4.transformPoint(matBoat, 1.35, 2.9, -0.25);
-
-    const visibleBuoys = [];
-    for (const g of state.gates) {
-      const distG = Math.hypot(b.x - g.cx, b.z - g.z);
-      if (distG > 310) continue;
-      for (const isPort of [true, false]) {
-        const bu = isPort ? g.port : g.stbd, wv = sampleOcean(bu.x, bu.z, state.time, cfg.waveScale, hx, hz);
-        visibleBuoys.push({ x: bu.x, y: wv.y + 0.05, z: bu.z, nx: wv.nx, nz: wv.nz, isPort, blink: 0.68 + 0.32 * Math.sin(state.time * 3.1 + bu.phase), dist: Math.hypot(bu.x - b.x, bu.z - b.z) });
-      }
-    }
-    visibleBuoys.sort((a, c) => a.dist - c.dist);
-
-    // 12 dynamic water-reflecting lights: 0=Lighthouse, 1=Boat, 2-3=Harbor Quay Lamps, 4-5=Pierhead Lights, 6-11=Nearest Buoys!
-    const lightPosArr = new Float32Array(36), lightColArr = new Float32Array(36);
-    lightPosArr.set(lhLanternPos, 0); lightColArr.set([3.6, 3.05, 1.95], 0);
-    lightPosArr.set(boatDeckCenter, 3); lightColArr.set([1.45, 0.96, 0.42], 3);
-    lightPosArr.set(quayLamp1, 6); lightColArr.set([2.2, 1.65, 0.78], 6);
-    lightPosArr.set(quayLamp2, 9); lightColArr.set([2.2, 1.65, 0.78], 9);
-    lightPosArr.set(pierRedPos, 12); lightColArr.set([2.2, 0.22, 0.14], 12);
-    lightPosArr.set(pierGreenPos, 15); lightColArr.set([0.20, 2.1, 0.68], 15);
-    for (let i = 0; i < 6 && i < visibleBuoys.length; i++) {
-      const vb = visibleBuoys[i]; lightPosArr.set([vb.x, vb.y + 3.55, vb.z], (i + 6) * 3);
-      lightColArr.set(vb.isPort ? [2.1 * vb.blink, 0.22 * vb.blink, 0.14 * vb.blink] : [0.20 * vb.blink, 2.0 * vb.blink, 0.65 * vb.blink], (i + 6) * 3);
-    }
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFBO.fbo); gl.viewport(0, 0, renderW, renderH);
-    gl.clearColor(0.02, 0.04, 0.06, 1.0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
-    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(skyProg.program);
-    gl.uniform1f(skyProg.u.uTime, state.time); gl.uniform1i(skyProg.u.uStage, state.stage); gl.uniform1f(skyProg.u.uAspect, aspect);
-    gl.uniform3fv(skyProg.u.uCamFwd, camFwd); gl.uniform3fv(skyProg.u.uCamRight, camRight); gl.uniform3fv(skyProg.u.uCamUp, camUp); gl.uniform1f(skyProg.u.uLightning, state.lightning);
-    gl.bindVertexArray(quadVAO); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-
-    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.useProgram(oceanProg.program);
-    gl.uniformMatrix4fv(oceanProg.u.uViewProj, false, matViewProj);
-    gl.uniform2f(oceanProg.u.uCenter, Math.floor((b.x + fx * 42) * 0.5) * 2.0, Math.floor((b.z + fz * 42) * 0.5) * 2.0);
-    gl.uniform2f(oceanProg.u.uHarborPos, hx, hz);
-    gl.uniform2f(oceanProg.u.uBerthPos, state.harbor.berthX, state.harbor.berthZ);
-    gl.uniform1f(oceanProg.u.uTime, state.time); gl.uniform1f(oceanProg.u.uWaveScale, cfg.waveScale); gl.uniform1i(oceanProg.u.uStage, state.stage);
-    gl.uniform3fv(oceanProg.u.uCamPos, camPos); gl.uniform3f(oceanProg.u.uBoatPos, b.x, b.y, b.z); gl.uniform2f(oceanProg.u.uBoatFwd, fx, fz); gl.uniform1f(oceanProg.u.uBoatSpeed, b.speed);
-    gl.uniform3fv(oceanProg.u.uLightPos, lightPosArr); gl.uniform3fv(oceanProg.u.uLightCol, lightColArr);
-    gl.uniform1f(oceanProg.u.uBeamAngle, state.beamAngle); gl.uniform3f(oceanProg.u.uLhPos, state.lighthouse.x, 0, state.lighthouse.z); gl.uniform1f(oceanProg.u.uLightning, state.lightning);
-    gl.bindVertexArray(oceanMesh.vao); gl.drawElements(gl.TRIANGLES, oceanMesh.count, oceanMesh.indexType, 0);
-
-    gl.useProgram(objProg.program); gl.uniformMatrix4fv(objProg.u.uViewProj, false, matViewProj); gl.uniform1i(objProg.u.uStage, state.stage);
-    gl.uniform3fv(objProg.u.uCamPos, camPos); gl.uniform3fv(objProg.u.uBoatLightPos, new Float32Array([...boatLightL, ...boatLightR]));
-    gl.uniform3fv(objProg.u.uQuayLightPos, new Float32Array([...quayLamp1, ...quayLamp2]));
-    gl.uniform3fv(objProg.u.uLhLightPos, lhLanternPos); gl.uniform1f(objProg.u.uLightning, state.lightning);
-
-    // Trawler
-    matModel.set(matBoat);
-    for (const part of trawlerParts) drawMesh(objProg, part.mesh, part.tex, { flatColor: part.flatColor, rough: part.rough, metal: part.metal, emissive: part.nightEmissive || [0,0,0], emissiveStrength: state.stage >= 4 ? (part.nightEmissiveStrength || 0) : 0 });
-
-    // Breton Fishing Harbor (Quays, Breakwaters, Bollards, Streetlamps, La Criée, Berth Lights!)
-    m4.compose(matModel, [hx, 0, hz], 0, 0, 0);
-    for (const part of harborParts) drawMesh(objProg, part.mesh, part.tex, { flatColor: part.flatColor, rough: part.rough, metal: part.metal, emissive: part.nightEmissive || [0,0,0], emissiveStrength: state.stage >= 4 ? (part.nightEmissiveStrength || 0) : 0 });
-
-    // Lighthouse & Rocky Headland
-    m4.compose(matModel, [state.lighthouse.x, -0.4, state.lighthouse.z], -0.22, 0, 0, lhScale, lhScale, lhScale);
-    for (const part of lighthouseParts) drawMesh(objProg, part.mesh, part.tex, { flatColor: part.flatColor, rough: part.rough, metal: part.metal, emissive: part.nightEmissive || [0,0,0], emissiveStrength: state.stage >= 4 ? (part.nightEmissiveStrength || 0) : 0 });
-
-    // Channel Buoys
-    for (const vb of visibleBuoys) {
-      m4.compose(matModel, [vb.x, vb.y, vb.z], 0, Math.atan2(vb.nz, 1) * 0.7, Math.atan2(-vb.nx, 1) * 0.7);
-      const col = vb.isPort ? [0.92,0.20,0.16] : [0.16,0.72,0.34], em = vb.isPort ? [1.0,0.16,0.12] : [0.14,1.0,0.42];
-      if (state.stage === 1) drawMesh(objProg, buoyAsset.simple, textures.white, { flatColor: col });
-      else {
-        drawMesh(objProg, buoyAsset.body, textures.metal, { flatColor: col, tint: vb.isPort ? [1.15,0.48,0.42] : [0.45,0.92,0.58], rough: 0.55, metal: 0.55 });
-        drawMesh(objProg, buoyAsset.bulb, textures.white, { flatColor: em, rough: 0.1, metal: 0.0, emissive: em, emissiveStrength: state.stage >= 4 ? (3.6 * vb.blink) : 0 });
-      }
-    }
-    // Basalt Reefs
-    for (const rk of state.rocks) {
-      if (Math.hypot(rk.x - b.x, rk.z - b.z) > 300) continue; const sc = rk.r / 5.0;
-      m4.compose(matModel, [rk.x, -0.5, rk.z], rk.rot, 0, 0, sc, sc, sc);
-      drawMesh(objProg, rockMeshes[rk.variant], textures.rock, { flatColor: [0.34,0.37,0.40], rough: 0.85, metal: 0.05 });
-    }
-
-    // Volumetric Lighthouse Beam
-    if (state.stage >= 5) {
-      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false); gl.useProgram(beamProg.program);
-      gl.uniformMatrix4fv(beamProg.u.uViewProj, false, matViewProj); gl.uniform3fv(beamProg.u.uCamPos, camPos); gl.uniform1f(beamProg.u.uTime, state.time);
-      m4.compose(matModel, lhLanternPos, state.beamAngle, -0.025, 0, 1.3, 1.15, 1.35); gl.uniformMatrix4fv(beamProg.u.uModel, false, matModel);
-      gl.bindVertexArray(beamMesh.vao); gl.drawElements(gl.TRIANGLES, beamMesh.count, beamMesh.indexType, 0);
-    }
-
-    // Additive Light Halos & Spray
-    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false);
-    gl.useProgram(spriteProg.program); gl.uniformMatrix4fv(spriteProg.u.uViewProj, false, matViewProj);
-    gl.uniform3fv(spriteProg.u.uCamRight, camRight); gl.uniform3fv(spriteProg.u.uCamUp, camUp); gl.bindVertexArray(quadVAO);
-    const drawSprite = (pos, size, color, intensity) => { gl.uniform3fv(spriteProg.u.uWorldPos, pos); gl.uniform1f(spriteProg.u.uSize, size); gl.uniform3fv(spriteProg.u.uColor, color); gl.uniform1f(spriteProg.u.uIntensity, intensity); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
-
-    if (state.stage >= 4) {
-      drawSprite(lhLanternPos, 17.0, [1.0,0.90,0.62], 1.55);
-      // Harbor Streetlamps + Pierhead Entrance Lights + Emerald Mooring Berth Beacons!
-      drawSprite(quayLamp1, 4.2, [1.0,0.82,0.44], 1.05); drawSprite(quayLamp2, 4.2, [1.0,0.82,0.44], 1.05);
-      drawSprite(quayLamp3, 4.0, [1.0,0.82,0.44], 0.95); drawSprite(quayLamp4, 4.0, [1.0,0.82,0.44], 0.95);
-      drawSprite(pierRedPos, 3.0, [1.0,0.18,0.14], 1.25); drawSprite(pierGreenPos, 3.0, [0.18,1.0,0.48], 1.25);
-      drawSprite([hx - 20.4, 4.6, hz - 12], 2.2, [0.18,1.0,0.58], 1.15);
-      drawSprite([hx - 20.4, 4.6, hz + 4], 2.2, [0.18,1.0,0.58], 1.15);
-      // Boat Lights
-      drawSprite(boatLightL, 1.15, [1.0,0.80,0.40], 0.95); drawSprite(boatLightR, 1.15, [1.0,0.80,0.40], 0.95);
-      drawSprite(boatMastTop, 0.88, [1.0,0.98,0.92], 1.05); drawSprite(boatPortNav, 0.68, [1.0,0.18,0.14], 0.88); drawSprite(boatStbdNav, 0.68, [0.16,1.0,0.44], 0.88);
-      for (const vb of visibleBuoys) { if (vb.dist <= 270) drawSprite([vb.x, vb.y + 3.62, vb.z], 1.95, vb.isPort ? [1.0,0.18,0.14] : [0.18,1.0,0.46], 1.12 * vb.blink); }
-    }
-    if (state.stage >= 2) {
-      const sc = state.stage >= 4 ? [0.42,0.50,0.56] : [0.85,0.90,0.92];
-      for (const p of state.spray) drawSprite([p.x, p.y, p.z], p.size, sc, Math.sin((p.life / p.maxLife) * Math.PI) * (state.stage >= 4 ? 0.25 : 0.38));
-    }
-    if (state.stage >= 5) {
-      gl.useProgram(rainProg.program); gl.uniformMatrix4fv(rainProg.u.uViewProj, false, matViewProj);
-      gl.uniform3fv(rainProg.u.uCamPos, camPos); gl.uniform3fv(rainProg.u.uCamRight, camRight); gl.uniform1f(rainProg.u.uTime, state.time); gl.uniform3f(rainProg.u.uBoatPos, b.x, b.y, b.z);
-      gl.bindVertexArray(rainMesh.vao); gl.drawElements(gl.TRIANGLES, rainMesh.count, gl.UNSIGNED_SHORT, 0);
-    }
-    gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
-
-    if (state.stage >= 4) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO[0].fbo); gl.viewport(0, 0, bloomFBO[0].w, bloomFBO[0].h);
-      gl.useProgram(brightProg.program); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneFBO.tex); gl.uniform1i(brightProg.u.uScene, 0);
-      gl.uniform1f(brightProg.u.uThreshold, sceneFBO.hdr ? 0.96 : 0.74); gl.bindVertexArray(quadVAO); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      gl.useProgram(blurProg.program); gl.uniform1i(blurProg.u.uTex, 0);
-      for (let pass = 0; pass < 2; pass++) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO[1].fbo); gl.bindTexture(gl.TEXTURE_2D, bloomFBO[0].tex); gl.uniform2f(blurProg.u.uDir, (1.4 + pass * 0.9) / bloomFBO[0].w, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO[0].fbo); gl.bindTexture(gl.TEXTURE_2D, bloomFBO[1].tex); gl.uniform2f(blurProg.u.uDir, 0, (1.4 + pass * 0.9) / bloomFBO[0].h); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      }
-    }
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, renderW, renderH);
-    gl.useProgram(compositeProg.program); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneFBO.tex); gl.uniform1i(compositeProg.u.uScene, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, bloomFBO[0].tex); gl.uniform1i(compositeProg.u.uBloom, 1);
-    gl.uniform1i(compositeProg.u.uStage, state.stage); gl.uniform1f(compositeProg.u.uTime, state.time);
-    gl.bindVertexArray(quadVAO); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  }
-
-  // Expose debug helper for automated docking verification
-  window.__CAP_NOIR__ = { state, moorAtPort, setStage, buildSector };
-
-  buildSector(0, false); updateThrottleUI(); setStage(6, false);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  }
-
-  let lastTs = performance.now();
-  function frame(now) {
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) * 0.001)); lastTs = now;
-    if (state.mode !== 'paused') updateSimulation(dt);
-    render(); requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
-})();
-</script>
+  <!-- ======================== DOCKING DEBRIEF MODAL ======================== -->
+  <div id="debrief-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div>
+        <div class="hq-kicker" style="color:#6ee7b7;">⚓ AMARRAGE RÉUSSI AU QUAI</div>
+        <h2 id="deb-title" class="modal-title">Manœuvre Rang S</h2>
+        <div id="deb-sub" class="card-sub" style="margin-top:3px;">Déchargement terminé au port.</div>
+      </div>
+      <div class="modal-grid">
+        <div class="m-stat"><div class="m-stat-lbl">Revenu contrat</div><div id="deb-base" class="m-stat-val">+1 450 €</div></div>
+        <div class="m-stat"><div class="m-stat-lbl">Prime Capitaine</div><div id="deb-bonus" class="m-stat-val" style="color:#6ee7b7;">+360 €</div></div>
+        <div class="m-stat"><div class="m-stat-lbl">Avarie quai</div><div id="deb-dmg" class="m-stat-val" style="color:#cbd5e1;">0 €</div></div>
+        <div class="m-stat"><div class="m-stat-lbl">Trésorerie</div><div id="deb-total" class="m-stat-val" style="color:#6ee7b7;">6 310 €</div></div>
+      </div>
+      <button id="btn-deb-return" class="btn-emerald" type="button">RETOUR À LA CARTE MONDIALE</button>
+    </div>
+  </div>
+
+  <script src="./js/data.js"></script>
+  <script src="./js/audio.js"></script>
+  <script src="./js/engine3d.js"></script>
+  <script src="./js/worldmap.js"></script>
+  <script src="./js/main.js"></script>
 </body>
 </html>
