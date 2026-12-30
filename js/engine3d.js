@@ -222,6 +222,7 @@ class MaritimeEngine3D {
     this.tugAssistActive = false;
     this.tugOrder = 'auto'; // 'auto' | 'push_quay' | 'pull_off' | 'brake'
     this.tugWorld = { x: 0, z: 0, yaw: 0, init: false };
+    this.tugWarnCd = 0;
     this.tugMesh = null;
     this.trafficAI = { x: -115, z: -64, yaw: -Math.PI * 0.5, speed: 3.4, dir: 1, mode: 'cruise', signalCd: 0 };
     this.pilotAI = { x: 18, z: -102, yaw: 0 };
@@ -1044,6 +1045,7 @@ class MaritimeEngine3D {
     this.tugAssistActive = false;
     this.tugOrder = 'auto';
     this.tugWorld = { x: 0, z: 0, yaw: 0, init: false };
+    this.tugWarnCd = 0;
     if (this.tugMesh) this.tugMesh.visible = false;
     this.shake = 0;
     this.invuln = 0;
@@ -1353,8 +1355,9 @@ class MaritimeEngine3D {
 
       b.r += (rudderTorque + twinTorque + thrusterYawTorque - b.r * 2.15) * dt;
 
-      // 3D Harbor Assist Tugboat — REAL Active 4-Order ASD Traction & Docking Assist!
+      // 3D Harbor Assist Tugboat — REAL Smart Obstacle-Aware 4-Order ASD Traction & Docking Assist!
       if (this.tugAssistActive) {
+        if (this.tugWarnCd > 0) this.tugWarnCd = Math.max(0, this.tugWarnCd - dt);
         const order = this.tugOrder || 'auto';
         const isEast = this.harbor.berthSide === 'east';
         const toQuayWorldX = isEast ? 1 : -1;
@@ -1364,19 +1367,56 @@ class MaritimeEngine3D {
         const toBerthZ = this.harbor.berthZ - b.z;
         const distBerth = Math.hypot(toBerthX, toBerthZ);
 
+        // Exact stone-wall & harbor-mouth breakwater clearances!
+        // SW/SE breakwater arms span z = [hz + 37, hz + 45], narrowing entrance mouth to x = [hx - 22, hx + 22].
+        const halfL = sc.length * 0.5;
+        const halfB = sc.beam * 0.5;
+        const sternClearedMouth = (b.z + halfL) < (this.harbor.z + 32);
+        const inMouthZone = !sternClearedMouth && (b.z - halfL) < (this.harbor.z + 52);
+        const safeMouthHalfX = Math.max(2.5, 22 - halfB - 4.2);
+        const quayWallX = isEast ? (this.harbor.x + 38) : (this.harbor.x - 38);
+        const oppWallX = isEast ? (this.harbor.x - 38) : (this.harbor.x + 38);
+        const distToQuayWall = Math.abs(quayWallX - b.x) - halfB;
+        const distToOppWall = Math.abs(oppWallX - b.x) - halfB;
+        const distToNorthWall = (b.z - halfL) - (this.harbor.z - 51);
+
         // Always neutralize 92% of crosswind drift when tug is made fast!
         b.v -= windLateral * 0.92 * dt;
 
         if (order === 'push_quay') {
-          // Strong direct lateral push/pull TOWARD the active quay + keep parallel to berth!
-          b.v += quaySideLocal * tugPower * 1.45 * dt;
-          let yawErr = ((b.yaw % Math.PI) + Math.PI) % Math.PI;
-          if (yawErr > Math.PI * 0.5) yawErr -= Math.PI;
-          b.r += (-yawErr * 0.65 - b.r * 0.75) * dt;
+          // Anti-breakwater guard: NEVER smash ship into the entrance pierhead arm!
+          const towardBreakwater = inMouthZone && (toQuayWorldX * (b.x - this.harbor.x) > safeMouthHalfX);
+          if (towardBreakwater) {
+            const centerErr = (this.harbor.x - b.x) * rx;
+            const safeV = Math.max(-1.1, Math.min(1.1, centerErr * 0.35));
+            b.v += (safeV - b.v) * Math.min(1, dt * 2.8);
+            if (this.tugWarnCd <= 0 && this.cb.onRipamEvent) {
+              this.tugWarnCd = 4.5;
+              this.cb.onRipamEvent({
+                msg: '🚤 Remorqueur : Digue d’entrée trop proche ! Passez les jetées avant de pousser au quai.',
+                tone: 'blue',
+              });
+            }
+          } else {
+            // Strong lateral push TOWARD quay, smoothly cushioned in final 3.5 m before fenders (zero hull damage!)
+            const maxApproachV = sternClearedMouth
+              ? Math.max(0.20, Math.min(1.65, distToQuayWall * 0.36))
+              : 1.45;
+            const desiredV = quaySideLocal * maxApproachV;
+            b.v += (desiredV - b.v) * Math.min(1, dt * (1.8 + tugPower * 0.45));
+            let yawErr = ((b.yaw % Math.PI) + Math.PI) % Math.PI;
+            if (yawErr > Math.PI * 0.5) yawErr -= Math.PI;
+            b.r += (-yawErr * 0.75 - b.r * 0.85) * dt;
+          }
         } else if (order === 'pull_off') {
-          // Strong direct lateral pull OFFSHORE away from the quay wall!
-          b.v -= quaySideLocal * tugPower * 1.55 * dt;
-          b.r *= Math.max(0.7, 1 - dt * 0.8);
+          // Strong lateral pull OFFSHORE away from quay, cushioned before opposite quay or pierhead!
+          const nearOppMouth = inMouthZone && (-toQuayWorldX * (b.x - this.harbor.x) > safeMouthHalfX);
+          const maxOffV = nearOppMouth
+            ? 0.0
+            : (sternClearedMouth ? Math.max(0.15, Math.min(1.65, (distToOppWall - 1.5) * 0.35)) : 1.55);
+          const desiredV = -quaySideLocal * maxOffV;
+          b.v += (desiredV - b.v) * Math.min(1, dt * (1.8 + tugPower * 0.45));
+          b.r *= Math.max(0.7, 1 - dt * 0.85);
         } else if (order === 'brake') {
           // Heavy check-towing braking astern to kill forward/aft headway cleanly!
           const brakeF = tugPower * 1.65;
@@ -1388,26 +1428,49 @@ class MaritimeEngine3D {
           b.v *= Math.max(0.65, 1 - dt * 1.4);
           b.r *= Math.max(0.65, 1 - dt * 1.6);
         } else {
-          // 'auto' — Smart Harbor Pilot Tug Assistance (Channel Centering -> Active Berth Pull -> Soft Stop!)
-          const inBasin = b.z < this.harbor.z + 52;
-          if (!inBasin) {
-            const chErrX = (this.harbor.x - b.x);
+          // 'auto' — Smart Obstacle-Aware Harbor Pilot Tug:
+          // Phase 1 (!sternClearedMouth): Strictly center ship through harbor mouth between pierheads!
+          // Phase 2 (sternClearedMouth): Entire hull clear inside basin -> smooth velvet slide to green berth!
+          if (!sternClearedMouth) {
+            const chErrX = this.harbor.x - b.x;
             const latChErr = chErrX * rx;
-            b.v += Math.max(-tugPower, Math.min(tugPower, latChErr * 0.14)) * dt;
-            const targetYaw = Math.max(-0.35, Math.min(0.35, -chErrX * 0.012));
-            const yErr = targetYaw - b.yaw;
-            b.r += (yErr * 0.55 - b.r * 0.65) * dt;
-            if (b.u > 3.2) b.u -= (b.u - 3.2) * Math.min(1, dt * 0.75);
+            const desiredCenterV = Math.max(-1.45, Math.min(1.45, latChErr * 0.34));
+            b.v += (desiredCenterV - b.v) * Math.min(1, dt * 2.5);
+            // Extra pierhead repulsion if ship drifts close to SW or SE breakwater arm
+            if (inMouthZone && Math.abs(b.x - this.harbor.x) > safeMouthHalfX) {
+              const pushInward = Math.sign(this.harbor.x - b.x) * rx;
+              b.v += pushInward * tugPower * 1.25 * dt;
+            }
+            const targetYaw = Math.max(-0.26, Math.min(0.26, -chErrX * 0.012));
+            let yErr = targetYaw - b.yaw;
+            while (yErr > Math.PI) yErr -= Math.PI * 2;
+            while (yErr < -Math.PI) yErr += Math.PI * 2;
+            b.r += (yErr * 0.95 - b.r * 1.05) * dt;
+            if (b.u > 3.0) b.u -= (b.u - 3.0) * Math.min(1, dt * 0.9);
           } else {
+            // Entire hull (including stern) is safely inside the 76 m basin!
             const latErr = toBerthX * rx + toBerthZ * rz;
-            b.v += Math.max(-tugPower * 1.25, Math.min(tugPower * 1.25, latErr * 0.34)) * dt;
+            // Velvet fender cushion: smoothly cap lateral speed as we near the stone quay!
+            const nearFenderCap = Math.max(0.18, Math.min(1.35, distToQuayWall * 0.32));
+            const rawDesiredV = Math.max(-1.35, Math.min(1.35, latErr * 0.28));
+            const pushingTowardQuay = (rawDesiredV * quaySideLocal) > 0;
+            const desiredV = pushingTowardQuay
+              ? Math.sign(rawDesiredV) * Math.min(Math.abs(rawDesiredV), nearFenderCap)
+              : rawDesiredV;
+            b.v += (desiredV - b.v) * Math.min(1, dt * 2.4);
+
+            // Align ship cleanly parallel to quay (0° or 180°)
             let yawErr = ((b.yaw % Math.PI) + Math.PI) % Math.PI;
             if (yawErr > Math.PI * 0.5) yawErr -= Math.PI;
-            b.r += (-yawErr * 0.85 - b.r * 0.90) * dt;
+            b.r += (-yawErr * 1.10 - b.r * 1.25) * dt;
+
+            // Smooth longitudinal positioning to berthZ + automatic North Quay anti-ramming brake!
             const fwdErr = toBerthX * fx + toBerthZ * fz;
-            if (distBerth < 44) {
-              const desiredU = Math.max(-1.0, Math.min(1.4, fwdErr * 0.10));
-              b.u += (desiredU - b.u) * Math.min(1, dt * 1.15);
+            if (distToNorthWall < 12 && b.u > 0.15) {
+              b.u -= Math.min(b.u, tugPower * 1.5 * dt);
+            } else if (distBerth < 46) {
+              const desiredU = Math.max(-0.9, Math.min(1.35, fwdErr * 0.10));
+              b.u += (desiredU - b.u) * Math.min(1, dt * 1.25);
             } else if (Math.abs(b.u) > 2.2) {
               b.u *= Math.max(0.75, 1 - dt * 0.85);
             }
@@ -2019,10 +2082,12 @@ class MaritimeEngine3D {
       const quaySideLocal = toQuayWorldX * rx >= 0 ? 1 : -1;
       const offSide = -quaySideLocal; // offshore flank away from quay wall
       const order = this.tugOrder || 'auto';
-      const inBasin = b.z < this.harbor.z + 52;
+      const inBasin = (b.z + sc.length * 0.5) < (this.harbor.z + 32);
+      const mouthGuarded = !inBasin && (b.z - sc.length * 0.5) < (this.harbor.z + 52)
+        && (toQuayWorldX * (b.x - this.harbor.x) > Math.max(2.5, 22 - sc.beam * 0.5 - 4.2));
 
       let targetTx, targetTz, dirX, dirZ, showLine = true;
-      if (order === 'push_quay' || (order === 'auto' && inBasin)) {
+      if ((order === 'push_quay' && !mouthGuarded) || (order === 'auto' && inBasin)) {
         // PUSHING against the offshore beam perpendicular to the ship toward the quay!
         const contactDist = vB * 0.5 + 5.2 * tugScale + 0.6;
         const fwdOff = vL * 0.14;
@@ -2053,14 +2118,32 @@ class MaritimeEngine3D {
         dirZ = -fz * 0.92 + rz * offSide * 0.36;
         showLine = true;
       } else {
-        // 'auto' outside basin: Bow Escort Towing slightly ahead & offshore guiding into channel!
-        const sideDist = vB * 0.5 + 4.6 * tugScale + 4.2;
+        // 'auto' outside basin (or mouth-guarded): Bow Escort Towing ahead guiding cleanly between pierheads!
+        const sideDist = vB * 0.5 + 4.2 * tugScale + 3.4;
         const fwdOff = vL * 0.44 + 4.5 * tugScale;
         targetTx = b.x + rx * offSide * sideDist + fx * fwdOff;
         targetTz = b.z + rz * offSide * sideDist + fz * fwdOff;
         dirX = fx * 0.92 + rx * offSide * 0.36;
         dirZ = fz * 0.92 + rz * offSide * 0.36;
         showLine = true;
+      }
+
+      // Keep the 3D tugboat mesh itself cleanly outside stone quays & breakwater pierheads!
+      if (this.harbor && this.harbor.colliders) {
+        const pad = 3.2;
+        for (const box of this.harbor.colliders) {
+          if (targetTx > box.minX - pad && targetTx < box.maxX + pad && targetTz > box.minZ - pad && targetTz < box.maxZ + pad) {
+            const dL = Math.abs(targetTx - (box.minX - pad));
+            const dR = Math.abs((box.maxX + pad) - targetTx);
+            const dT = Math.abs(targetTz - (box.minZ - pad));
+            const dB = Math.abs((box.maxZ + pad) - targetTz);
+            const m = Math.min(dL, dR, dT, dB);
+            if (m === dL) targetTx = box.minX - pad;
+            else if (m === dR) targetTx = box.maxX + pad;
+            else if (m === dT) targetTz = box.minZ - pad;
+            else targetTz = box.maxZ + pad;
+          }
+        }
       }
 
       const targetYaw = Math.atan2(-dirX, -dirZ);
