@@ -458,6 +458,79 @@ function addDeckCrane(parent, craneMat, metalMat, x, y, z, boomLen = 5.5, yawAng
   return g;
 }
 
+// ============================================================================
+// AERODYNAMIC CURVED SUPERSTRUCTURE & AIRFOIL FUNNEL GENERATORS (ZERO BOXES!)
+// ============================================================================
+function createRoundedDeckGeo(w, h, d, r = 0.65) {
+  const hw = w * 0.5, hd = d * 0.5;
+  const cr = Math.min(r, hw * 0.45, hd * 0.45);
+  const sh = new THREE.Shape();
+  // Rounded bow (-Z) & sleek beveled corners
+  sh.moveTo(-hw + cr, -hd);
+  sh.lineTo( hw - cr, -hd);
+  sh.quadraticCurveTo(hw, -hd, hw, -hd + cr);
+  sh.lineTo( hw, hd - cr * 0.6);
+  sh.quadraticCurveTo(hw, hd, hw - cr * 0.6, hd);
+  sh.lineTo(-hw + cr * 0.6, hd);
+  sh.quadraticCurveTo(-hw, hd, -hw, hd - cr * 0.6);
+  sh.lineTo(-hw, -hd + cr);
+  sh.quadraticCurveTo(-hw, -hd, -hw + cr, -hd);
+
+  const geo = new THREE.ExtrudeGeometry(sh, {
+    depth: h,
+    bevelEnabled: true,
+    bevelThickness: 0.08,
+    bevelSize: 0.08,
+    bevelSegments: 2,
+    curveSegments: 10,
+  });
+  // Extrude builds along +Z; rotate so height is along +Y, centered around Y=0, Z=0!
+  geo.rotateX(-Math.PI * 0.5);
+  geo.translate(0, -h * 0.5, 0);
+  // Normalize clean wrap UVs so cabin window textures project crisply around curved walls!
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+    const u = (Math.abs(px) > Math.abs(pz) * 0.45) ? (pz + hd) / Math.max(0.1, d) : (px + hw) / Math.max(0.1, w);
+    const v = (py + h * 0.5) / Math.max(0.1, h);
+    uv.setXY(i, u * 1.6, v);
+  }
+  uv.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createAirfoilFunnelGeo(w, h, d) {
+  const hw = w * 0.5, hd = d * 0.5;
+  const sh = new THREE.Shape();
+  // Smooth teardrop/airfoil marine funnel profile (rounded leading edge, tapered trailing edge!)
+  sh.moveTo(0, -hd);
+  sh.bezierCurveTo(hw * 1.15, -hd * 0.85, hw * 1.05, hd * 0.35, hw * 0.45, hd);
+  sh.lineTo(-hw * 0.45, hd);
+  sh.bezierCurveTo(-hw * 1.05, hd * 0.35, -hw * 1.15, -hd * 0.85, 0, -hd);
+
+  const geo = new THREE.ExtrudeGeometry(sh, {
+    depth: h,
+    bevelEnabled: true,
+    bevelThickness: 0.1,
+    bevelSize: 0.08,
+    bevelSegments: 2,
+    curveSegments: 14,
+  });
+  geo.rotateX(-Math.PI * 0.5);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function addLifeRaftPods(parent, whiteMat, metalMat, side, x, y, z, count = 3) {
+  for (let i = 0; i < count; i++) {
+    const pz = z + (i - (count - 1) * 0.5) * 1.1;
+    addMesh(parent, UNIT_CYL, whiteMat, [side * x, y, pz], [0.26, 0.72, 0.26], [Math.PI * 0.5, 0, 0]);
+    addMesh(parent, UNIT_BOX, metalMat, [side * x, y - 0.28, pz], [0.42, 0.12, 0.55]);
+  }
+}
+
 function addSculptedBridge(parent, mats, {
   x = 0, y, z, width, depth, tiers = 2,
   wingSpan = 0, hasFunnel = true, funnelColors = [0xc92a2a, 0x1a2638],
@@ -467,70 +540,72 @@ function addSculptedBridge(parent, mats, {
   g.position.set(x, y, z);
   const tierH = 1.55;
 
-  // Multi-deck accommodation tiers with real cabin window textures!
+  // Multi-deck curved aerodynamic accommodation tiers!
   for (let i = 0; i < tiers; i++) {
     const shrink = 1 - i * 0.07;
     const tw = width * shrink;
     const td = depth * (1 - i * 0.09);
     const ty = i * tierH + tierH * 0.5;
-    addMesh(g, UNIT_BOX, isFerry ? mats.cabinFerry : mats.cabinWall, [0, ty, i * 0.22], [tw, tierH, td]);
-    // White overhanging deck cornice plate (gives crisp shadow lines!)
-    addMesh(g, UNIT_BOX, mats.white, [0, (i + 1) * tierH, i * 0.22], [tw + 0.38, 0.14, td + 0.42]);
-    // Stainless safety railing around each deck terrace
+    const deckGeo = createRoundedDeckGeo(tw, tierH, td, Math.min(0.85, tw * 0.16));
+    addMesh(g, deckGeo, isFerry ? mats.cabinFerry : mats.cabinWall, [0, ty, i * 0.22]);
+    // Curved overhanging deck cornice plate (gives crisp shadow lines!)
+    const corniceGeo = createRoundedDeckGeo(tw + 0.42, 0.15, td + 0.46, Math.min(0.95, tw * 0.18));
+    addMesh(g, corniceGeo, mats.white, [0, (i + 1) * tierH, i * 0.22]);
     if (i < tiers - 1) {
-      addRailingPerimeter(g, mats.chrome, 0, (i + 1) * tierH + 0.07, i * 0.22, tw + 0.26, td + 0.28, 0.42);
+      addRailingPerimeter(g, mats.chrome, 0, (i + 1) * tierH + 0.08, i * 0.22, tw + 0.24, td + 0.26, 0.42);
     }
   }
 
-  // Top Panoramic Navigation Bridge Deck!
+  // Top Panoramic Aerodynamic Navigation Bridge Deck!
   const topY = tiers * tierH;
   const bw = width * (1 - tiers * 0.05) + wingSpan;
-  const bd = Math.max(2.0, depth * 0.54);
+  const bd = Math.max(2.1, depth * 0.56);
   const bz = -depth * 0.14;
 
-  // Bridge lower sill + cantilevered wings
-  addMesh(g, UNIT_BOX, mats.white, [0, topY + 0.42, bz], [bw, 0.84, bd]);
-  // Panoramic tinted glass wrap-around band (forward + port/starboard bridge windows!)
-  addMesh(g, UNIT_BOX, mats.bridgeGlass, [0, topY + 1.08, bz - 0.06], [bw - 0.28, 0.62, bd - 0.14]);
-  // Sweeping overhanging bridge roof visor (classic ship silhouette!)
-  addMesh(g, UNIT_BOX, mats.white, [0, topY + 1.48, bz - 0.18], [bw + 0.48, 0.18, bd + 0.64]);
-  addRailingPerimeter(g, mats.chrome, 0, topY + 1.57, bz - 0.08, bw + 0.24, bd + 0.28, 0.42);
+  // Sculpted Curved Bridge Sill + Cantilevered Bridge Wings!
+  addMesh(g, createRoundedDeckGeo(bw, 0.84, bd, 0.72), mats.white, [0, topY + 0.42, bz]);
+  // Panoramic Tinted Reflective Glass Wrap-Around Band (Raked forward for authentic naval profile!)
+  const glassMesh = addMesh(g, createRoundedDeckGeo(bw - 0.24, 0.68, bd - 0.12, 0.65), mats.bridgeGlass, [0, topY + 1.12, bz - 0.06]);
+  glassMesh.rotation.x = -0.10; // genuine forward-raked bridge windows to reduce sea glare!
+  // Sweeping Overhanging Curved Bridge Roof Visor!
+  addMesh(g, createRoundedDeckGeo(bw + 0.56, 0.18, bd + 0.76, 0.88), mats.white, [0, topY + 1.52, bz - 0.22]);
+  addRailingPerimeter(g, mats.chrome, 0, topY + 1.61, bz - 0.10, bw + 0.20, bd + 0.26, 0.42);
 
   // Port (Red) & Starboard (Green) Bridge-Wing Navigation Lamps!
-  const wingX = bw * 0.5 + 0.14;
-  addMesh(g, UNIT_SPH, mats.glowRed, [-wingX, topY + 1.42, bz - bd * 0.38], [0.15, 0.15, 0.15], [0, 0, 0], false);
-  addGlowHalo(g, 0xff2b24, [-wingX, topY + 1.42, bz - bd * 0.38], 1.75, 0.95);
-  addMesh(g, UNIT_SPH, mats.glowGreen, [wingX, topY + 1.42, bz - bd * 0.38], [0.15, 0.15, 0.15], [0, 0, 0], false);
-  addGlowHalo(g, 0x22ff6a, [wingX, topY + 1.42, bz - bd * 0.38], 1.75, 0.95);
+  const wingX = bw * 0.5 + 0.18;
+  addMesh(g, UNIT_SPH, mats.glowRed, [-wingX, topY + 1.44, bz - bd * 0.36], [0.15, 0.15, 0.15], [0, 0, 0], false);
+  addGlowHalo(g, 0xff2b24, [-wingX, topY + 1.44, bz - bd * 0.36], 1.75, 0.92);
+  addMesh(g, UNIT_SPH, mats.glowGreen, [wingX, topY + 1.44, bz - bd * 0.36], [0.15, 0.15, 0.15], [0, 0, 0], false);
+  addGlowHalo(g, 0x22ff6a, [wingX, topY + 1.44, bz - bd * 0.36], 1.75, 0.92);
 
-  // Sculpted Funnel Stack behind the bridge!
+  // Sculpted Aerodynamic Airfoil Funnel Stack behind the bridge!
   if (hasFunnel) {
     const fz = bz + bd * 0.5 + depth * 0.22;
-    const fMat = new THREE.MeshStandardMaterial({ color: funnelColors[0], roughness: 0.42, metalness: 0.22 });
-    const fTopMat = new THREE.MeshStandardMaterial({ color: funnelColors[1], roughness: 0.5, metalness: 0.35 });
-    const fh = Math.max(2.1, tierH * 1.55);
-    const fw = Math.min(2.2, width * 0.32);
-    const fd = Math.min(3.0, depth * 0.36);
+    const fMat = new THREE.MeshPhysicalMaterial({ color: funnelColors[0], roughness: 0.34, metalness: 0.24, clearcoat: 0.4 });
+    const fTopMat = new THREE.MeshStandardMaterial({ color: funnelColors[1], roughness: 0.45, metalness: 0.42 });
+    const fh = Math.max(2.2, tierH * 1.65);
+    const fw = Math.min(2.3, width * 0.34);
+    const fd = Math.min(3.4, depth * 0.40);
 
     const funnel = new THREE.Group();
-    funnel.position.set(0, topY + 0.1, fz);
-    funnel.rotation.x = 0.14; // sleek aft rake!
-    addMesh(funnel, UNIT_BOX, fMat, [0, fh * 0.45, 0], [fw, fh * 0.9, fd]);
-    addMesh(funnel, UNIT_BOX, fTopMat, [0, fh * 0.94, 0], [fw * 0.94, fh * 0.26, fd * 0.94]);
-    // Twin gleaming chrome exhaust pipes!
-    for (const ex of [-fw * 0.24, fw * 0.24]) {
-      addMesh(funnel, UNIT_CYL, mats.chrome, [ex, fh * 1.12, 0], [fw * 0.12, 0.65, fw * 0.12]);
+    funnel.position.set(0, topY + 0.05, fz);
+    funnel.rotation.x = 0.16; // sleek maritime aft rake!
+    addMesh(funnel, createAirfoilFunnelGeo(fw, fh * 0.85, fd), fMat, [0, 0, 0]);
+    addMesh(funnel, createAirfoilFunnelGeo(fw * 0.92, fh * 0.24, fd * 0.92), fTopMat, [0, fh * 0.85, 0]);
+    // Gleaming chrome exhaust uptakes + soot grille
+    for (const ex of [-fw * 0.20, fw * 0.20]) {
+      addMesh(funnel, UNIT_CYL, mats.chrome, [ex, fh * 1.18, 0.1], [fw * 0.11, 0.72, fw * 0.11]);
     }
     g.add(funnel);
   }
 
   // Radar Mast on Bridge Roof!
   if (radarsArr) {
-    addRadarMast(g, mats.white, mats.darkMetal, mats.glowWhite, radarsArr, 0, topY + 1.56, bz, Math.max(3.0, width * 0.58), Math.max(2.2, width * 0.48));
+    addRadarMast(g, mats.white, mats.darkMetal, mats.glowWhite, radarsArr, 0, topY + 1.60, bz, Math.max(3.1, width * 0.58), Math.max(2.2, width * 0.48));
   }
 
   parent.add(g);
-  return { group: g, topY: y + topY + 1.56 };
+  return { group: g, topY: y + topY + 1.60 };
 }
 
 // ============================================================================
@@ -683,23 +758,32 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
   // ==========================================================================
   const deckBaseY = hullCfg.fb;
 
+  // Foredeck Anchor Windlass & Twin Mooring Bitts (Signature naval deck hardware!)
+  const fz = -L * 0.36;
+  const fy = hull.sheerAt(0.14);
+  addMesh(root, UNIT_BOX, mats.darkMetal, [0, fy + 0.28, fz], [B * 0.24, 0.45, 0.72]);
+  addMesh(root, UNIT_CYL, mats.chrome, [0, fy + 0.45, fz], [0.24, B * 0.32, 0.24], [0, 0, Math.PI * 0.5]);
+  for (const sx of [-B * 0.24, B * 0.24]) {
+    addMesh(root, UNIT_CYL, mats.darkMetal, [sx, fy + 0.22, fz - 0.5], [0.14, 0.42, 0.14]);
+  }
+
   if (id === 'trawler') {
-    // --- 1. CHALUTIER CÔTIER (Iconic uncode.ia 6/6 Hero Fishing Vessel!) ---
-    // Warm Wooden/White Wheelhouse forward-midship
+    // --- 1. CHALUTIER CÔTIER (Iconic Sculpted Curved Fishing Vessel!) ---
     const cz = -L * 0.14;
-    addMesh(root, UNIT_BOX, mats.cream, [0, deckBaseY + 1.15, cz], [B * 0.58, 2.3, L * 0.24]);
-    addMesh(root, UNIT_BOX, mats.bridgeGlass, [0, deckBaseY + 1.55, cz - 0.04], [B * 0.54, 0.72, L * 0.25]);
-    // Overhanging wooden roof brow
-    addMesh(root, UNIT_BOX, mats.white, [0, deckBaseY + 2.36, cz - 0.12], [B * 0.68, 0.18, L * 0.30]);
-    // Mounted Red/White Lifebuoy Ring on aft cabin bulkhead!
+    addMesh(root, createRoundedDeckGeo(B * 0.60, 2.25, L * 0.26, 0.55), mats.cream, [0, deckBaseY + 1.12, cz]);
+    const trGlass = addMesh(root, createRoundedDeckGeo(B * 0.56, 0.72, L * 0.27, 0.50), mats.bridgeGlass, [0, deckBaseY + 1.56, cz - 0.04]);
+    trGlass.rotation.x = -0.08;
+    // Curved overhanging wooden roof brow + handrail
+    addMesh(root, createRoundedDeckGeo(B * 0.70, 0.18, L * 0.32, 0.62), mats.white, [0, deckBaseY + 2.34, cz - 0.12]);
+    // Mounted Red/White Lifebuoy Ring + SOLAS Life-raft pod
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.09, 10, 18), mats.orange);
-    ring.position.set(-B * 0.14, deckBaseY + 1.2, cz + L * 0.125);
+    ring.position.set(-B * 0.14, deckBaseY + 1.2, cz + L * 0.135);
     root.add(ring);
+    addLifeRaftPods(root, mats.white, mats.darkMetal, 1, B * 0.26, deckBaseY + 2.66, cz + 0.4, 1);
 
     // Massive Twin-Drum Steel Cable Trawl Winch on Open Aft Working Deck!
     const wz = L * 0.18;
     addMesh(root, UNIT_BOX, mats.darkMetal, [0, deckBaseY + 0.32, wz], [B * 0.56, 0.55, 1.35]);
-    // Wound metallic steel cable drums + orange spherical net floats!
     addMesh(root, UNIT_CYL, mats.chrome, [0, deckBaseY + 0.86, wz], [0.58, B * 0.48, 0.58], [0, 0, Math.PI * 0.5]);
     for (const fx of [-B * 0.24, 0, B * 0.24]) {
       addMesh(root, UNIT_CYL, mats.yellow, [fx, deckBaseY + 0.86, wz], [0.68, 0.10, 0.68], [0, 0, Math.PI * 0.5]);
@@ -715,26 +799,21 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     addWireSegment(root, mats.yellow, [-gx, deckBaseY, gz], [-gx * 0.88, gy, gz - 0.35], 0.10);
     addWireSegment(root, mats.yellow, [ gx, deckBaseY, gz], [ gx * 0.88, gy, gz - 0.35], 0.10);
     addWireSegment(root, mats.yellow, [-gx * 0.92, gy, gz - 0.35], [ gx * 0.92, gy, gz - 0.35], 0.11);
-    // Diagonal backstays
     addWireSegment(root, mats.darkMetal, [-gx * 0.88, gy, gz - 0.35], [-gx, deckBaseY + 0.4, gz - 2.2], 0.045);
     addWireSegment(root, mats.darkMetal, [ gx * 0.88, gy, gz - 0.35], [ gx, deckBaseY + 0.4, gz - 2.2], 0.045);
 
-    // Warm Golden Floodlights bathing the aft working deck (uncode.ia signature look!)
-    addDeckWorkLight(-gx * 0.62, gy - 0.12, gz - 0.35, 9.0, 14);
-    addDeckWorkLight( gx * 0.62, gy - 0.12, gz - 0.35, 9.0, 14);
+    addDeckWorkLight(-gx * 0.62, gy - 0.12, gz - 0.35, 6.5, 14);
+    addDeckWorkLight( gx * 0.62, gy - 0.12, gz - 0.35, 6.5, 14);
 
-    // Port & Starboard Nav Lights + Tall Rigged Fishing Mast!
     addMesh(root, UNIT_SPH, mats.glowRed, [-B * 0.36, deckBaseY + 2.38, cz], [0.12, 0.12, 0.12], [0, 0, 0], false);
     addGlowHalo(root, 0xff2b24, [-B * 0.36, deckBaseY + 2.38, cz], 1.5, 0.95);
     addMesh(root, UNIT_SPH, mats.glowGreen, [B * 0.36, deckBaseY + 2.38, cz], [0.12, 0.12, 0.12], [0, 0, 0], false);
     addGlowHalo(root, 0x22ff6a, [B * 0.36, deckBaseY + 2.38, cz], 1.5, 0.95);
     addRadarMast(root, mats.woodRail, mats.darkMetal, mats.glowWhite, radars, 0, deckBaseY + 2.42, cz, 4.4, 2.4);
-    // Iconic diagonal wire rigging stays from mast to hull gunwales!
     addWireSegment(root, mats.darkMetal, [0, deckBaseY + 6.4, cz], [-B * 0.45, deckBaseY + 0.7, cz + 1.2], 0.022);
     addWireSegment(root, mats.darkMetal, [0, deckBaseY + 6.4, cz], [ B * 0.45, deckBaseY + 0.7, cz + 1.2], 0.022);
     addWireSegment(root, mats.darkMetal, [0, deckBaseY + 6.4, cz], [0, hull.sheerAt(0.04) + 0.7, -L * 0.47], 0.024);
 
-    // Heavy Black Rubber Tire Fenders on Stern & Sides!
     addTireFender(root, mats.rubber, -B * 0.30, deckBaseY - 0.15, L * 0.505, 0.42, 0);
     addTireFender(root, mats.rubber,  B * 0.30, deckBaseY - 0.15, L * 0.505, 0.42, 0);
     for (const tz of [-1.2, 1.4, 3.8]) {
@@ -743,15 +822,13 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     }
 
   } else if (id === 'tug') {
-    // --- 2. REMORQUEUR ASD HAUTURIER (Muscular Harbor Tug!) ---
-    // Heavy Cylindrical Rubber Bow Push-Fender Wrap!
+    // --- 2. REMORQUEUR ASD HAUTURIER (Sculpted Damen/Abeille Harbor Tug!) ---
     const bowFender = new THREE.Mesh(new THREE.TorusGeometry(B * 0.42, 0.42, 12, 24, Math.PI), mats.rubber);
     bowFender.rotation.x = Math.PI * 0.5;
     bowFender.rotation.z = Math.PI;
     bowFender.position.set(0, deckBaseY + 0.35, -L * 0.30);
     bowFender.castShadow = true;
     root.add(bowFender);
-    // Side push tire fenders
     for (const tz of [-2.4, 0.0, 2.4, 4.6]) {
       const t = (tz + L * 0.5) / L;
       const w = hull.halfWidthAt(t, 0.85) + 0.18;
@@ -759,24 +836,27 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
       addTireFender(root, mats.rubber,  w, deckBaseY - 0.15, tz, 0.46);
     }
 
-    // Two-tier Forward Deckhouse + 360° Panoramic Slanted Bridge!
+    // Curved Two-Tier Forward Deckhouse + 360° Slanted Panoramic Damen Bridge!
     const bz = -L * 0.10;
-    addMesh(root, UNIT_BOX, mats.cabinWall, [0, deckBaseY + 1.05, bz], [B * 0.62, 2.1, L * 0.34]);
-    addMesh(root, UNIT_BOX, mats.white, [0, deckBaseY + 2.16, bz], [B * 0.68, 0.16, L * 0.38]);
-    // Panoramic Bridge Cab
-    addMesh(root, UNIT_BOX, mats.white, [0, deckBaseY + 2.75, bz - 0.2], [B * 0.52, 1.05, L * 0.24]);
-    addMesh(root, UNIT_BOX, mats.bridgeGlass, [0, deckBaseY + 3.05, bz - 0.22], [B * 0.54, 0.62, L * 0.25]);
-    addMesh(root, UNIT_BOX, mats.white, [0, deckBaseY + 3.45, bz - 0.24], [B * 0.62, 0.16, L * 0.30]);
-    addRailingPerimeter(root, mats.chrome, 0, deckBaseY + 3.53, bz - 0.24, B * 0.56, L * 0.26, 0.4);
+    addMesh(root, createRoundedDeckGeo(B * 0.64, 2.1, L * 0.36, 0.68), mats.cabinWall, [0, deckBaseY + 1.05, bz]);
+    addMesh(root, createRoundedDeckGeo(B * 0.70, 0.16, L * 0.40, 0.75), mats.white, [0, deckBaseY + 2.16, bz]);
+    // Panoramic Curved Bridge Cab
+    addMesh(root, createRoundedDeckGeo(B * 0.52, 1.02, L * 0.25, 0.58), mats.white, [0, deckBaseY + 2.74, bz - 0.2]);
+    const tugGlass = addMesh(root, createRoundedDeckGeo(B * 0.55, 0.66, L * 0.27, 0.60), mats.bridgeGlass, [0, deckBaseY + 3.06, bz - 0.22]);
+    tugGlass.rotation.x = -0.09;
+    addMesh(root, createRoundedDeckGeo(B * 0.64, 0.16, L * 0.32, 0.68), mats.white, [0, deckBaseY + 3.46, bz - 0.24]);
+    addRailingPerimeter(root, mats.chrome, 0, deckBaseY + 3.55, bz - 0.24, B * 0.54, L * 0.24, 0.4);
+    addLifeRaftPods(root, mats.white, mats.darkMetal, -1, B * 0.34, deckBaseY + 2.45, bz + 0.5, 1);
+    addLifeRaftPods(root, mats.white, mats.darkMetal,  1, B * 0.34, deckBaseY + 2.45, bz + 0.5, 1);
 
-    // Iconic Twin Angled Port & Starboard Exhaust Funnels!
+    // Iconic Twin Sculpted Airfoil Exhaust Funnels!
     for (const side of [-1, 1]) {
       const f = new THREE.Group();
-      f.position.set(side * B * 0.24, deckBaseY + 2.2, bz + L * 0.16);
+      f.position.set(side * B * 0.24, deckBaseY + 2.18, bz + L * 0.16);
       f.rotation.x = 0.16;
-      addMesh(f, UNIT_BOX, mats.darkMetal, [0, 1.15, 0], [0.72, 2.3, 1.05]);
-      addMesh(f, UNIT_BOX, mats.orange, [0, 1.65, 0], [0.76, 0.45, 1.10]);
-      addMesh(f, UNIT_CYL, mats.chrome, [0, 2.45, 0], [0.18, 0.65, 0.18]);
+      addMesh(f, createAirfoilFunnelGeo(0.76, 2.25, 1.25), mats.darkMetal, [0, 0, 0]);
+      addMesh(f, createAirfoilFunnelGeo(0.80, 0.46, 1.30), mats.orange, [0, 1.32, 0]);
+      addMesh(f, UNIT_CYL, mats.chrome, [0, 2.48, 0], [0.16, 0.68, 0.16]);
       root.add(f);
     }
 
@@ -917,40 +997,42 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     addDeckWorkLight(0, deckBaseY + 4.4, L * 0.24, 7.0, 20);
 
   } else if (id === 'ferry') {
-    // --- 7. GRAND FERRY MÉDITERRANÉEN (Cruise-Ferry Marseille–Alger!) ---
-    // Sweeping 3-Deck White & Illuminated Glass Passenger Superstructure
-    addMesh(root, UNIT_BOX, mats.cabinFerry, [0, deckBaseY + 1.45, -L * 0.02], [B * 0.86, 2.9, L * 0.72]);
-    addMesh(root, UNIT_BOX, mats.white, [0, deckBaseY + 2.98, -L * 0.02], [B * 0.90, 0.18, L * 0.75]);
-    addMesh(root, UNIT_BOX, mats.cabinFerry, [0, deckBaseY + 4.10, -L * 0.06], [B * 0.78, 2.1, L * 0.58]);
-    addMesh(root, UNIT_BOX, mats.white, [0, deckBaseY + 5.22, -L * 0.06], [B * 0.82, 0.18, L * 0.62]);
-    addRailingPerimeter(root, mats.chrome, 0, deckBaseY + 5.31, -L * 0.06, B * 0.78, L * 0.58, 0.45);
+    // --- 7. GRAND FERRY MÉDITERRANÉEN (Streamlined Luxury Cruise-Ferry Marseille–Alger!) ---
+    // Curved Aerodynamic Multi-Deck White & Reflective Panoramic Glass Superstructure!
+    addMesh(root, createRoundedDeckGeo(B * 0.88, 2.75, L * 0.74, 1.35), mats.cabinFerry, [0, deckBaseY + 1.38, -L * 0.02]);
+    addMesh(root, createRoundedDeckGeo(B * 0.92, 0.20, L * 0.77, 1.45), mats.white, [0, deckBaseY + 2.86, -L * 0.02]);
+    addMesh(root, createRoundedDeckGeo(B * 0.80, 2.10, L * 0.60, 1.25), mats.cabinFerry, [0, deckBaseY + 4.02, -L * 0.06]);
+    addMesh(root, createRoundedDeckGeo(B * 0.84, 0.20, L * 0.64, 1.35), mats.white, [0, deckBaseY + 5.18, -L * 0.06]);
+    addRailingPerimeter(root, mats.chrome, 0, deckBaseY + 5.28, -L * 0.06, B * 0.76, L * 0.56, 0.45);
 
-    // Glowing Turquoise Swimming Pool on Open Aft Sun Deck!
-    addMesh(root, UNIT_BOX, mats.white, [0, deckBaseY + 3.16, L * 0.30], [B * 0.44, 0.28, L * 0.13]);
-    addMesh(root, UNIT_BOX, mats.poolWater, [0, deckBaseY + 3.31, L * 0.30], [B * 0.36, 0.08, L * 0.10]);
-    addDeckWorkLight(0, deckBaseY + 4.8, L * 0.28, 7.5, 16);
+    // Terraced Aft Lido Deck with Glowing Turquoise Pool & Curved Glass Windscreen!
+    addMesh(root, createRoundedDeckGeo(B * 0.46, 0.30, L * 0.14, 0.65), mats.white, [0, deckBaseY + 3.08, L * 0.29]);
+    addMesh(root, createRoundedDeckGeo(B * 0.36, 0.10, L * 0.10, 0.48), mats.poolWater, [0, deckBaseY + 3.24, L * 0.29]);
+    addDeckWorkLight(0, deckBaseY + 4.8, L * 0.28, 5.5, 16);
 
-    // Forward Panoramic Bridge with Wide Cantilevered Wings!
+    // Forward Panoramic Aerodynamic Bridge with Wide Cantilevered Wings!
     addSculptedBridge(root, mats, {
-      y: deckBaseY + 5.25, z: -L * 0.28, width: B * 0.76, depth: L * 0.15,
-      tiers: 1, wingSpan: 3.2, hasFunnel: false, isFerry: true, radarsArr: radars,
+      y: deckBaseY + 5.22, z: -L * 0.27, width: B * 0.76, depth: L * 0.16,
+      tiers: 1, wingSpan: 3.4, hasFunnel: false, isFerry: true, radarsArr: radars,
     });
 
-    // Twin Sculptural Raked Ferry Funnels with Illuminated Wing Fins!
+    // Twin Sculpted Airfoil Cruise-Ferry Funnels with Swept Wing Fins (Corsica / Algérie Ferries style!)
+    const fRed = new THREE.MeshPhysicalMaterial({ color: 0xc92a24, roughness: 0.30, metalness: 0.22, clearcoat: 0.55 });
     for (const side of [-1, 1]) {
       const f = new THREE.Group();
-      f.position.set(side * B * 0.20, deckBaseY + 5.3, L * 0.08);
-      f.rotation.x = 0.22;
-      addMesh(f, UNIT_BOX, mats.orange, [0, 1.4, 0], [1.2, 2.8, 3.0]);
-      addMesh(f, UNIT_BOX, mats.white, [0, 2.85, 0.1], [1.9, 0.34, 1.8]); // iconic wing fin!
-      addMesh(f, UNIT_CYL, mats.chrome, [0, 3.15, 0], [0.24, 0.6, 0.24]);
+      f.position.set(side * B * 0.20, deckBaseY + 5.25, L * 0.07);
+      f.rotation.x = 0.24;
+      addMesh(f, createAirfoilFunnelGeo(1.35, 2.75, 3.6), fRed, [0, 0, 0]);
+      addMesh(f, createAirfoilFunnelGeo(2.05, 0.32, 2.1), mats.white, [0, 2.70, 0.15]); // aerodynamic wing!
+      addMesh(f, UNIT_CYL, mats.chrome, [0, 3.15, 0.1], [0.22, 0.72, 0.22]);
       root.add(f);
     }
-    // Row of 4 enclosed orange cruise lifeboats along port & starboard promenade!
+    // Enclosed cruise lifeboats + SOLAS white life-raft canisters along promenade!
     for (const side of [-1, 1]) {
       for (const lz of [-L * 0.12, L * 0.04, L * 0.18]) {
-        addLifeboat(root, mats.orange, mats.darkMetal, side, B * 0.45, deckBaseY + 2.8, lz, 2.5);
+        addLifeboat(root, mats.orange, mats.darkMetal, side, B * 0.45, deckBaseY + 2.72, lz, 2.5);
       }
+      addLifeRaftPods(root, mats.white, mats.darkMetal, side, B * 0.43, deckBaseY + 5.55, L * 0.14, 3);
     }
 
   } else if (id === 'feeder' || id === 'container') {

@@ -158,7 +158,7 @@ export function getAntiFoulingTextures() {
 // 3. SUPERSTRUCTURE & CABIN WINDOWS (Painted Steel + Warm Glowing Emissive)
 // ============================================================================
 export function getCabinWallTextures(isFerry = false) {
-  const key = isFerry ? 'cabin_ferry' : 'cabin_std';
+  const key = isFerry ? 'cabin_ferry_v2' : 'cabin_std_v2';
   if (texCache.has(key)) return texCache.get(key);
 
   const W = 512, H = 256;
@@ -166,72 +166,100 @@ export function getCabinWallTextures(isFerry = false) {
   const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
   const cBump = makeCanvas(W, H), bctx = cBump.getContext('2d');
 
-  // Clean marine white superstructure with subtle panel seams
-  ctx.fillStyle = '#e7edf3';
+  // Satin crisp marine white superstructure steel with subtle vertical plating seams
+  const baseG = ctx.createLinearGradient(0, 0, 0, H);
+  baseG.addColorStop(0, '#f3f6f9');
+  baseG.addColorStop(1, '#dce3ec');
+  ctx.fillStyle = baseG;
   ctx.fillRect(0, 0, W, H);
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, W, H);
-  bctx.fillStyle = '#888888';
+  bctx.fillStyle = '#8a8a8a';
   bctx.fillRect(0, 0, W, H);
 
-  // Horizontal deck overhang shadow bands
+  // Subtle vertical marine panel seams
+  ctx.strokeStyle = 'rgba(30,45,65,0.06)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 32) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+
   const decks = isFerry ? 3 : 2;
   const dh = H / decks;
   for (let d = 0; d < decks; d++) {
     const y0 = d * dh;
-    const sg = ctx.createLinearGradient(0, y0, 0, y0 + 18);
-    sg.addColorStop(0, 'rgba(20,34,54,0.28)');
-    sg.addColorStop(1, 'rgba(20,34,54,0)');
-    ctx.fillStyle = sg;
-    ctx.fillRect(0, y0, W, 18);
+    // Soft realistic deck overhang Ambient Occlusion shadow
+    const ao = ctx.createLinearGradient(0, y0, 0, y0 + dh * 0.28);
+    ao.addColorStop(0, 'rgba(14,24,38,0.34)');
+    ao.addColorStop(1, 'rgba(14,24,38,0)');
+    ctx.fillStyle = ao;
+    ctx.fillRect(0, y0, W, dh * 0.28);
 
-    // Subtle deck trim line
-    ctx.fillStyle = isFerry ? '#2563a8' : '#b7c5d4';
-    ctx.fillRect(0, y0 + dh - 6, W, 4);
+    // Sleek maritime hull accent pinstripe along deck edge
+    ctx.fillStyle = isFerry ? '#1c4d8a' : '#9fb0c4';
+    ctx.fillRect(0, y0 + dh - 5, W, 3);
 
-    // Marine windows with frames & warm interior lights
-    const count = isFerry ? 10 : 6;
-    const step = W / count;
-    for (let i = 0; i < count; i++) {
-      const wx = i * step + step * 0.18;
-      const wy = y0 + dh * 0.28;
-      const ww = step * (isFerry ? 0.66 : 0.52);
-      const wh = dh * (isFerry ? 0.42 : 0.36);
+    if (isFerry) {
+      // MODERN CRUISE-FERRY CONTINUOUS TINTED PANORAMIC GLASS BAND (Not blocky orange squares!)
+      const wy = y0 + dh * 0.30;
+      const wh = dh * 0.38;
+      // Continuous dark marine reflective glass strip
+      const gg = ctx.createLinearGradient(0, wy, 0, wy + wh);
+      gg.addColorStop(0, '#0c1b2c');
+      gg.addColorStop(0.45, '#1b3854');
+      gg.addColorStop(0.55, '#2b5276');
+      gg.addColorStop(1, '#091522');
+      ctx.fillStyle = gg;
+      ctx.fillRect(0, wy, W, wh);
+      bctx.fillStyle = '#363636';
+      bctx.fillRect(0, wy, W, wh);
 
-      // Recessed dark steel frame
-      ctx.fillStyle = '#2d3c4e';
-      ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
-      bctx.fillStyle = '#383838';
-      bctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
-
-      // Dark marine tinted glass
-      const lit = ((i * 7 + d * 13) % 5) !== 0;
-      const wg = ctx.createLinearGradient(wx, wy, wx, wy + wh);
-      if (lit) {
-        wg.addColorStop(0, '#3a4b5c');
-        wg.addColorStop(0.55, '#6a5b42');
-        wg.addColorStop(1, '#d8a65a');
-      } else {
-        wg.addColorStop(0, '#101d2c');
-        wg.addColorStop(1, '#1d3147');
+      // Fine vertical brushed steel mullions + realistic sparse warm cabin lights!
+      const panes = 16;
+      const pw = W / panes;
+      for (let i = 0; i < panes; i++) {
+        const px = i * pw;
+        ctx.fillStyle = '#cfd8e2';
+        ctx.fillRect(px, wy, 2.2, wh);
+        // Only ~40% of cabins softly illuminated in realistic warm cream (never neon orange!)
+        if (((i * 11 + d * 7) % 5) < 2) {
+          const eg = ectx.createLinearGradient(px, wy, px, wy + wh);
+          eg.addColorStop(0, '#5a4326');
+          eg.addColorStop(0.65, '#cfa05c');
+          eg.addColorStop(1, '#ffe4a8');
+          ectx.fillStyle = eg;
+          ectx.fillRect(px + 3, wy + 2, pw - 5, wh - 4);
+        }
       }
-      ctx.fillStyle = wg;
-      ctx.fillRect(wx, wy, ww, wh);
+      // Sleek aluminum top/bottom window trim
+      ctx.fillStyle = '#7e90a4';
+      ctx.fillRect(0, wy - 2, W, 2);
+      ctx.fillRect(0, wy + wh, W, 2);
+    } else {
+      // COMMERCIAL SHIP RECESSED MARINE PORTHOLES & BRIDGE DECK WINDOWS
+      const count = 7;
+      const step = W / count;
+      for (let i = 0; i < count; i++) {
+        const wx = i * step + step * 0.24;
+        const wy = y0 + dh * 0.32;
+        const ww = step * 0.44;
+        const wh = dh * 0.30;
+        ctx.fillStyle = '#344658';
+        ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+        bctx.fillStyle = '#3c3c3c';
+        bctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
 
-      // Glass mullion bar
-      ctx.fillStyle = '#223142';
-      ctx.fillRect(wx + ww * 0.5 - 1, wy, 2, wh);
+        const gg = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+        gg.addColorStop(0, '#0f2032');
+        gg.addColorStop(0.5, '#244564');
+        gg.addColorStop(1, '#0b1826');
+        ctx.fillStyle = gg;
+        ctx.fillRect(wx, wy, ww, wh);
 
-      // Emissive warm cabin glow
-      if (lit) {
-        const eg = ectx.createLinearGradient(wx, wy, wx, wy + wh);
-        eg.addColorStop(0, '#9a6828');
-        eg.addColorStop(0.5, '#ffbe62');
-        eg.addColorStop(1, '#ffdc98');
-        ectx.fillStyle = eg;
-        ectx.fillRect(wx + 1, wy + 1, ww - 2, wh - 2);
-        ectx.fillStyle = '#000000';
-        ectx.fillRect(wx + ww * 0.5 - 1, wy, 2, wh);
+        if (((i * 7 + d * 5) % 3) === 0) {
+          ectx.fillStyle = '#d9ac68';
+          ectx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
+        }
       }
     }
   }
@@ -771,78 +799,108 @@ export function getGlowSpriteTexture() {
 // 11. ALGIERS FRONT DE MER / MARSEILLE HAUSSMANNIAN ARCADED WATERFRONT FACADE
 // ============================================================================
 export function getHaussmannArcadeTextures() {
-  if (texCache.has('haussmann')) return texCache.get('haussmann');
+  if (texCache.has('haussmann_v2')) return texCache.get('haussmann_v2');
   const W = 512, H = 512;
   const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
   const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
   const cBump = makeCanvas(W, H), bctx = cBump.getContext('2d');
 
-  // Sunlit Algiers Cream-White Limestone Wall ("Alger la Blanche")
-  ctx.fillStyle = '#f2ece0';
+  // Photographic Sunlit Algiers Limestone with warm mineral weathering gradient
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0.0, '#f4efe6');
+  g.addColorStop(0.55, '#ebe4d6');
+  g.addColorStop(1.0, '#d8cebc');
+  ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, W, H);
   bctx.fillStyle = '#888888';
   bctx.fillRect(0, 0, W, H);
 
-  // Classic Horizontal Stone Cornices & Balustrades
+  // Fine horizontal ashlar limestone block grain
+  for (let y = 0; y < H; y += 16) {
+    ctx.fillStyle = y % 32 === 0 ? 'rgba(110,95,75,0.06)' : 'rgba(255,255,255,0.05)';
+    ctx.fillRect(0, y, W, 2);
+  }
+  for (let i = 0; i < 1800; i++) {
+    const x = (i * 197) % W, y = (i * 317) % H;
+    ctx.fillStyle = i % 2 ? 'rgba(80,70,55,0.035)' : 'rgba(255,255,255,0.04)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
   const floors = 5;
-  const fh = H / (floors + 1.2); // extra height for tall grand ground-floor arcades!
+  const fh = H / (floors + 1.3);
   for (let f = 0; f < floors; f++) {
     const y0 = f * fh + 14;
-    // Stone cornice molding
-    ctx.fillStyle = '#d9cfbe';
-    ctx.fillRect(0, y0 - 4, W, 6);
-    bctx.fillStyle = '#c8c8c8';
-    bctx.fillRect(0, y0 - 4, W, 6);
+    // Deep carved cornice shadow line
+    ctx.fillStyle = '#cfc4b2';
+    ctx.fillRect(0, y0 - 5, W, 5);
+    const sh = ctx.createLinearGradient(0, y0, 0, y0 + 10);
+    sh.addColorStop(0, 'rgba(30,28,24,0.22)');
+    sh.addColorStop(1, 'rgba(30,28,24,0)');
+    ctx.fillStyle = sh;
+    ctx.fillRect(0, y0, W, 10);
+    bctx.fillStyle = '#cccccc';
+    bctx.fillRect(0, y0 - 5, W, 5);
 
     const cols = 8;
     const cw = W / cols;
     for (let c = 0; c < cols; c++) {
-      const wx = c * cw + cw * 0.22;
-      const ww = cw * 0.56;
-      const wh = fh * 0.62;
-      const wy = y0 + fh * 0.16;
+      const wx = c * cw + cw * 0.24;
+      const ww = cw * 0.50;
+      const wh = fh * 0.58;
+      const wy = y0 + fh * 0.18;
 
-      // Iconic Algiers/Mediterranean Cobalt-Blue or Warm-Wood Shutters!
-      ctx.fillStyle = (c + f) % 3 === 0 ? '#2b6cb0' : '#4a7090';
-      ctx.fillRect(wx - 7, wy, 7, wh);
-      ctx.fillRect(wx + ww, wy, 7, wh);
+      // Authentic Algiers muted slate-blue louvered shutters
+      ctx.fillStyle = (c + f) % 3 === 0 ? '#5c7c98' : '#7a8e9c';
+      ctx.fillRect(wx - 6, wy, 5.5, wh);
+      ctx.fillRect(wx + ww + 0.5, wy, 5.5, wh);
 
-      // Recessed French tall window
-      const lit = ((c * 11 + f * 7) % 3) !== 0;
-      ctx.fillStyle = lit ? '#e2a650' : '#26394c';
+      // Realistic dark reflective glass (NEVER flat cartoon orange in daytime albedo!)
+      const wg = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+      wg.addColorStop(0, '#1e2c3a');
+      wg.addColorStop(0.5, '#344c62');
+      wg.addColorStop(1, '#182430');
+      ctx.fillStyle = wg;
       ctx.fillRect(wx, wy, ww, wh);
+      // White French window crossbars
+      ctx.fillStyle = 'rgba(235,230,220,0.65)';
+      ctx.fillRect(wx + ww * 0.5 - 0.8, wy, 1.6, wh);
+      ctx.fillRect(wx, wy + wh * 0.42, ww, 1.4);
       bctx.fillStyle = '#383838';
       bctx.fillRect(wx, wy, ww, wh);
 
-      if (lit) {
-        ectx.fillStyle = '#ffbe5c';
+      // Soft warm interior lamp glow ONLY on emissive map (~35% of apartments lit!)
+      if (((c * 13 + f * 7) % 5) < 2) {
+        ectx.fillStyle = '#c89552';
         ectx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
       }
 
-      // Wrought-iron balcony railing across lower half of window!
-      ctx.fillStyle = '#242b34';
-      ctx.fillRect(wx - 5, wy + wh - 10, ww + 10, 3);
-      ctx.fillRect(wx - 5, wy + wh - 2, ww + 10, 4);
+      // Delicate dark iron Parisian/Algiers balcony balustrade
+      ctx.fillStyle = 'rgba(28,34,42,0.85)';
+      ctx.fillRect(wx - 5, wy + wh - 9, ww + 10, 2);
+      ctx.fillRect(wx - 5, wy + wh - 2, ww + 10, 3);
       for (let bx = wx - 3; bx <= wx + ww + 3; bx += 6) {
-        ctx.fillRect(bx, wy + wh - 10, 1.5, 10);
+        ctx.fillRect(bx, wy + wh - 9, 1.2, 9);
       }
     }
   }
 
-  // Iconic Grand Ground-Floor Arched Colonnade (Boulevard Che Guevara / Zighoud Youcef!)
+  // Grand Ground-Floor Arched Colonnade (Boulevard Zighoud Youcef!)
   const archTop = floors * fh + 18;
   const archH = H - archTop;
-  ctx.fillStyle = '#e5dccb';
+  ctx.fillStyle = '#e2d8c6';
   ctx.fillRect(0, archTop, W, archH);
   const arches = 6;
   const aw = W / arches;
   for (let i = 0; i < arches; i++) {
     const cx = (i + 0.5) * aw;
     const rad = aw * 0.34;
-    // Deep shadowed arcade recess with warm shop light inside!
-    ctx.fillStyle = '#3c2e22';
+    // Deep shaded stone archway
+    const ag = ctx.createLinearGradient(0, archTop, 0, H);
+    ag.addColorStop(0, '#1e2024');
+    ag.addColorStop(1, '#3c3630');
+    ctx.fillStyle = ag;
     ctx.beginPath();
     ctx.arc(cx, archTop + rad + 12, rad, Math.PI, 0);
     ctx.lineTo(cx + rad, H);
@@ -850,12 +908,12 @@ export function getHaussmannArcadeTextures() {
     ctx.closePath();
     ctx.fill();
 
-    // Warm golden arcade interior light!
-    ectx.fillStyle = '#e89d42';
+    // Subtle warm cafe light inside arches at dusk/night
+    ectx.fillStyle = '#a87236';
     ectx.beginPath();
-    ectx.arc(cx, archTop + rad + 14, rad * 0.82, Math.PI, 0);
-    ectx.lineTo(cx + rad * 0.82, H);
-    ectx.lineTo(cx - rad * 0.82, H);
+    ectx.arc(cx, archTop + rad + 18, rad * 0.72, Math.PI, 0);
+    ectx.lineTo(cx + rad * 0.72, H);
+    ectx.lineTo(cx - rad * 0.72, H);
     ectx.closePath();
     ectx.fill();
 
@@ -873,42 +931,46 @@ export function getHaussmannArcadeTextures() {
     emissiveMap: toTex(cEm, { srgb: true, repeat: [2, 1] }),
     bumpMap: toTex(cBump, { srgb: false, repeat: [2, 1] }),
   };
-  texCache.set('haussmann', res);
+  texCache.set('haussmann_v2', res);
   return res;
 }
 
 // ============================================================================
-// 12. CASBAH D'ALGER WHITEWASHED MEDITERRANEAN TERRACED FACADES
+// 12. CASBAH D'ALGER WHITEWASHED MEDITERRANEAN TERRACED FACADES (Photorealistic)
 // ============================================================================
 export function getCasbahTextures() {
-  if (texCache.has('casbah')) return texCache.get('casbah');
+  if (texCache.has('casbah_v2')) return texCache.get('casbah_v2');
   const W = 256, H = 256;
   const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
   const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
 
-  // Bright Sunlit Whitewash Lime Plaster with Subtle Warm Ochre Weathering
   const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#f9f7f2');
-  g.addColorStop(0.75, '#efe8dc');
-  g.addColorStop(1, '#d8ccb8');
+  g.addColorStop(0, '#f7f4ee');
+  g.addColorStop(0.65, '#eae2d6');
+  g.addColorStop(1, '#d4c6b2');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, W, H);
 
-  // Small traditional Casbah arched windows & cobalt-blue doors
+  for (let i = 0; i < 900; i++) {
+    const x = (i * 131) % W, y = (i * 227) % H;
+    ctx.fillStyle = i % 2 ? 'rgba(90,78,62,0.04)' : 'rgba(255,255,255,0.045)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Subtle realistic small Casbah recessed windows (no cartoon neon!)
   for (let r = 0; r < 3; r++) {
     for (let c = 0; c < 4; c++) {
-      const x = 16 + c * 60 + ((r % 2) * 10);
-      const y = 24 + r * 78;
-      const lit = ((r * 5 + c * 3) % 2) === 0;
-      ctx.fillStyle = '#1f5a99';
-      ctx.fillRect(x - 3, y - 3, 24, 34);
-      ctx.fillStyle = lit ? '#f0b65a' : '#1b2c3d';
-      ctx.fillRect(x, y, 18, 28);
-      if (lit) {
-        ectx.fillStyle = '#ffbe58';
-        ectx.fillRect(x + 1, y + 1, 16, 26);
+      const x = 18 + c * 60 + ((r % 2) * 8);
+      const y = 26 + r * 78;
+      ctx.fillStyle = '#5c7c9a';
+      ctx.fillRect(x - 2, y - 2, 18, 26);
+      ctx.fillStyle = '#223344';
+      ctx.fillRect(x, y, 14, 22);
+      if (((r * 5 + c * 3) % 3) === 0) {
+        ectx.fillStyle = '#c4924c';
+        ectx.fillRect(x + 1, y + 1, 12, 20);
       }
     }
   }
@@ -916,8 +978,34 @@ export function getCasbahTextures() {
     map: toTex(cMap, { srgb: true }),
     emissiveMap: toTex(cEm, { srgb: true }),
   };
-  texCache.set('casbah', res);
+  texCache.set('casbah_v2', res);
   return res;
+}
+
+// ============================================================================
+// 12b. PORT TERMINAL ASPHALT & ROAD MARKINGS TEXTURE
+// ============================================================================
+export function getAsphaltPortTextures() {
+  if (texCache.has('asphalt_port')) return texCache.get('asphalt_port');
+  const W = 512, H = 512;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  ctx.fillStyle = '#3d444d';
+  ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 3600; i++) {
+    const x = (i * 179) % W, y = (i * 293) % H;
+    ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.05)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+  // White container truck road lane markings
+  ctx.fillStyle = 'rgba(235,240,245,0.52)';
+  ctx.fillRect(0, 36, W, 6);
+  ctx.fillRect(0, H - 42, W, 6);
+  for (let x = 20; x < W; x += 64) {
+    ctx.fillRect(x, H * 0.5 - 3, 34, 6);
+  }
+  const map = toTex(cMap, { srgb: true, repeat: [4, 4] });
+  texCache.set('asphalt_port', map);
+  return map;
 }
 
 // ============================================================================

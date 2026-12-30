@@ -750,6 +750,113 @@ window.CAP_DATA = (() => {
     ];
   }
 
+  // =========================================================================
+  // MARITIME STAFF / SHIPPING BROKERS RECRUITMENT SYSTEM (RH & AUTO-FLOTTE!)
+  // =========================================================================
+  const STAFF_NAMES = [
+    { name: 'Karim Benali',      origin: 'Alger',      avatar: '🧔🏽‍♂️' },
+    { name: 'Claire Delacroix',  origin: 'Marseille',  avatar: '👩🏼‍💼' },
+    { name: 'Youssef Mansouri',  origin: 'Oran',       avatar: '👨🏽‍✈️' },
+    { name: 'Thomas Lefèvre',    origin: 'Le Havre',   avatar: '👨🏻‍💼' },
+    { name: 'Nadia Khelifi',     origin: 'Tunis',      avatar: '👩🏽‍💼' },
+    { name: 'Sébastien Morel',   origin: 'Brest',      avatar: '👨🏼‍✈️' },
+    { name: 'Amine Boudiaf',     origin: 'Alger',      avatar: '👨🏽‍💼' },
+    { name: 'Elena Rossi',       origin: 'Gênes',      avatar: '👩🏻‍💼' },
+    { name: 'Kenji Sato',        origin: 'Tokyo',      avatar: '👨🏻‍💻' },
+    { name: 'Camille Laurent',   origin: 'Rotterdam',  avatar: '👩🏼‍✈️' },
+    { name: 'Mehdi Haddad',      origin: 'Tanger',     avatar: '🧔🏽‍♂️' },
+    { name: 'Henrik Lindqvist',  origin: 'Hambourg',   avatar: '👨🏼‍💼' },
+    { name: 'Sofia Morales',     origin: 'Barcelone',  avatar: '👩🏽‍💼' },
+    { name: 'David Chen',        origin: 'Singapour',  avatar: '👨🏻‍💼' },
+    { name: 'Mourad Zeroual',    origin: 'Marseille',  avatar: '👨🏽‍✈️' },
+    { name: 'Amina Diallo',      origin: 'Dakar',      avatar: '👩🏾‍💼' },
+  ];
+
+  const STAFF_SPECIALTIES = [
+    { id: 'all',        label: 'Fret Polyvalent' },
+    { id: 'med',        label: 'Méditerranée & Maghreb' },
+    { id: 'containers', label: 'Conteneurs Express' },
+    { id: 'oil',        label: 'Pétrole & GNL' },
+    { id: 'bulk',       label: 'Vrac & Matières Premières' },
+  ];
+
+  const STAFF_TIERS = {
+    poor: {
+      tier: 'poor', label: 'Débutant (Moyen)', color: '#94a3b8', stars: 1,
+      hireMin: 550, hireMax: 1100, salMin: 110, salMax: 210,
+      negMin: -0.08, negMax: 0.02, speedMin: 14, speedMax: 22,
+      pilotDisc: 0.0, maxShips: 1,
+      bio: 'Peu expérimenté : lent à trouver du fret, négocie parfois sous le prix du marché.',
+    },
+    good: {
+      tier: 'good', label: 'Bon Affréteur', color: '#38bdf8', stars: 3,
+      hireMin: 1800, hireMax: 3400, salMin: 260, salMax: 440,
+      negMin: 0.08, negMax: 0.16, speedMin: 7, speedMax: 11,
+      pilotDisc: 0.18, maxShips: 2,
+      bio: 'Fiable et sérieux : place rapidement 2 navires avec de bonnes marges.',
+    },
+    great: {
+      tier: 'great', label: 'Très Bon (Senior)', color: '#c084fc', stars: 4,
+      hireMin: 5500, hireMax: 9500, salMin: 580, salMax: 880,
+      negMin: 0.20, negMax: 0.30, speedMin: 4, speedMax: 6.5,
+      pilotDisc: 0.32, maxShips: 3,
+      bio: 'Fin négociateur : cible les booms régionaux et réduit les frais portuaires.',
+    },
+    elite: {
+      tier: 'elite', label: 'Directeur Élite', color: '#fbbf24', stars: 5,
+      hireMin: 14000, hireMax: 24000, salMin: 1150, salMax: 1650,
+      negMin: 0.34, negMax: 0.46, speedMin: 2.2, speedMax: 3.8,
+      pilotDisc: 0.48, maxShips: 5,
+      bio: 'Légende du fret mondial : gère 5 navires, contrats VIP ultra-rentables.',
+    },
+  };
+
+  let staffSeq = 1;
+  function generateStaffCandidates(count = 7) {
+    // Always guarantee a realistic mix of poor, good, great, and elite profiles!
+    const tierPlan = ['poor', 'poor', 'good', 'good', 'great', 'great', 'elite'];
+    const pool = [...STAFF_NAMES].sort(() => Math.random() - 0.5);
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const tKey = tierPlan[i % tierPlan.length];
+      const cfg = STAFF_TIERS[tKey];
+      const p = pool[i % pool.length];
+      const spec = STAFF_SPECIALTIES[Math.floor(Math.random() * STAFF_SPECIALTIES.length)];
+      const r = () => Math.random();
+      const hireCost = Math.round((cfg.hireMin + r() * (cfg.hireMax - cfg.hireMin)) / 50) * 50;
+      const salary = Math.round((cfg.salMin + r() * (cfg.salMax - cfg.salMin)) / 10) * 10;
+      const negotiation = Math.round((cfg.negMin + r() * (cfg.negMax - cfg.negMin)) * 100) / 100;
+      const speedSec = Math.round((cfg.speedMin + r() * (cfg.speedMax - cfg.speedMin)) * 10) / 10;
+      const stars = tKey === 'poor' ? (Math.random() > 0.5 ? 2 : 1) : cfg.stars;
+      out.push({
+        uid: 'stf_' + Date.now() + '_' + (staffSeq++),
+        name: p.name,
+        origin: p.origin,
+        avatar: p.avatar,
+        specialty: spec.label,
+        specialtyId: spec.id,
+        tier: tKey,
+        tierLabel: cfg.label,
+        tierColor: cfg.color,
+        stars,
+        hireCost,
+        salary,
+        negotiation, // -0.08 .. +0.46
+        speedSec,    // seconds between auto-dispatches
+        pilotDiscount: cfg.pilotDisc,
+        maxShips: cfg.maxShips,
+        bio: cfg.bio,
+        autoCharter: true,
+        autoDock: true,
+        workTimer: 1.5,
+        contractsSigned: 0,
+        revenueGenerated: 0,
+        lastAction: 'En poste — recherche de fret...',
+      });
+    }
+    return out;
+  }
+
   function createFreshCompany() {
     const initialEvent = MARKET_EVENTS[0];
     return {
@@ -766,6 +873,10 @@ window.CAP_DATA = (() => {
       mapLayer: 'satellite', // 'satellite' (Real Earth) | 'nautical' (Dark Pro Radar)
       selectedShipUid: null,
       fleet: [],
+      staff: [],
+      candidates: generateStaffCandidates(7),
+      payrollTimer: 0,
+      staffLog: [],
       rivals: createInitialRivals(),
       contractsByPort: {
         marseille: generateContractsForPort('marseille', 8, initialEvent),
@@ -787,6 +898,10 @@ window.CAP_DATA = (() => {
       if (!parsed || !Array.isArray(parsed.fleet)) return createFreshCompany();
       if (!parsed.contractsByPort) parsed.contractsByPort = {};
       if (!Array.isArray(parsed.rivals) || parsed.rivals.length === 0) parsed.rivals = createInitialRivals();
+      if (!Array.isArray(parsed.staff)) parsed.staff = [];
+      if (!Array.isArray(parsed.candidates) || parsed.candidates.length === 0) parsed.candidates = generateStaffCandidates(7);
+      if (typeof parsed.payrollTimer !== 'number') parsed.payrollTimer = 0;
+      if (!Array.isArray(parsed.staffLog)) parsed.staffLog = [];
       if (!parsed.homePortId) parsed.homePortId = 'marseille';
       if (!parsed.mapLayer) parsed.mapLayer = 'satellite';
       if (typeof parsed.loanDebt !== 'number') parsed.loanDebt = 0;
@@ -822,6 +937,7 @@ window.CAP_DATA = (() => {
     SHIP_CLASSES,
     UPGRADES,
     MARKET_EVENTS,
+    STAFF_TIERS,
     getPort,
     getShipClass,
     getLivery,
@@ -830,6 +946,7 @@ window.CAP_DATA = (() => {
     getSeaRoute,
     routeDistanceNm,
     generateContractsForPort,
+    generateStaffCandidates,
     createFreshCompany,
     loadCompany,
     saveCompany,

@@ -95,11 +95,11 @@
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
       padding: 8px 12px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     }
-    .tab-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; flex: 1; }
+    .tab-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; flex: 1; }
     .tab-btn {
       appearance: none; border: 1px solid transparent; background: rgba(255, 255, 255, 0.04);
-      color: rgba(210, 228, 240, 0.72); border-radius: 10px; padding: 8px 4px;
-      font-size: 11px; font-weight: 800; cursor: pointer; text-align: center; white-space: nowrap;
+      color: rgba(210, 228, 240, 0.72); border-radius: 9px; padding: 8px 2px;
+      font-size: 10.5px; font-weight: 800; cursor: pointer; text-align: center; white-space: nowrap;
     }
     .tab-btn.active { background: rgba(255, 206, 86, 0.18); border-color: rgba(255, 210, 102, 0.45); color: #ffe399; }
     .collapse-btn {
@@ -433,6 +433,14 @@
     .sr-sub { font-size: 11px; color: #ffe18f; font-weight: 800; margin-top: 1px; }
     .hq-card.clickable { cursor: pointer; transition: border-color 0.15s ease, transform 0.12s ease; }
     .hq-card.clickable:active { transform: scale(0.985); border-color: rgba(255, 211, 102, 0.55); }
+    .staff-stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .staff-stat-box { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 9px; padding: 5px 7px; }
+    .staff-stat-lbl { font-size: 9.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.3px; }
+    .staff-stat-val { font-size: 12px; font-weight: 800; color: #fff; margin-top: 1px; }
+    .staff-bar { height: 4px; border-radius: 99px; background: rgba(255,255,255,0.1); overflow: hidden; margin-top: 4px; }
+    .staff-bar > div { height: 100%; border-radius: 99px; }
+    .staff-toggle { appearance: none; padding: 5px 8px; border-radius: 8px; font-size: 10.5px; font-weight: 800; cursor: pointer; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: var(--muted); }
+    .staff-toggle.on { background: rgba(52,211,153,0.18); border-color: rgba(52,211,153,0.48); color: #86efac; }
   </style>
 </head>
 <body>
@@ -476,6 +484,7 @@
         <div class="tab-bar">
           <button class="tab-btn" data-tab="fleet" type="button">Flotte</button>
           <button class="tab-btn" data-tab="contracts" type="button">Contrats</button>
+          <button class="tab-btn" data-tab="staff" type="button">Équipe</button>
           <button class="tab-btn active" data-tab="shipyard" type="button">Chantier</button>
           <button class="tab-btn" data-tab="rivals" type="button">Rangs</button>
         </div>
@@ -717,9 +726,9 @@
     </div>
   </div>
 
-  <script src="./js/data.js?v=10"></script>
-  <script src="./js/audio.js?v=10"></script>
-  <script src="./js/worldmap.js?v=10"></script>
-  <script type="module" src="./js/main.js?v=10"></script>
+  <script src="./js/data.js?v=11"></script>
+  <script src="./js/audio.js?v=11"></script>
+  <script src="./js/worldmap.js?v=11"></script>
+  <script type="module" src="./js/main.js?v=11"></script>
 </body>
 </html>

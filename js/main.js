@@ -1,7 +1,7 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
-import './engine3d.js?v=10';
+import './engine3d.js?v=11';
 
 (() => {
   'use strict';
@@ -105,10 +105,107 @@ import './engine3d.js?v=10';
           ship.status = 'arrived';
           ship.portId = ship.contract.to;
           stateChanged = true;
-          Audio.playBell();
-          if (activeScreen === 'hq' && !$('arrival-modal').classList.contains('open')) {
-            openArrivalModal(ship.uid);
+
+          // Check if an autonomous hired broker with Auto-Quai handles this arrival!
+          const broker = ship.managedByStaffUid
+            ? (company.staff || []).find((st) => st.uid === ship.managedByStaffUid && st.autoDock)
+            : null;
+
+          if (broker) {
+            const c = ship.contract;
+            const discountedPilot = Math.round(c.pilotFee * (1 - (broker.pilotDiscount || 0)));
+            const net = Math.max(0, c.reward - discountedPilot);
+            const { cashAdded } = applyLoanRepayment(net);
+            company.cash += cashAdded;
+            company.totalEarnings += net;
+            company.completedContracts += 1;
+            broker.revenueGenerated = (broker.revenueGenerated || 0) + net;
+            const destPort = D.getPort(c.to);
+            broker.lastAction = `⚓ Amarré ${ship.name} à ${destPort.name.split('·')[0].trim()} (+${fmtEuro(net)})`;
+            company.staffLog = [`${broker.avatar} ${broker.name} : ${ship.name} livré à ${destPort.name.split('·')[0].trim()} (+${fmtEuro(net)})`, ...(company.staffLog || [])].slice(0, 6);
+            ship.status = 'idle';
+            ship.contract = null;
+            ship.progress = 0;
+            ship.trips = (ship.trips || 0) + 1;
+            ship.managedByStaffUid = null;
+            ensurePortContracts(ship.portId);
+          } else {
+            Audio.playBell();
+            if (activeScreen === 'hq' && !$('arrival-modal').classList.contains('open')) {
+              openArrivalModal(ship.uid);
+            }
           }
+        }
+      }
+    }
+
+    // 1b) Autonomous Hired Maritime Brokers: Auto-Charter Idle Ships & Payroll Cycle!
+    const hired = company.staff || [];
+    if (hired.length > 0) {
+      for (const st of hired) {
+        if (!st.autoCharter) continue;
+        st.workTimer = (st.workTimer || 0) + scaledDt;
+        if (st.workTimer < (st.speedSec || 8)) continue;
+        st.workTimer = 0;
+
+        // Count how many active ships this broker is already managing
+        const activeManaged = company.fleet.filter((s) => s.status === 'sailing' && s.managedByStaffUid === st.uid).length;
+        if (activeManaged >= (st.maxShips || 1)) continue;
+
+        // Find an idle ship (preferring ships with enough hull)
+        const idleShip = company.fleet.find((s) => s.status === 'idle' && s.hull >= 25);
+        if (!idleShip) continue;
+
+        const sc = D.getShipClass(idleShip.classId);
+        ensurePortContracts(idleShip.portId);
+        const list = (company.contractsByPort[idleShip.portId] || []).filter((c) => sc.cargos.includes(c.cargoType));
+        if (list.length === 0) continue;
+
+        // Skill-based contract picking: poor brokers pick randomly, good/great/elite pick top-margin routes!
+        let chosen;
+        if (st.tier === 'poor') {
+          chosen = list[Math.floor(Math.random() * list.length)];
+        } else {
+          const sorted = [...list].sort((a, b) => (b.reward - b.fuelCost) - (a.reward - a.fuelCost));
+          chosen = st.tier === 'good' ? sorted[Math.min(sorted.length - 1, Math.floor(Math.random() * 2))] : sorted[0];
+        }
+
+        const ecoMult = (idleShip.upgrades && idleShip.upgrades.eco) ? 0.70 : 1.0;
+        const fuelCost = Math.round(chosen.fuelCost * ecoMult);
+        if (company.cash < fuelCost) {
+          st.lastAction = `⏳ Trésorerie insuffisante pour carburant (${fmtEuro(fuelCost)})`;
+          continue;
+        }
+
+        const cargoMult = (idleShip.upgrades && idleShip.upgrades.cargo) ? 1.22 : 1.0;
+        // Apply broker's negotiation skill (-8% for poor up to +46% for elite!)
+        const negMult = 1 + (st.negotiation || 0);
+        const negotiatedReward = Math.round((chosen.reward * cargoMult * negMult) / 10) * 10;
+
+        company.cash -= fuelCost;
+        idleShip.status = 'sailing';
+        idleShip.progress = 0;
+        idleShip.managedByStaffUid = st.uid;
+        idleShip.contract = { ...chosen, reward: negotiatedReward, fuelCost, brokerName: st.name };
+        company.contractsByPort[idleShip.portId] = (company.contractsByPort[idleShip.portId] || []).filter((x) => x.id !== chosen.id);
+        ensurePortContracts(idleShip.portId);
+
+        const dest = D.getPort(chosen.to);
+        st.contractsSigned = (st.contractsSigned || 0) + 1;
+        st.lastAction = `📋 ${idleShip.name} → ${dest.name.split('·')[0].trim()} (${fmtEuro(negotiatedReward)})`;
+        company.staffLog = [`${st.avatar} ${st.name} a affrété ${idleShip.name} → ${dest.name.split('·')[0].trim()} (${fmtEuro(negotiatedReward)})`, ...(company.staffLog || [])].slice(0, 6);
+        stateChanged = true;
+      }
+
+      // Recurring Payroll Cycle every 50s of world time!
+      company.payrollTimer = (company.payrollTimer || 0) + scaledDt;
+      if (company.payrollTimer >= 50) {
+        company.payrollTimer = 0;
+        const totalPayroll = hired.reduce((sum, st) => sum + (st.salary || 0), 0);
+        if (totalPayroll > 0) {
+          company.cash = Math.max(0, company.cash - totalPayroll);
+          company.staffLog = [`💼 Paie de l’équipe (${hired.length} salarié${hired.length > 1 ? 's' : ''}) : -${fmtEuro(totalPayroll)}`, ...(company.staffLog || [])].slice(0, 6);
+          stateChanged = true;
         }
       }
     }
@@ -218,6 +315,7 @@ import './engine3d.js?v=10';
 
     if (activeTab === 'fleet') renderFleetTab(body);
     else if (activeTab === 'contracts') renderContractsTab(body);
+    else if (activeTab === 'staff') renderStaffTab(body);
     else if (activeTab === 'shipyard') renderShipyardTab(body);
     else renderRivalsTab(body);
   }
@@ -651,6 +749,174 @@ import './engine3d.js?v=10';
     renderHQTop();
     setTab('contracts');
   };
+
+  function renderStaffTab(body) {
+    const hired = company.staff || [];
+    const totalPayroll = hired.reduce((s, st) => s + (st.salary || 0), 0);
+    const totalCap = hired.reduce((s, st) => s + (st.autoCharter ? (st.maxShips || 1) : 0), 0);
+
+    // 1) HR & Payroll Control Summary Card
+    const summary = document.createElement('div');
+    summary.className = 'hq-card highlight';
+    summary.innerHTML = `
+      <div class="card-row">
+        <div>
+          <div class="card-title">👔 Bureau d’Affrètement & RH</div>
+          <div class="card-sub">Recrutez des affréteurs : ils trouvent vos contrats et font tourner vos navires seuls !</div>
+        </div>
+        <span class="badge gold">${hired.length} salarié${hired.length > 1 ? 's' : ''}</span>
+      </div>
+      <div class="card-badges">
+        <span class="badge green">🤖 Capacité auto : ${totalCap} navire${totalCap > 1 ? 's' : ''}</span>
+        <span class="badge ${totalPayroll > 0 ? 'red' : ''}">💼 Salaires : ${fmtEuro(totalPayroll)} / cycle</span>
+      </div>
+    `;
+    if ((company.staffLog || []).length > 0) {
+      const logBox = document.createElement('div');
+      logBox.style.cssText = 'font-size:10.5px;color:#cbd5e1;background:rgba(0,0,0,0.28);border-radius:9px;padding:7px 9px;display:flex;flex-direction:column;gap:3px;border:1px solid rgba(255,255,255,0.06);';
+      logBox.innerHTML = company.staffLog.slice(0, 3).map((l) => `<div>${l}</div>`).join('');
+      summary.appendChild(logBox);
+    }
+    body.appendChild(summary);
+
+    // 2) Active Hired Team Section
+    if (hired.length > 0) {
+      const secH = document.createElement('div');
+      secH.className = 'card-sub';
+      secH.style.cssText = 'font-weight:800;color:#ffe18f;letter-spacing:0.4px;text-transform:uppercase;margin:2px 2px 0;';
+      secH.textContent = `Mon Équipe en Poste (${hired.length})`;
+      body.appendChild(secH);
+
+      for (const st of hired) {
+        const starsTxt = '★'.repeat(st.stars) + '☆'.repeat(Math.max(0, 5 - st.stars));
+        const negPct = Math.round((st.negotiation || 0) * 100);
+        const card = document.createElement('div');
+        card.className = 'hq-card';
+        card.innerHTML = `
+          <div class="card-row">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              <span style="font-size:24px;">${st.avatar}</span>
+              <div style="min-width:0;">
+                <div class="card-title">${st.name} <span style="font-size:11px;color:${st.tierColor};">${starsTxt}</span></div>
+                <div class="card-sub">${st.tierLabel} · ${st.specialty} · Salaire ${fmtEuro(st.salary)}/cycle</div>
+              </div>
+            </div>
+            <span class="badge ${negPct >= 0 ? 'green' : 'red'}">${negPct >= 0 ? '+' : ''}${negPct}% fret</span>
+          </div>
+          <div class="card-sub" style="color:#93c5fd;">${st.lastAction || 'En recherche de fret...'}</div>
+          <div class="card-badges">
+            <span class="badge">🚢 Max ${st.maxShips} navire${st.maxShips > 1 ? 's' : ''}</span>
+            <span class="badge blue">📋 ${st.contractsSigned || 0} contrats</span>
+            <span class="badge gold">💰 ${fmtEuro(st.revenueGenerated || 0)} générés</span>
+          </div>
+          <div class="card-actions" style="flex-wrap:wrap;">
+            <button class="staff-toggle ${st.autoCharter ? 'on' : ''}" data-act="toggle-charter" type="button">🤖 Auto-Contrats : ${st.autoCharter ? 'ON' : 'OFF'}</button>
+            <button class="staff-toggle ${st.autoDock ? 'on' : ''}" data-act="toggle-dock" type="button">⚓ Auto-Quai : ${st.autoDock ? 'ON' : 'OFF'}</button>
+            <button class="btn-secondary" data-act="fire" type="button" style="flex:0.6;padding:6px 8px;font-size:11px;color:#fca5a5;border-color:rgba(248,113,113,0.35);">Licencier</button>
+          </div>
+        `;
+        card.querySelector('[data-act="toggle-charter"]').onclick = () => {
+          st.autoCharter = !st.autoCharter;
+          st.lastAction = st.autoCharter ? '🤖 Recherche active de contrats...' : '⏸️ En pause (contrôle manuel)';
+          D.saveCompany(company);
+          renderDrawer();
+        };
+        card.querySelector('[data-act="toggle-dock"]').onclick = () => {
+          st.autoDock = !st.autoDock;
+          D.saveCompany(company);
+          renderDrawer();
+        };
+        card.querySelector('[data-act="fire"]').onclick = () => {
+          company.staff = company.staff.filter((x) => x.uid !== st.uid);
+          company.fleet.forEach((s) => { if (s.managedByStaffUid === st.uid) s.managedByStaffUid = null; });
+          D.saveCompany(company);
+          renderHQTop();
+          renderDrawer();
+        };
+        body.appendChild(card);
+      }
+    }
+
+    // 3) Recruitment Pool (Candidates from Mediocre to Elite!)
+    const poolHead = document.createElement('div');
+    poolHead.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin:4px 2px 0;';
+    poolHead.innerHTML = `
+      <span class="card-sub" style="font-weight:800;color:#7dd3fc;letter-spacing:0.4px;text-transform:uppercase;">Candidats à Recruter (CV)</span>
+      <button id="btn-refresh-cv" class="mini-ctrl" style="padding:5px 9px;font-size:10.5px;" type="button">🔄 Nouveaux CV (300 €)</button>
+    `;
+    body.appendChild(poolHead);
+    poolHead.querySelector('#btn-refresh-cv').onclick = () => {
+      if (company.cash < 300) return;
+      company.cash -= 300;
+      company.candidates = D.generateStaffCandidates(7);
+      D.saveCompany(company);
+      renderHQTop();
+      renderDrawer();
+    };
+
+    if (!company.candidates || company.candidates.length === 0) {
+      company.candidates = D.generateStaffCandidates(7);
+    }
+
+    for (const cand of company.candidates) {
+      const canAfford = company.cash >= cand.hireCost;
+      const starsTxt = '★'.repeat(cand.stars) + '☆'.repeat(Math.max(0, 5 - cand.stars));
+      const negPct = Math.round((cand.negotiation || 0) * 100);
+      const negBar = Math.max(12, Math.min(100, Math.round((cand.negotiation + 0.12) * 165)));
+      const spdBar = Math.max(14, Math.min(100, Math.round((1 - (cand.speedSec - 2) / 22) * 100)));
+      const capBar = Math.min(100, Math.round((cand.maxShips / 5) * 100));
+
+      const card = document.createElement('div');
+      card.className = 'hq-card';
+      card.innerHTML = `
+        <div class="card-row">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <span style="font-size:24px;">${cand.avatar}</span>
+            <div style="min-width:0;">
+              <div class="card-title">${cand.name}</div>
+              <div class="card-sub"><span style="color:${cand.tierColor};font-weight:800;">${starsTxt} ${cand.tierLabel}</span> · ${cand.origin}</div>
+            </div>
+          </div>
+          <span class="badge gold">${fmtEuro(cand.hireCost)}</span>
+        </div>
+        <div class="card-sub" style="font-size:11px;line-height:1.3;">${cand.bio}</div>
+        <div class="staff-stat-row">
+          <div class="staff-stat-box">
+            <div class="staff-stat-lbl">Négociation</div>
+            <div class="staff-stat-val" style="color:${negPct >= 15 ? '#6ee7b7' : (negPct < 0 ? '#fca5a5' : '#e2e8f0')}">${negPct >= 0 ? '+' : ''}${negPct}%</div>
+            <div class="staff-bar"><div style="width:${negBar}%;background:${negPct < 0 ? '#f87171' : '#34d399'};"></div></div>
+          </div>
+          <div class="staff-stat-box">
+            <div class="staff-stat-lbl">Rapidité</div>
+            <div class="staff-stat-val">${cand.speedSec}s / fret</div>
+            <div class="staff-bar"><div style="width:${spdBar}%;background:#38bdf8;"></div></div>
+          </div>
+          <div class="staff-stat-box">
+            <div class="staff-stat-lbl">Flotte / Salaire</div>
+            <div class="staff-stat-val">${cand.maxShips} nav. · ${fmtEuro(cand.salary)}</div>
+            <div class="staff-bar"><div style="width:${capBar}%;background:${cand.tierColor};"></div></div>
+          </div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-primary" ${canAfford ? '' : 'disabled'} type="button">${canAfford ? `👔 RECRUTER (${fmtEuro(cand.hireCost)} + ${fmtEuro(cand.salary)}/cycle)` : `Manque ${fmtEuro(cand.hireCost - company.cash)}`}</button>
+        </div>
+      `;
+      card.querySelector('.btn-primary').onclick = () => {
+        if (company.cash < cand.hireCost) return;
+        Audio.init();
+        Audio.playBell();
+        company.cash -= cand.hireCost;
+        company.staff = company.staff || [];
+        company.staff.push({ ...cand, workTimer: 0.8 });
+        company.candidates = company.candidates.filter((x) => x.uid !== cand.uid);
+        company.staffLog = [`🎉 ${cand.name} (${cand.tierLabel}) rejoint votre compagnie !`, ...(company.staffLog || [])].slice(0, 6);
+        D.saveCompany(company);
+        renderHQTop();
+        renderDrawer();
+      };
+      body.appendChild(card);
+    }
+  }
 
   function renderShipyardTab(body) {
     buildRegionAndPortStrips(body, false);

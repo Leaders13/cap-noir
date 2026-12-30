@@ -18,7 +18,9 @@ import {
   getMinaretTextures,
   getSkyscraperTextures,
   getCathedralStripedTextures,
+  getAsphaltPortTextures,
 } from './textures3d.js';
+import { createShip3D } from './shipbuilder3d.js';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_CYL = new THREE.CylinderGeometry(1, 1, 1, 16);
@@ -484,6 +486,74 @@ export function createDockingGuide3D(harbor, shipClass) {
 }
 
 // ============================================================================
+// ORGANIC CONTINUOUS COASTAL TERRAIN + CAPITAINERIE VTS TOWER + PORT TRUCKS!
+// ============================================================================
+function createCoastalTerrain(theme = 'med', maxH = 66) {
+  const W = 540, D = 220;
+  const geo = new THREE.PlaneGeometry(W, D, 60, 26);
+  geo.rotateX(-Math.PI * 0.5);
+  const pos = geo.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+
+  const cRock = new THREE.Color(theme === 'med' ? 0x8f8574 : theme === 'limestone' ? 0x9c9486 : 0x454f5a);
+  const cMid  = new THREE.Color(theme === 'med' ? 0x436038 : theme === 'limestone' ? 0x6f7359 : 0x304238);
+  const cPeak = new THREE.Color(theme === 'med' ? 0x5c7246 : theme === 'limestone' ? 0xa99f8e : 0x515d68);
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i); // -110 (far back) .. +110 (coastline edge)
+    const backT = Math.max(0, Math.min(1, (105 - z) / 205)); // 0 near port, 1 inland peaks
+    const edgeFade = Math.max(0, 1 - Math.pow(Math.abs(x) / (W * 0.52), 2.4));
+    // Organic multi-octave mountain ridges (ZERO pyramid cones!)
+    const ridge1 = 0.5 + 0.5 * Math.sin(x * 0.017 + z * 0.012);
+    const ridge2 = 0.5 + 0.5 * Math.cos(x * 0.039 - z * 0.028 + 1.2);
+    const ridge3 = 0.5 + 0.5 * Math.sin(x * 0.082 + z * 0.065);
+    const h = Math.pow(backT, 1.35) * edgeFade * maxH * (0.48 + 0.34 * ridge1 + 0.14 * ridge2 + 0.06 * ridge3);
+    pos.setY(i, h - 1.5);
+
+    const hn = Math.min(1, h / Math.max(1, maxH * 0.85));
+    if (hn < 0.32) tmp.copy(cRock).lerp(cMid, hn / 0.32);
+    else tmp.copy(cMid).lerp(cPeak, (hn - 0.32) / 0.68);
+    col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.02 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function addCapitainerieTower(parent, whiteMat, ironMat, glassMat, glowRed, x, y, z) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  // Concrete architectural base & slender shaft
+  addM(g, UNIT_BOX, whiteMat, [0, 3.0, 0], [6.4, 6.0, 6.4]);
+  addM(g, UNIT_CYL, whiteMat, [0, 11.5, 0], [2.1, 12.0, 2.1]);
+  // Cantilevered Panoramic VTS Radar Control Room!
+  addM(g, UNIT_CYL, whiteMat, [0, 17.8, 0], [4.6, 1.4, 4.6]);
+  addM(g, UNIT_CYL, glassMat, [0, 19.6, 0], [4.3, 2.2, 4.3]);
+  addM(g, UNIT_CYL, whiteMat, [0, 21.1, 0], [5.1, 0.7, 5.1]);
+  // VTS Harbor Radar Mast + Aviation Beacon!
+  addM(g, UNIT_CYL, ironMat, [0, 23.6, 0], [0.22, 4.6, 0.22]);
+  addM(g, UNIT_BOX, whiteMat, [0, 25.0, 0], [3.6, 0.32, 0.42]);
+  addM(g, UNIT_SPH, glowRed, [0, 26.2, 0], [0.34, 0.34, 0.34], [0, 0, 0], false);
+  addHalo(g, 0xff2824, [0, 26.2, 0], 3.8, 0.9);
+  parent.add(g);
+}
+
+function addPortTruck(parent, cabMat, trailerMat, darkMat, x, y, z, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+  addM(g, UNIT_BOX, cabMat, [0, 1.25, -4.4], [2.1, 2.1, 2.2]);
+  addM(g, UNIT_BOX, darkMat, [0, 0.55, 0.4], [2.2, 0.5, 9.4]);
+  addM(g, UNIT_BOX, trailerMat, [0, 1.95, 0.6], [2.25, 2.35, 8.8]);
+  parent.add(g);
+}
+
+// ============================================================================
 // 5. ARCHITECTURAL WORLD HARBOR BUILDER (ALGER LA BLANCHE, MARSEILLE, ETC.!)
 // ============================================================================
 export function createHarbor3D(style = 'container', hx = 0, hz = -165) {
@@ -494,7 +564,9 @@ export function createHarbor3D(style = 'container', hx = 0, hz = -165) {
   const quayMat = new THREE.MeshStandardMaterial({
     map: quayTex.map, bumpMap: quayTex.bumpMap, bumpScale: 0.08, roughness: 0.82, metalness: 0.05,
   });
-  const apronMat = new THREE.MeshStandardMaterial({ color: 0x565f68, roughness: 0.88, metalness: 0.04 });
+  const apronMat = new THREE.MeshStandardMaterial({
+    map: getAsphaltPortTextures(), roughness: 0.88, metalness: 0.04,
+  });
   const rubberMat = new THREE.MeshStandardMaterial({ color: 0x171b21, roughness: 0.88, metalness: 0.05 });
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x2b3542, roughness: 0.45, metalness: 0.72 });
   const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.55, metalness: 0.06 });
@@ -502,6 +574,7 @@ export function createHarbor3D(style = 'container', hx = 0, hz = -165) {
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xf2c249, roughness: 0.25, metalness: 0.85 });
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6e5038, roughness: 0.9 });
   const frondMat = new THREE.MeshStandardMaterial({ color: 0x2f7539, roughness: 0.75 });
+  const riprapMat = new THREE.MeshStandardMaterial({ color: 0x69645c, roughness: 0.94, flatShading: true });
 
   // High-Res Procedural Architectural Materials!
   const haussTex = getHaussmannArcadeTextures();
@@ -542,7 +615,7 @@ export function createHarbor3D(style = 'container', hx = 0, hz = -165) {
   const glowGrn = new THREE.MeshBasicMaterial({ color: 0x22ff6a });
   const glowWarm = new THREE.MeshBasicMaterial({ color: 0xffe092 });
 
-  // 1) Main Concrete Quay Basin Walls (exact match to engine3d physics colliders!)
+  // 1) Main Concrete Quay Basin Walls & Weathered Asphalt Terminal Aprons!
   addM(root, UNIT_BOX, quayMat, [-46, 1.4, -6], [16, 4.4, 98]);
   addM(root, UNIT_BOX, apronMat, [-96, 1.1, -18], [84, 3.8, 160]);
   addM(root, UNIT_BOX, quayMat, [0, 1.4, -58], [108, 4.4, 14]);
@@ -550,6 +623,18 @@ export function createHarbor3D(style = 'container', hx = 0, hz = -165) {
   addM(root, UNIT_BOX, quayMat, [44, 1.4, -6], [12, 4.4, 96]);
   addM(root, UNIT_BOX, quayMat, [-34, 1.4, 41], [24, 4.4, 8]);
   addM(root, UNIT_BOX, quayMat, [ 34, 1.4, 41], [24, 4.4, 8]);
+
+  // Armored Stone Riprap Boulder Breakwater along East & South Seawalls!
+  for (let rz = -42; rz <= 42; rz += 9.5) {
+    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(4.4, 0), riprapMat);
+    r.scale.set(1.3, 0.72, 1.25);
+    r.position.set(52.0, 0.8, rz);
+    r.rotation.set(rz * 0.2, rz * 0.4, 0);
+    root.add(r);
+  }
+
+  // Harbor Master VTS Radar Control Tower ("Capitainerie") overlooking Harbor Entrance!
+  addCapitainerieTower(root, whiteMat, ironMat, skyMatBlue, glowRed, 43.5, 3.5, 31.0);
 
   // 2) Berth Details along West Main Quay (x = -38): Yokohama Fenders, Bollards & Green Berth LEDs!
   for (let bz = -40; bz <= 30; bz += 8) {
@@ -575,7 +660,7 @@ export function createHarbor3D(style = 'container', hx = 0, hz = -165) {
   addSTSGantryCrane(root, craneMat, whiteMat, ironMat, glowRed, -46, 3.6, -24, 0);
   addSTSGantryCrane(root, craneMat, whiteMat, ironMat, glowRed, -46, 3.6,  10, 0);
 
-  // 4) Corrugated Shipping Container Stacks on West Terminal Yard!
+  // 4) Corrugated Shipping Container Stacks + Parked Semi-Trucks on West Terminal!
   const cCount = getContainerLineCount();
   const cMats = [];
   for (let i = 0; i < cCount; i++) {
@@ -590,6 +675,18 @@ export function createHarbor3D(style = 'container', hx = 0, hz = -165) {
       }
     }
   }
+  // Parked Container Semi-Trucks along West Quay Apron!
+  addPortTruck(root, whiteMat, cMats[0], ironMat, -54.5, 3.2, -14, 0);
+  addPortTruck(root, craneMat, cMats[2], ironMat, -54.5, 3.2,  16, Math.PI);
+
+  // REAL MOORED AI TRAFFIC VESSEL berthed across the harbor at North Quay (Makes the port feel ALIVE!)
+  const aiVesselClass = (window.CAP_DATA && window.CAP_DATA.getShipClass)
+    ? window.CAP_DATA.getShipClass(style === 'oil' ? 'chem' : 'coaster')
+    : { id: 'coaster', length: 16.5, beam: 4.8, name: 'MED TRADER' };
+  const aiShip = createShip3D(aiVesselClass, '#1d4f7a', style === 'alger' ? 'TASSILI CARGO' : 'MED TRADER');
+  aiShip.position.set(12, 0.0, -45.5);
+  aiShip.rotation.y = Math.PI * 0.5;
+  root.add(aiShip);
 
   // Tall Terminal Halogen Floodlight Masts
   const quayLights = [];
@@ -600,27 +697,18 @@ export function createHarbor3D(style = 'container', hx = 0, hz = -165) {
     quayLights.push({ x: hx + lx, z: hz + lz });
   }
 
-  // 5) BESPOKE ARCHITECTURAL WORLD PORT WATERFRONTS & LANDMARKS!
-  const medGreenHill = new THREE.MeshStandardMaterial({ color: 0x3f5c3a, roughness: 0.92, metalness: 0.02, flatShading: true });
+  // 5) BESPOKE ARCHITECTURAL WORLD PORT WATERFRONTS & ORGANIC COASTAL TERRAIN!
   const limestoneHill = new THREE.MeshStandardMaterial({ color: 0x8e8678, roughness: 0.92, metalness: 0.03, flatShading: true });
   const darkHill = new THREE.MeshStandardMaterial({ color: 0x354250, roughness: 0.92, metalness: 0.04, flatShading: true });
 
   if (style === 'alger') {
     // =========================================================================
     // ALGER LA BLANCHE — AUTHENTIC WATERFRONT!
-    // 1) Boulevard Front de Mer (Boulevard Che Guevara / Zighoud Youcef)
-    //    Curved grand Haussmannian white arcaded buildings + Palm Promenade!
-    // 2) Dense Terraced White Casbah Amphitheater climbing the green hills!
-    // 3) Iconic MAKAM ECHAHID (Mémorial du Martyr — 3 Curved Palm-Leaf Arches!)
-    // 4) Authentic DJAMAA EL DJAZAÏR (Carved Mashrabiya Minaret + Ribbed Dome!)
     // =========================================================================
-
-    // Palm-lined Boulevard Front de Mer Promenade!
     for (let px = -92; px <= 92; px += 14) {
       addPalmTree(root, trunkMat, frondMat, px, 3.0, -68, 1.05);
     }
 
-    // Sweeping Continuous Arcaded Haussmannian Waterfront Buildings (Boulevard Zighoud Youcef!)
     const frontBlocks = [
       { x: -78, z: -86, w: 34, h: 20, d: 16, rot: 0.14 },
       { x: -42, z: -82, w: 38, h: 22, d: 16, rot: 0.05 },
@@ -630,26 +718,15 @@ export function createHarbor3D(style = 'container', hx = 0, hz = -165) {
     ];
     for (const fb of frontBlocks) {
       const b = addM(root, UNIT_BOX, haussMat, [fb.x, 3.0 + fb.h * 0.5, fb.z], [fb.w, fb.h, fb.d], [0, fb.rot, 0]);
-      // Classic Algiers Terracotta Hip Roof & White Stone Parapet Cornice
       addM(root, UNIT_BOX, whiteMat, [fb.x, 3.0 + fb.h + 0.6, fb.z], [fb.w + 1.0, 1.2, fb.d + 1.0], [0, fb.rot, 0]);
       addM(root, UNIT_BOX, terracottaMat, [fb.x, 3.0 + fb.h + 2.4, fb.z], [fb.w - 2.0, 2.4, fb.d - 2.0], [0, fb.rot, 0]);
       b.receiveShadow = true;
     }
 
-    // Lush Green Mediterranean Hills of Algiers rising behind the Front de Mer!
-    const hillConfigs = [
-      [-105, -165, 95, 58],
-      [ -25, -172, 115, 68],
-      [  65, -175, 105, 54],
-      [ 140, -160, 88, 46],
-    ];
-    for (const [mx, mz, mr, mh] of hillConfigs) {
-      const h = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 10), medGreenHill);
-      h.position.set(mx, mh * 0.44, mz);
-      h.scale.set(1.35, 1.0, 0.82);
-      h.receiveShadow = true;
-      root.add(h);
-    }
+    // Continuous Organic Sculpted Mediterranean Hills rising behind Algiers!
+    const algerTerrain = createCoastalTerrain('med', 74);
+    algerTerrain.position.set(0, 0, -182);
+    root.add(algerTerrain);
 
     // DENSE TERRACED WHITE CASBAH D'ALGER AMPHITHEATER climbing the central-west hills!
     for (let tier = 0; tier < 4; tier++) {
@@ -742,21 +819,14 @@ export function createHarbor3D(style = 'container', hx = 0, hz = -165) {
     addM(root, UNIT_BOX, skyMatBlue, [-62, 36, -112], [15, 66, 13], [0, 0.18, 0.04]);
     addHalo(root, 0x70c8ff, [-62, 70, -112], 10.0, 0.8);
 
-    // Colline de la Garde + Basilique Notre-Dame de la Garde + Golden Statue!
-    const hill = new THREE.Mesh(new THREE.ConeGeometry(84, 52, 9), limestoneHill);
-    hill.position.set(66, 22, -158);
-    root.add(hill);
-    addM(root, UNIT_BOX, cathMat, [66, 49, -158], [16, 8, 10]);
-    addM(root, UNIT_BOX, cathMat, [66, 59, -158], [6.2, 13, 6.2]);
-    addM(root, UNIT_CYL, goldMat, [66, 68.5, -158], [1.3, 5.2, 1.3]);
-    addHalo(root, 0xffdc70, [66, 70, -158], 13.0, 0.88);
-
-    // Calanques & Estaque limestone hills
-    for (const [mx, mz, mh] of [[-128, -145, 38], [148, -135, 42]]) {
-      const m = new THREE.Mesh(new THREE.ConeGeometry(68, mh, 7), limestoneHill);
-      m.position.set(mx, mh * 0.42, mz);
-      root.add(m);
-    }
+    // Colline de la Garde + Calanques organic limestone terrain + Basilique Notre-Dame de la Garde!
+    const marsTerrain = createCoastalTerrain('limestone', 62);
+    marsTerrain.position.set(0, 0, -182);
+    root.add(marsTerrain);
+    addM(root, UNIT_BOX, cathMat, [66, 48, -158], [16, 8, 10]);
+    addM(root, UNIT_BOX, cathMat, [66, 58, -158], [6.2, 13, 6.2]);
+    addM(root, UNIT_CYL, goldMat, [66, 67.5, -158], [1.3, 5.2, 1.3]);
+    addHalo(root, 0xffdc70, [66, 69, -158], 13.0, 0.88);
 
   } else if (style === 'sydney') {
     // SYDNEY: Opera House Shells + Steel Arch Harbour Bridge + CBD Glass Towers!
@@ -809,18 +879,14 @@ export function createHarbor3D(style = 'container', hx = 0, hz = -165) {
     for (const tx of [12, 82]) addM(root, UNIT_BOX, skyMatBlue, [tx, 34, -138], [14, 64, 14]);
 
   } else if (style === 'gibraltar') {
-    // GIBRALTAR / TANGER-MED: Dramatic Steep Rock + Mediterranean Town!
+    // GIBRALTAR / TANGER-MED: Dramatic Steep Rock + Organic Rif/Atlas Terrain!
     for (const wx of [-55, -18, 20]) addM(root, UNIT_BOX, haussMat, [wx, 11, -84], [30, 16, 14]);
-    const rock = new THREE.Mesh(new THREE.ConeGeometry(88, 76, 6), limestoneHill);
-    rock.scale.set(1.3, 1.0, 0.75);
-    rock.position.set(42, 34, -162);
-    root.add(rock);
-    const atlas = new THREE.Mesh(new THREE.ConeGeometry(80, 44, 7), medGreenHill);
-    atlas.position.set(-92, 18, -158);
-    root.add(atlas);
+    const gibTerrain = createCoastalTerrain('med', 78);
+    gibTerrain.position.set(0, 0, -182);
+    root.add(gibTerrain);
 
   } else {
-    // SHANGHAI / TOKYO / ROTTERDAM / BREST / SANTOS: Illuminated City Skyline + Warehouses!
+    // SHANGHAI / TOKYO / ROTTERDAM / BREST / SANTOS: Illuminated City Skyline + Organic Hills!
     for (const wx of [-32, 18]) {
       addM(root, UNIT_BOX, wareMat, [wx, 8.8, -76], [34, 10.6, 16]);
       addM(root, UNIT_BOX, ironMat, [wx, 14.4, -76], [35.4, 0.8, 17.4]);
@@ -829,25 +895,26 @@ export function createHarbor3D(style = 'container', hx = 0, hz = -165) {
       const th = 28 + ((Math.abs(i * 19) + 7) % 42);
       addM(root, UNIT_BOX, skyMatBlue, [i * 24, th * 0.5, -136], [14, th, 14]);
     }
-    for (const [mx, mz, mh] of [[-120, -155, 36], [125, -150, 40]]) {
-      const m = new THREE.Mesh(new THREE.ConeGeometry(68, mh, 7), darkHill);
-      m.position.set(mx, mh * 0.42, mz);
-      root.add(m);
-    }
+    const defTerrain = createCoastalTerrain('dark', 46);
+    defTerrain.position.set(0, 0, -190);
+    root.add(defTerrain);
   }
 
   root.userData = {
     quayLights,
     updateLighting(mode) {
-      const em = mode === 2 ? 1.35 : mode === 0 ? 0.72 : 0.10;
+      const em = mode === 2 ? 1.30 : mode === 0 ? 0.55 : 0.06;
       wareMat.emissiveIntensity = 0.85 * em;
-      haussMat.emissiveIntensity = 0.78 * em;
-      casbahMat.emissiveIntensity = 0.72 * em;
+      haussMat.emissiveIntensity = 0.72 * em;
+      casbahMat.emissiveIntensity = 0.65 * em;
       minaretMat.emissiveIntensity = 0.88 * em;
       skyMatBlue.emissiveIntensity = 0.85 * em;
+      if (aiShip && aiShip.userData && aiShip.userData.updateLighting) {
+        aiShip.userData.updateLighting(mode);
+      }
       root.traverse((obj) => {
         if (obj.isSprite && obj.userData.isLightHalo) {
-          obj.material.opacity = obj.userData.baseOpacity * (mode === 1 ? 0.20 : mode === 2 ? 1.05 : 0.72);
+          obj.material.opacity = obj.userData.baseOpacity * (mode === 1 ? 0.20 : mode === 2 ? 1.05 : 0.68);
         }
       });
     },
