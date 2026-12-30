@@ -1,0 +1,768 @@
+// ============================================================================
+// CAP NOIR AAA — Procedural High-Res PBR Texture & Environment Generator
+// Produces crisp Canvas-based Albedo, Bump, Roughness, Emissive & HDR-like EnvMaps
+// ============================================================================
+import * as THREE from '../vendor/three/three.module.min.js';
+
+const texCache = new Map();
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+function toTex(canvas, { srgb = true, repeat = [1, 1], anisotropy = 4 } = {}) {
+  const t = new THREE.CanvasTexture(canvas);
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat[0], repeat[1]);
+  t.anisotropy = anisotropy;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+// ============================================================================
+// 1. MARINE PAINTED STEEL HULL (Albedo + Bump + Roughness)
+// ============================================================================
+export function getHullSteelTextures(hexColor = '#1c3352') {
+  const key = 'hull_' + hexColor;
+  if (texCache.has(key)) return texCache.get(key);
+
+  const W = 512, H = 512;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  const cBump = makeCanvas(W, H), bctx = cBump.getContext('2d');
+  const cRough = makeCanvas(W, H), rctx = cRough.getContext('2d');
+
+  // Base hull paint with subtle vertical maritime weathering gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0.0, hexColor);
+  grad.addColorStop(0.75, hexColor);
+  grad.addColorStop(1.0, '#0c1624');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, W, H);
+
+  // Satin marine paint roughness (wetter & shinier near lower waterline)
+  const rGrad = rctx.createLinearGradient(0, 0, 0, H);
+  rGrad.addColorStop(0.0, '#787878');
+  rGrad.addColorStop(0.72, '#6c6c6c');
+  rGrad.addColorStop(1.0, '#323232'); // wet splash zone sheen!
+  rctx.fillStyle = rGrad;
+  rctx.fillRect(0, 0, W, H);
+
+  // Welded horizontal & vertical steel hull strakes
+  const rows = 8, cols = 8;
+  const rh = H / rows, cw = W / cols;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const shade = ((r * 13 + c * 7) % 11 - 5) * 2.2;
+      ctx.fillStyle = shade > 0 ? `rgba(255,255,255,${shade / 255})` : `rgba(0,0,0,${-shade / 255})`;
+      ctx.fillRect(c * cw, r * rh, cw, rh);
+
+      // Weld seam highlight/shadow
+      ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(c * cw + 0.5, r * rh + 0.5, cw - 1, rh - 1);
+
+      bctx.strokeStyle = '#5a5a5a';
+      bctx.lineWidth = 2;
+      bctx.strokeRect(c * cw + 1, r * rh + 1, cw - 2, rh - 2);
+      bctx.strokeStyle = '#9a9a9a';
+      bctx.lineWidth = 1;
+      bctx.beginPath();
+      bctx.moveTo(c * cw, r * rh + 2);
+      bctx.lineTo((c + 1) * cw, r * rh + 2);
+      bctx.stroke();
+    }
+  }
+
+  // Crisp upper sheer accent pinstripe
+  ctx.fillStyle = 'rgba(244, 248, 252, 0.88)';
+  ctx.fillRect(0, 14, W, 6);
+
+  // Subtle realistic sea-salt & rust streaks under scuppers
+  for (let i = 0; i < 18; i++) {
+    const sx = ((i * 67 + 23) % W);
+    const len = 35 + ((i * 41) % 95);
+    const sg = ctx.createLinearGradient(sx, 26, sx, 26 + len);
+    sg.addColorStop(0, i % 3 === 0 ? 'rgba(130,62,28,0.28)' : 'rgba(215,228,240,0.14)');
+    sg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(sx - 2, 26, 4 + (i % 3), len);
+  }
+
+  // Subtle salt-spray & micro-roughness grain
+  for (let i = 0; i < 1400; i++) {
+    const x = (i * 197) % W, y = (i * 313) % H;
+    const v = (i % 2 === 0) ? 255 : 0;
+    ctx.fillStyle = `rgba(${v},${v},${v},0.025)`;
+    ctx.fillRect(x, y, 2, 2);
+    rctx.fillStyle = `rgba(${v},${v},${v},0.06)`;
+    rctx.fillRect(x, y, 3, 3);
+  }
+
+  // White draft marks & Plimsoll circle near lower midship
+  ctx.strokeStyle = 'rgba(240,246,252,0.72)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(W * 0.5, H * 0.78, 12, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(W * 0.5 - 20, H * 0.78);
+  ctx.lineTo(W * 0.5 + 20, H * 0.78);
+  ctx.stroke();
+
+  const res = {
+    map: toTex(cMap, { srgb: true, repeat: [2, 1] }),
+    bumpMap: toTex(cBump, { srgb: false, repeat: [2, 1] }),
+    roughnessMap: toTex(cRough, { srgb: false, repeat: [2, 1] }),
+  };
+  texCache.set(key, res);
+  return res;
+}
+
+// ============================================================================
+// 2. ANTI-FOULING LOWER HULL (Wet Glossy Marine Oxide Red)
+// ============================================================================
+export function getAntiFoulingTextures() {
+  if (texCache.has('antifoul')) return texCache.get('antifoul');
+  const W = 256, H = 256;
+  const c = makeCanvas(W, H), ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0.0, '#eaeef4'); // crisp white boot-top stripe
+  g.addColorStop(0.09, '#eaeef4');
+  g.addColorStop(0.11, '#9b241d');
+  g.addColorStop(0.6, '#7f1a14');
+  g.addColorStop(1.0, '#4f100c');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // Waterline salt line & hull plate lines
+  ctx.fillStyle = 'rgba(220,235,240,0.14)';
+  ctx.fillRect(0, H * 0.11, W, 10);
+  ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+  for (let y = 32; y < H; y += 44) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  const map = toTex(c, { srgb: true, repeat: [2, 1] });
+  texCache.set('antifoul', map);
+  return map;
+}
+
+// ============================================================================
+// 3. SUPERSTRUCTURE & CABIN WINDOWS (Painted Steel + Warm Glowing Emissive)
+// ============================================================================
+export function getCabinWallTextures(isFerry = false) {
+  const key = isFerry ? 'cabin_ferry' : 'cabin_std';
+  if (texCache.has(key)) return texCache.get(key);
+
+  const W = 512, H = 256;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
+  const cBump = makeCanvas(W, H), bctx = cBump.getContext('2d');
+
+  // Clean marine white superstructure with subtle panel seams
+  ctx.fillStyle = '#e7edf3';
+  ctx.fillRect(0, 0, W, H);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, W, H);
+  bctx.fillStyle = '#888888';
+  bctx.fillRect(0, 0, W, H);
+
+  // Horizontal deck overhang shadow bands
+  const decks = isFerry ? 3 : 2;
+  const dh = H / decks;
+  for (let d = 0; d < decks; d++) {
+    const y0 = d * dh;
+    const sg = ctx.createLinearGradient(0, y0, 0, y0 + 18);
+    sg.addColorStop(0, 'rgba(20,34,54,0.28)');
+    sg.addColorStop(1, 'rgba(20,34,54,0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(0, y0, W, 18);
+
+    // Subtle deck trim line
+    ctx.fillStyle = isFerry ? '#2563a8' : '#b7c5d4';
+    ctx.fillRect(0, y0 + dh - 6, W, 4);
+
+    // Marine windows with frames & warm interior lights
+    const count = isFerry ? 10 : 6;
+    const step = W / count;
+    for (let i = 0; i < count; i++) {
+      const wx = i * step + step * 0.18;
+      const wy = y0 + dh * 0.28;
+      const ww = step * (isFerry ? 0.66 : 0.52);
+      const wh = dh * (isFerry ? 0.42 : 0.36);
+
+      // Recessed dark steel frame
+      ctx.fillStyle = '#2d3c4e';
+      ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+      bctx.fillStyle = '#383838';
+      bctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+
+      // Dark marine tinted glass
+      const lit = ((i * 7 + d * 13) % 5) !== 0;
+      const wg = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+      if (lit) {
+        wg.addColorStop(0, '#3a4b5c');
+        wg.addColorStop(0.55, '#6a5b42');
+        wg.addColorStop(1, '#d8a65a');
+      } else {
+        wg.addColorStop(0, '#101d2c');
+        wg.addColorStop(1, '#1d3147');
+      }
+      ctx.fillStyle = wg;
+      ctx.fillRect(wx, wy, ww, wh);
+
+      // Glass mullion bar
+      ctx.fillStyle = '#223142';
+      ctx.fillRect(wx + ww * 0.5 - 1, wy, 2, wh);
+
+      // Emissive warm cabin glow
+      if (lit) {
+        const eg = ectx.createLinearGradient(wx, wy, wx, wy + wh);
+        eg.addColorStop(0, '#9a6828');
+        eg.addColorStop(0.5, '#ffbe62');
+        eg.addColorStop(1, '#ffdc98');
+        ectx.fillStyle = eg;
+        ectx.fillRect(wx + 1, wy + 1, ww - 2, wh - 2);
+        ectx.fillStyle = '#000000';
+        ectx.fillRect(wx + ww * 0.5 - 1, wy, 2, wh);
+      }
+    }
+  }
+
+  const res = {
+    map: toTex(cMap, { srgb: true }),
+    emissiveMap: toTex(cEm, { srgb: true }),
+    bumpMap: toTex(cBump, { srgb: false }),
+  };
+  texCache.set(key, res);
+  return res;
+}
+
+// ============================================================================
+// 4. PANORAMIC BRIDGE GLASS (Tinted Reflective + Glowing Instrument Console)
+// ============================================================================
+export function getBridgeGlassTextures() {
+  if (texCache.has('bridge_glass')) return texCache.get('bridge_glass');
+  const W = 512, H = 128;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
+
+  ctx.fillStyle = '#0b1826';
+  ctx.fillRect(0, 0, W, H);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, W, H);
+
+  const panes = 7;
+  const pw = W / panes;
+  for (let i = 0; i < panes; i++) {
+    const x = i * pw;
+    // Glossy dark marine glass gradient
+    const g = ctx.createLinearGradient(x, 0, x, H);
+    g.addColorStop(0, '#102235');
+    g.addColorStop(0.45, '#1d3852');
+    g.addColorStop(1, '#09131e');
+    ctx.fillStyle = g;
+    ctx.fillRect(x + 4, 8, pw - 8, H - 16);
+
+    // Subtle interior warm console & radar green glow
+    const eg = ectx.createLinearGradient(x, H * 0.3, x, H);
+    eg.addColorStop(0, '#442b10');
+    eg.addColorStop(0.7, '#d99846');
+    eg.addColorStop(1, '#ffcf7d');
+    ectx.fillStyle = eg;
+    ectx.fillRect(x + 6, 12, pw - 12, H - 24);
+
+    // Steel window mullion
+    ctx.fillStyle = '#d8e0e8';
+    ctx.fillRect(x, 0, 5, H);
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(x, 0, 5, H);
+
+    // Windshield wiper blade!
+    ctx.strokeStyle = '#111922';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x + pw * 0.5, 10);
+    ctx.lineTo(x + pw * 0.42, H * 0.65);
+    ctx.stroke();
+  }
+  // Top & bottom window frames
+  ctx.fillStyle = '#dde4ec';
+  ctx.fillRect(0, 0, W, 9);
+  ctx.fillRect(0, H - 9, W, 9);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, W, 9);
+  ectx.fillRect(0, H - 9, W, 9);
+
+  const res = {
+    map: toTex(cMap, { srgb: true }),
+    emissiveMap: toTex(cEm, { srgb: true }),
+  };
+  texCache.set('bridge_glass', res);
+  return res;
+}
+
+// ============================================================================
+// 5. MARINE DECK TEXTURES (Teak Wood, Anti-Slip Steel, Offshore Helideck)
+// ============================================================================
+export function getDeckTextures(type = 'wood') {
+  const key = 'deck_' + type;
+  if (texCache.has(key)) return texCache.get(key);
+
+  const W = 512, H = 512;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  const cBump = makeCanvas(W, H), bctx = cBump.getContext('2d');
+
+  if (type === 'wood') {
+    // Rich weathered marine teak decking with dark caulked plank lines
+    ctx.fillStyle = '#8b5e36';
+    ctx.fillRect(0, 0, W, H);
+    bctx.fillStyle = '#888888';
+    bctx.fillRect(0, 0, W, H);
+    const planks = 24;
+    const pw = W / planks;
+    for (let i = 0; i < planks; i++) {
+      const tone = ((i * 19) % 15) - 7;
+      ctx.fillStyle = `rgb(${144 + tone * 2}, ${98 + tone * 2}, ${58 + tone})`;
+      ctx.fillRect(i * pw + 1.5, 0, pw - 2.5, H);
+      // Dark caulking line
+      ctx.fillStyle = '#2c1c0f';
+      ctx.fillRect(i * pw, 0, 1.8, H);
+      bctx.fillStyle = '#383838';
+      bctx.fillRect(i * pw, 0, 2, H);
+      // Butt joints
+      for (let j = 0; j < 4; j++) {
+        const jy = ((i * 97 + j * 131) % H);
+        ctx.fillStyle = '#352214';
+        ctx.fillRect(i * pw, jy, pw, 1.5);
+      }
+    }
+    const res = {
+      map: toTex(cMap, { srgb: true, repeat: [2, 3] }),
+      bumpMap: toTex(cBump, { srgb: false, repeat: [2, 3] }),
+    };
+    texCache.set(key, res);
+    return res;
+  }
+
+  if (type === 'helideck') {
+    ctx.fillStyle = '#1d6945';
+    ctx.fillRect(0, 0, W, H);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, W, H);
+    // Non-slip grid lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    for (let i = 0; i < W; i += 32) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(W, i); ctx.stroke();
+    }
+    // White perimeter ring
+    ctx.strokeStyle = '#f2f6fa';
+    ctx.lineWidth = 14;
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, W * 0.43, 0, Math.PI * 2); ctx.stroke();
+    // Yellow Touchdown / Positioning Circle (TD/PM)
+    ctx.strokeStyle = '#f5c22c';
+    ctx.lineWidth = 22;
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, W * 0.30, 0, Math.PI * 2); ctx.stroke();
+    // Bold crisp white H
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(W * 0.37, H * 0.28, W * 0.06, H * 0.44);
+    ctx.fillRect(W * 0.57, H * 0.28, W * 0.06, H * 0.44);
+    ctx.fillRect(W * 0.37, H * 0.47, W * 0.26, H * 0.06);
+    // Stencil markings
+    ctx.fillStyle = '#f4f8fc';
+    ctx.font = 'bold 34px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('12.8t', W * 0.5, H * 0.17);
+    ctx.fillText('22', W * 0.5, H * 0.87);
+
+    const res = {
+      map: toTex(cMap, { srgb: true, repeat: [1, 1] }),
+      bumpMap: toTex(cBump, { srgb: false, repeat: [1, 1] }),
+    };
+    texCache.set(key, res);
+    return res;
+  }
+
+  // Anti-slip marine deck coating (steel_red / steel_green / steel_gray)
+  const baseCol = type === 'steel_red' ? '#7a2c24'
+    : type === 'steel_green' ? '#1e5b47'
+    : type === 'steel_blue' ? '#2c465f'
+    : '#435160';
+  ctx.fillStyle = baseCol;
+  ctx.fillRect(0, 0, W, H);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, W, H);
+
+  // Subtle steel plate grid + anti-slip grain
+  ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < W; i += 64) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(W, i); ctx.stroke();
+    bctx.strokeStyle = '#606060';
+    bctx.beginPath(); bctx.moveTo(i, 0); bctx.lineTo(i, H); bctx.stroke();
+    bctx.beginPath(); bctx.moveTo(0, i); bctx.lineTo(W, i); bctx.stroke();
+  }
+  // Safety yellow walkway borders
+  ctx.fillStyle = 'rgba(235,190,45,0.65)';
+  ctx.fillRect(22, 0, 8, H);
+  ctx.fillRect(W - 30, 0, 8, H);
+
+  for (let i = 0; i < 1600; i++) {
+    const x = (i * 151) % W, y = (i * 277) % H;
+    ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.04)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  const res = {
+    map: toTex(cMap, { srgb: true, repeat: [2, 4] }),
+    bumpMap: toTex(cBump, { srgb: false, repeat: [2, 4] }),
+  };
+  texCache.set(key, res);
+  return res;
+}
+
+// ============================================================================
+// 6. CORRUGATED SHIPPING CONTAINERS (Realistic Ribs + Maritime Lines!)
+// ============================================================================
+const CONTAINER_LINES = [
+  { name: 'CMA CGM', bg: '#163560', fg: '#ffffff', stripe: '#d92b3a' },
+  { name: 'MAERSK',  bg: '#3f9bc9', fg: '#ffffff', stripe: '#ffffff' },
+  { name: 'MSC',     bg: '#d49a1e', fg: '#141920', stripe: '#1a2028' },
+  { name: 'HAPAG',   bg: '#d9621c', fg: '#ffffff', stripe: '#1b345c' },
+  { name: 'EVERGREEN', bg: '#1d6f44', fg: '#ffffff', stripe: '#ffffff' },
+  { name: 'COSCO',   bg: '#b02828', fg: '#ffffff', stripe: '#f2f4f8' },
+  { name: 'ONE',     bg: '#bf266c', fg: '#ffffff', stripe: '#ffffff' },
+];
+
+export function getContainerTextures(idx = 0) {
+  const line = CONTAINER_LINES[Math.abs(idx) % CONTAINER_LINES.length];
+  const key = 'cont_' + line.name;
+  if (texCache.has(key)) return texCache.get(key);
+
+  const W = 256, H = 128;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  const cBump = makeCanvas(W, H), bctx = cBump.getContext('2d');
+
+  ctx.fillStyle = line.bg;
+  ctx.fillRect(0, 0, W, H);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, W, H);
+
+  // Corrugated vertical steel ribs!
+  for (let x = 8; x < W - 8; x += 8) {
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(x, 8, 3, H - 16);
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.fillRect(x + 3, 8, 2, H - 16);
+    bctx.fillStyle = '#404040';
+    bctx.fillRect(x, 8, 3, H - 16);
+    bctx.fillStyle = '#c8c8c8';
+    bctx.fillRect(x + 3, 8, 3, H - 16);
+  }
+  // Top & bottom frame rails + corner castings
+  ctx.fillStyle = 'rgba(0,0,0,0.26)';
+  ctx.fillRect(0, 0, W, 8);
+  ctx.fillRect(0, H - 8, W, 8);
+  ctx.fillRect(0, 0, 8, H);
+  ctx.fillRect(W - 8, 0, 8, H);
+
+  // Accent stripe + Shipping line branding
+  ctx.fillStyle = line.stripe;
+  ctx.fillRect(14, H - 22, W - 28, 5);
+  ctx.fillStyle = line.fg;
+  ctx.font = 'bold 26px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(line.name, W * 0.5, H * 0.48);
+
+  const res = {
+    map: toTex(cMap, { srgb: true }),
+    bumpMap: toTex(cBump, { srgb: false }),
+  };
+  texCache.set(key, res);
+  return res;
+}
+
+export function getContainerLineCount() {
+  return CONTAINER_LINES.length;
+}
+
+// ============================================================================
+// 7. LIVE PAINTED SHIP NAMEPLATE TEXTURE (Stern Transom & Bow Cheeks!)
+// ============================================================================
+export function createNameplateTexture(name = 'CAP NOIR', bgHex = '#1c3352', fgHex = '#f7f3e6') {
+  const W = 512, H = 96;
+  const c = makeCanvas(W, H), ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  if (bgHex && bgHex !== 'transparent') {
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(4, 4, W - 8, H - 8);
+  }
+
+  const label = (name || 'CAP NOIR').toUpperCase().slice(0, 22);
+  let fontSize = 52;
+  ctx.font = `800 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
+  while (ctx.measureText(label).width > W - 36 && fontSize > 22) {
+    fontSize -= 2;
+    ctx.font = `800 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,0.65)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 2;
+  ctx.fillStyle = fgHex;
+  ctx.fillText(label, W * 0.5, H * 0.52);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// ============================================================================
+// 8. HARBOR CONCRETE QUAY & LIGHTHOUSE MASONRY TEXTURES
+// ============================================================================
+export function getConcreteQuayTextures() {
+  if (texCache.has('quay_concrete')) return texCache.get('quay_concrete');
+  const W = 512, H = 512;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  const cBump = makeCanvas(W, H), bctx = cBump.getContext('2d');
+
+  ctx.fillStyle = '#5c646e';
+  ctx.fillRect(0, 0, W, H);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, W, H);
+
+  // Concrete slabs + weathered speckles
+  for (let y = 0; y < H; y += 64) {
+    for (let x = 0; x < W; x += 64) {
+      const v = ((x * 7 + y * 13) % 15) - 7;
+      ctx.fillStyle = `rgb(${92 + v}, ${100 + v}, ${110 + v})`;
+      ctx.fillRect(x + 1, y + 1, 62, 62);
+      ctx.strokeStyle = 'rgba(20,25,30,0.35)';
+      ctx.strokeRect(x + 0.5, y + 0.5, 63, 63);
+      bctx.strokeStyle = '#505050';
+      bctx.strokeRect(x + 0.5, y + 0.5, 63, 63);
+    }
+  }
+  for (let i = 0; i < 2600; i++) {
+    const x = (i * 193) % W, y = (i * 271) % H;
+    ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.055)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+  // Yellow-black hazard safety border at quay edge
+  ctx.fillStyle = '#e6b822';
+  ctx.fillRect(0, 0, W, 22);
+  ctx.fillStyle = '#1b2026';
+  for (let x = -24; x < W + 24; x += 36) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0); ctx.lineTo(x + 18, 0);
+    ctx.lineTo(x + 4, 22); ctx.lineTo(x - 14, 22);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const res = {
+    map: toTex(cMap, { srgb: true, repeat: [6, 6] }),
+    bumpMap: toTex(cBump, { srgb: false, repeat: [6, 6] }),
+  };
+  texCache.set('quay_concrete', res);
+  return res;
+}
+
+export function getLighthouseTextures() {
+  if (texCache.has('lighthouse')) return texCache.get('lighthouse');
+  const W = 256, H = 512;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
+
+  // Classic crisp red-and-white maritime lighthouse bands
+  const bands = 6;
+  const bh = H / bands;
+  for (let i = 0; i < bands; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#c82d26' : '#eef2f6';
+    ctx.fillRect(0, i * bh, W, bh);
+  }
+  // Masonry weathering lines
+  ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+  for (let y = 0; y < H; y += 16) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  // Small glowing tower windows
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, W, H);
+  for (let i = 1; i < bands; i++) {
+    const wy = i * bh - bh * 0.52;
+    const wx = ((i * 96) % (W - 36)) + 16;
+    ctx.fillStyle = '#202830';
+    ctx.fillRect(wx - 2, wy - 2, 16, 24);
+    ctx.fillStyle = '#ffcf72';
+    ctx.fillRect(wx, wy, 12, 20);
+    ectx.fillStyle = '#ffbe4c';
+    ectx.fillRect(wx, wy, 12, 20);
+  }
+
+  const res = {
+    map: toTex(cMap, { srgb: true }),
+    emissiveMap: toTex(cEm, { srgb: true }),
+  };
+  texCache.set('lighthouse', res);
+  return res;
+}
+
+export function getWarehouseTextures() {
+  if (texCache.has('warehouse')) return texCache.get('warehouse');
+  const W = 512, H = 256;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  const cEm = makeCanvas(W, H), ectx = cEm.getContext('2d');
+
+  ctx.fillStyle = '#475566';
+  ctx.fillRect(0, 0, W, H);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, W, H);
+
+  // Corrugated steel cladding
+  for (let x = 0; x < W; x += 6) {
+    ctx.fillStyle = x % 12 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+    ctx.fillRect(x, 0, 3, H);
+  }
+  // Upper fascia band
+  ctx.fillStyle = '#1f3a5c';
+  ctx.fillRect(0, 0, W, 38);
+  ctx.fillStyle = '#e09a2b';
+  ctx.fillRect(0, 38, W, 6);
+
+  // Glowing upper clerestory office windows + illuminated cargo bays
+  for (let i = 0; i < 6; i++) {
+    const x = 18 + i * 82;
+    // Upper strip window
+    ctx.fillStyle = '#ffd584';
+    ctx.fillRect(x, 62, 62, 24);
+    ectx.fillStyle = '#ffbe55';
+    ectx.fillRect(x, 62, 62, 24);
+    // Loading bay door
+    ctx.fillStyle = '#252e3a';
+    ctx.fillRect(x + 4, 130, 54, 126);
+    if (i % 2 === 0) {
+      // Open lit bay!
+      const bg = ctx.createLinearGradient(0, 145, 0, 256);
+      bg.addColorStop(0, '#ffe2a0');
+      bg.addColorStop(1, '#9e6c2a');
+      ctx.fillStyle = bg;
+      ctx.fillRect(x + 8, 148, 46, 108);
+      ectx.fillStyle = '#e8a848';
+      ectx.fillRect(x + 8, 148, 46, 108);
+    }
+  }
+
+  const res = {
+    map: toTex(cMap, { srgb: true, repeat: [2, 1] }),
+    emissiveMap: toTex(cEm, { srgb: true, repeat: [2, 1] }),
+  };
+  texCache.set('warehouse', res);
+  return res;
+}
+
+// ============================================================================
+// 9. HDR-STYLE PROCEDURAL PMREM ENVIRONMENT MAP (IBL FOR REALISTIC REFLECTIONS!)
+// ============================================================================
+export function createSkyEnvMap(renderer, mode = 0) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+
+  const W = 512, H = 256;
+  const c = makeCanvas(W, H), ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+
+  if (mode === 1) {
+    // ☀️ JOUR — Mediterranean Bright Daylight Sky + Turquoise Sea Reflection
+    g.addColorStop(0.00, '#1e5ea8');
+    g.addColorStop(0.32, '#5aa2e0');
+    g.addColorStop(0.49, '#cfe9fb');
+    g.addColorStop(0.51, '#1e5578');
+    g.addColorStop(0.75, '#0f3450');
+    g.addColorStop(1.00, '#071b2d');
+  } else if (mode === 2) {
+    // 🌙 NUIT — Dramatic Stormy Cinema Night (uncode.ia 6/6)
+    g.addColorStop(0.00, '#040912');
+    g.addColorStop(0.36, '#0b1829');
+    g.addColorStop(0.49, '#193247');
+    g.addColorStop(0.51, '#081822');
+    g.addColorStop(1.00, '#02060b');
+  } else {
+    // 🌅 SOIR — Golden Hour Sunset (Warm Amber Horizon + Deep Indigo Zenith!)
+    g.addColorStop(0.00, '#102242');
+    g.addColorStop(0.28, '#324872');
+    g.addColorStop(0.43, '#b86848');
+    g.addColorStop(0.49, '#ffb96a');
+    g.addColorStop(0.51, '#26384f');
+    g.addColorStop(0.72, '#102336');
+    g.addColorStop(1.00, '#07101c');
+  }
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // Add bright sun/moon specular hotspot so PBR metallic & glass surfaces catch real glints!
+  const sx = mode === 1 ? W * 0.32 : W * 0.72;
+  const sy = mode === 1 ? H * 0.24 : mode === 2 ? H * 0.30 : H * 0.44;
+  const sr = mode === 2 ? 32 : 58;
+  const sg = ctx.createRadialGradient(sx, sy, 2, sx, sy, sr);
+  if (mode === 2) {
+    sg.addColorStop(0, 'rgba(180,220,255,0.9)');
+    sg.addColorStop(0.4, 'rgba(90,140,195,0.35)');
+    sg.addColorStop(1, 'rgba(0,0,0,0)');
+  } else if (mode === 1) {
+    sg.addColorStop(0, 'rgba(255,255,245,1)');
+    sg.addColorStop(0.35, 'rgba(255,245,215,0.65)');
+    sg.addColorStop(1, 'rgba(255,245,215,0)');
+  } else {
+    sg.addColorStop(0, 'rgba(255,242,200,1)');
+    sg.addColorStop(0.3, 'rgba(255,170,82,0.75)');
+    sg.addColorStop(1, 'rgba(255,130,50,0)');
+  }
+  ctx.fillStyle = sg;
+  ctx.fillRect(0, 0, W, H);
+
+  const equirect = new THREE.CanvasTexture(c);
+  equirect.mapping = THREE.EquirectangularReflectionMapping;
+  equirect.colorSpace = THREE.SRGBColorSpace;
+  const rt = pmrem.fromEquirectangular(equirect);
+  equirect.dispose();
+  pmrem.dispose();
+  return rt.texture;
+}
+
+// ============================================================================
+// 10. SOFT GLOW SPRITE TEXTURE (For Realistic Light Halos & Spray Particles!)
+// ============================================================================
+export function getGlowSpriteTexture() {
+  if (texCache.has('glow_sprite')) return texCache.get('glow_sprite');
+  const S = 128;
+  const c = makeCanvas(S, S), ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(S / 2, S / 2, 1, S / 2, S / 2, S / 2);
+  g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+  g.addColorStop(0.18, 'rgba(255,255,255,0.75)');
+  g.addColorStop(0.48, 'rgba(255,255,255,0.22)');
+  g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  texCache.set('glow_sprite', t);
+  return t;
+}

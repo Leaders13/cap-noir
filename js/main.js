@@ -1,6 +1,8 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
+import './engine3d.js?v=9';
+
 (() => {
   'use strict';
 
@@ -559,10 +561,14 @@
       sw.onclick = () => {
         selectedLiveryId = liv.id;
         livRow.querySelectorAll('.livery-swatch').forEach((el, i) => el.classList.toggle('active', D.SHIP_LIVERIES[i].id === selectedLiveryId));
-        engine3d.setShowroomShip(sc, selectedLiveryId);
+        engine3d.setShowroomShip(sc, selectedLiveryId, $('sr-name-input').value || defaultName);
       };
       livRow.appendChild(sw);
     }
+
+    $('sr-name-input').oninput = () => {
+      engine3d.setShowroomName($('sr-name-input').value || defaultName);
+    };
 
     const buyBtn = $('btn-sr-buy');
     buyBtn.disabled = !canBuy;
@@ -570,7 +576,7 @@
       ? `⚓ BAPTISER & LANCER À ${port.name.split('·')[0].trim().toUpperCase()} (${fmtEuro(sc.price)})`
       : `Manque ${fmtEuro(sc.price - company.cash)} (Aperçu 3D libre)`;
 
-    engine3d.setShowroomShip(sc, selectedLiveryId);
+    engine3d.setShowroomShip(sc, selectedLiveryId, $('sr-name-input').value || defaultName);
   }
 
   function open3DShowroom(classIdx) {
@@ -586,7 +592,7 @@
     $('debrief-modal').classList.remove('open');
 
     engine3d.stage = 6;
-    engine3d.startShowroom({ shipClass: sc, liveryId: selectedLiveryId });
+    engine3d.startShowroom({ shipClass: sc, liveryId: selectedLiveryId, shipName: sc.defaultShipName });
     syncLightingButtons();
     renderShowroomPanel();
   }
