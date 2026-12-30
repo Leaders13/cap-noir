@@ -11,8 +11,8 @@ import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
 import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=20';
-import { createShip3D } from './shipbuilder3d.js?v=20';
-import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=20';
+import { createShip3D } from './shipbuilder3d.js?v=21';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=21';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -220,7 +220,11 @@ class MaritimeEngine3D {
     this.particles = [];
     this.smokeParticles = [];
     this.tugAssistActive = false;
+    this.tugOrder = 'auto'; // 'auto' | 'push_quay' | 'pull_off' | 'brake'
+    this.tugWorld = { x: 0, z: 0, yaw: 0, init: false };
     this.tugMesh = null;
+    this.trafficAI = { x: -115, z: -64, yaw: -Math.PI * 0.5, speed: 3.4, dir: 1, mode: 'cruise', signalCd: 0 };
+    this.pilotAI = { x: 18, z: -102, yaw: 0 };
 
     this._initThree();
     this._initSky();
@@ -1038,12 +1042,27 @@ class MaritimeEngine3D {
     this.particles = [];
     this.smokeParticles = [];
     this.tugAssistActive = false;
+    this.tugOrder = 'auto';
+    this.tugWorld = { x: 0, z: 0, yaw: 0, init: false };
     if (this.tugMesh) this.tugMesh.visible = false;
     this.shake = 0;
     this.invuln = 0;
     this.sessionStats = { elapsed: 0, thrusterSec: 0, maxImpactCmS: 0 };
 
     const hx = 0, hz = -165;
+    // Initialize RIPAM-compliant outer roadstead traffic (eastbound or westbound crossing outside channel!)
+    const startFromWest = Math.random() < 0.55;
+    this.trafficAI = {
+      x: startFromWest ? -115 : 115,
+      z: startFromWest ? -64 : -54, // world Z outside harbor entrance (-120)
+      yaw: startFromWest ? -Math.PI * 0.5 : Math.PI * 0.5, // ship bow is -Z => -PI/2 faces +X (East), +PI/2 faces -X (West)
+      speed: 3.3,
+      dir: startFromWest ? 1 : -1,
+      mode: 'cruise',
+      signalCd: 0,
+    };
+    // Pilot launch strictly holds its STARBOARD side of the narrow approach channel (RIPAM Rule 9!)
+    this.pilotAI = { x: hx + 18, z: hz + 66, yaw: Math.PI };
     const portId = (port && port.id) || 'marseille';
     const layout = getPortLayoutConfig(portId);
     const isEast = layout.berthSide === 'east';
@@ -1155,16 +1174,29 @@ class MaritimeEngine3D {
   callAssistTug() {
     if (this.showroomMode || !this.active || this.boat.moored) return false;
     if (!this.tugMesh) {
-      this.tugMesh = createShip3D({ id: 'tug', length: 10.5, beam: 4.4 }, '#c2410c', 'REMORQUEUR', { isAI: true });
+      this.tugMesh = createShip3D({ id: 'tug', length: 10.5, beam: 4.4 }, '#c2410c', 'REMORQUEUR', { isAI: true, isTowing: true });
       this.scene.add(this.tugMesh);
     }
     this.tugAssistActive = true;
+    this.tugOrder = 'auto';
+    this.tugWorld.init = false;
     this.tugMesh.visible = true;
     if (this.tugMesh.userData && this.tugMesh.userData.updateLighting) {
       this.tugMesh.userData.updateLighting(this.lightingMode);
     }
-    if (window.CAP_AUDIO) window.CAP_AUDIO.playHorn(185, 0.9);
+    if (window.CAP_AUDIO) window.CAP_AUDIO.playRipamSignal(1, 185);
     return true;
+  }
+
+  setTugOrder(order) {
+    if (!this.tugAssistActive) return;
+    const valid = ['auto', 'push_quay', 'pull_off', 'brake'];
+    if (!valid.includes(order)) return;
+    this.tugOrder = order;
+    if (window.CAP_AUDIO) {
+      const blasts = order === 'brake' ? 3 : (order === 'pull_off' ? 2 : 1);
+      window.CAP_AUDIO.playRipamSignal(blasts, 195);
+    }
   }
 
   stopSession() {
@@ -1321,38 +1353,78 @@ class MaritimeEngine3D {
 
       b.r += (rudderTorque + twinTorque + thrusterYawTorque - b.r * 2.15) * dt;
 
-      // 3D Harbor Assist Tugboat gentle guidance & wind-cancellation!
+      // 3D Harbor Assist Tugboat — REAL Active 4-Order ASD Traction & Docking Assist!
       if (this.tugAssistActive) {
+        const order = this.tugOrder || 'auto';
+        const isEast = this.harbor.berthSide === 'east';
+        const toQuayWorldX = isEast ? 1 : -1;
+        const quaySideLocal = toQuayWorldX * rx >= 0 ? 1 : -1;
+        const tugPower = Math.max(1.35, 2.55 / Math.pow(sc.mass, 0.25));
         const toBerthX = this.harbor.berthX - b.x;
         const toBerthZ = this.harbor.berthZ - b.z;
-        // Cancel crosswind drift and gently help lateral alignment inside the basin
-        b.v -= windLateral * 0.85 * dt;
-        const inBasin = b.z < this.harbor.z + 55;
-        if (inBasin) {
-          const latErr = toBerthX * rx + toBerthZ * rz;
-          b.v += Math.max(-0.95, Math.min(0.95, latErr * 0.08)) * dt;
-          // Gently align hull parallel to quay (yaw -> 0 or PI)
+        const distBerth = Math.hypot(toBerthX, toBerthZ);
+
+        // Always neutralize 92% of crosswind drift when tug is made fast!
+        b.v -= windLateral * 0.92 * dt;
+
+        if (order === 'push_quay') {
+          // Strong direct lateral push/pull TOWARD the active quay + keep parallel to berth!
+          b.v += quaySideLocal * tugPower * 1.45 * dt;
           let yawErr = ((b.yaw % Math.PI) + Math.PI) % Math.PI;
           if (yawErr > Math.PI * 0.5) yawErr -= Math.PI;
-          b.r += (-yawErr * 0.42 - b.r * 0.65) * dt;
-          // Gently brake excess speed when approaching the green berth
-          if (Math.hypot(toBerthX, toBerthZ) < 38 && Math.abs(b.u) > 1.5) {
-            b.u *= Math.max(0.75, 1 - dt * 0.55);
+          b.r += (-yawErr * 0.65 - b.r * 0.75) * dt;
+        } else if (order === 'pull_off') {
+          // Strong direct lateral pull OFFSHORE away from the quay wall!
+          b.v -= quaySideLocal * tugPower * 1.55 * dt;
+          b.r *= Math.max(0.7, 1 - dt * 0.8);
+        } else if (order === 'brake') {
+          // Heavy check-towing braking astern to kill forward/aft headway cleanly!
+          const brakeF = tugPower * 1.65;
+          if (Math.abs(b.u) > 0.08) {
+            b.u -= Math.sign(b.u) * Math.min(Math.abs(b.u), brakeF * dt);
+          } else {
+            b.u *= 0.85;
+          }
+          b.v *= Math.max(0.65, 1 - dt * 1.4);
+          b.r *= Math.max(0.65, 1 - dt * 1.6);
+        } else {
+          // 'auto' — Smart Harbor Pilot Tug Assistance (Channel Centering -> Active Berth Pull -> Soft Stop!)
+          const inBasin = b.z < this.harbor.z + 52;
+          if (!inBasin) {
+            const chErrX = (this.harbor.x - b.x);
+            const latChErr = chErrX * rx;
+            b.v += Math.max(-tugPower, Math.min(tugPower, latChErr * 0.14)) * dt;
+            const targetYaw = Math.max(-0.35, Math.min(0.35, -chErrX * 0.012));
+            const yErr = targetYaw - b.yaw;
+            b.r += (yErr * 0.55 - b.r * 0.65) * dt;
+            if (b.u > 3.2) b.u -= (b.u - 3.2) * Math.min(1, dt * 0.75);
+          } else {
+            const latErr = toBerthX * rx + toBerthZ * rz;
+            b.v += Math.max(-tugPower * 1.25, Math.min(tugPower * 1.25, latErr * 0.34)) * dt;
+            let yawErr = ((b.yaw % Math.PI) + Math.PI) % Math.PI;
+            if (yawErr > Math.PI * 0.5) yawErr -= Math.PI;
+            b.r += (-yawErr * 0.85 - b.r * 0.90) * dt;
+            const fwdErr = toBerthX * fx + toBerthZ * fz;
+            if (distBerth < 44) {
+              const desiredU = Math.max(-1.0, Math.min(1.4, fwdErr * 0.10));
+              b.u += (desiredU - b.u) * Math.min(1, dt * 1.15);
+            } else if (Math.abs(b.u) > 2.2) {
+              b.u *= Math.max(0.75, 1 - dt * 0.85);
+            }
           }
         }
-        // Emit churning tugboat prop-wash alongside outer flank!
-        const pushSide = this.harbor.berthSide === 'east' ? -1 : 1;
-        if (Math.random() < dt * 28) {
-          const tx = b.x + rx * pushSide * (sc.beam * 0.5 + 4.4) + fx * (sc.length * 0.12);
-          const tz = b.z + rz * pushSide * (sc.beam * 0.5 + 4.4) + fz * (sc.length * 0.12);
+
+        // Emit vigorous white ASD thruster wash foam behind the working tugboat!
+        if (this.tugWorld.init && Math.random() < dt * (order === 'auto' ? 32 : 48)) {
+          const tfx = -Math.sin(this.tugWorld.yaw), tfz = -Math.cos(this.tugWorld.yaw);
           this.particles.push({
-            x: tx + rx * pushSide * 4.5,
+            x: this.tugWorld.x - tfx * 4.2 + (Math.random() - 0.5) * 1.2,
             y: b.y + 0.18,
-            z: tz + rz * pushSide * 4.5,
-            vx: rx * pushSide * (3.8 + Math.random() * 2.4) + fx * (Math.random() - 0.5),
-            vy: 0.20 + Math.random() * 0.28,
-            vz: rz * pushSide * (3.8 + Math.random() * 2.4) + fz * (Math.random() - 0.5),
-            life: 0, maxLife: 0.55 + Math.random() * 0.25, isWash: true,
+            z: this.tugWorld.z - tfz * 4.2 + (Math.random() - 0.5) * 1.2,
+            vx: -tfx * (4.8 + Math.random() * 2.8) + (Math.random() - 0.5) * 1.2,
+            vy: 0.22 + Math.random() * 0.30,
+            vz: -tfz * (4.8 + Math.random() * 2.8) + (Math.random() - 0.5) * 1.2,
+            life: 0, maxLife: 0.58 + Math.random() * 0.28, isWash: true,
           });
         }
       }
@@ -1464,6 +1536,9 @@ class MaritimeEngine3D {
       }
     }
 
+    // Step RIPAM-Compliant AI Traffic Vessel & Pilot Launch (COLREGs Rules 9, 15, 16, 17 & 34!)
+    this._stepRipamTraffic(dt);
+
     // 4-point Hydrodynamic Buoyancy
     const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw), rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw);
     const halfL = sc.length * 0.45, halfB = sc.beam * 0.45;
@@ -1488,10 +1563,126 @@ class MaritimeEngine3D {
     const thLoad = (Math.abs(b.throttlePort) + Math.abs(b.throttleStbd)) * 0.5;
     this._stepFunnelSmoke(dt, b.moored ? 0.12 : thLoad, engHealth);
 
-    // Update marine audio engine
+    // Update marine audio engine (rain sound strictly gated by port.hasRain!)
     if (window.CAP_AUDIO) {
-      const trLoad = Math.max(Math.abs(b.bowThruster), Math.abs(b.sternThruster));
-      window.CAP_AUDIO.update3D(thLoad, trLoad, sc.engineFreq, ws, this.stage, calm);
+      const trLoad = Math.max(Math.abs(b.bowThruster), Math.abs(b.sternThruster), this.tugAssistActive ? 0.45 : 0);
+      window.CAP_AUDIO.update3D(thLoad, trLoad, sc.engineFreq, ws, this.stage, calm, !!(port && port.hasRain));
+    }
+  }
+
+  // ==========================================================================
+  // RIPAM (COLREGs) AI TRAFFIC & PILOT LAUNCH CONTROLLER (Rules 9, 15, 16, 17, 34!)
+  // ==========================================================================
+  _stepRipamTraffic(dt) {
+    const b = this.boat;
+    const t = this.trafficAI;
+    if (t) {
+      t.signalCd = Math.max(0, (t.signalCd || 0) - dt);
+      const baseYaw = t.dir > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
+      const tfx = -Math.sin(t.yaw), tfz = -Math.cos(t.yaw);
+      const trx = Math.cos(t.yaw), trz = -Math.sin(t.yaw);
+      const pfx = -Math.sin(b.yaw), pfz = -Math.cos(b.yaw);
+      const prx = Math.cos(b.yaw), prz = -Math.sin(b.yaw);
+
+      const dx = b.x - t.x, dz = b.z - t.z;
+      const dist = Math.hypot(dx, dz);
+      // Player position in trafficShip's frame (+ahead, +starboard)
+      const pAheadOfT = dx * tfx + dz * tfz;
+      const pStbdOfT = dx * trx + dz * trz;
+      // TrafficShip position in player's frame (+ahead, +starboard)
+      const tAheadOfP = (-dx) * pfx + (-dz) * pfz;
+      const tStbdOfP = (-dx) * prx + (-dz) * prz;
+
+      let targetYaw = baseYaw;
+      let targetSpd = 3.3;
+
+      if (!b.moored && dist < 82) {
+        // RULE 15 (Crossing): If player is on trafficShip's STARBOARD bow -> TrafficShip MUST GIVE WAY to STARBOARD & slow down!
+        if (pAheadOfT > -8 && pStbdOfT > 2) {
+          targetYaw = baseYaw - 0.56;
+          targetSpd = dist < 52 ? 1.1 : 1.9;
+          if (t.mode !== 'give_way' && t.signalCd <= 0) {
+            t.mode = 'give_way';
+            t.signalCd = 14;
+            if (window.CAP_AUDIO) window.CAP_AUDIO.playRipamSignal(1, 108);
+            if (this.cb.onRipamEvent) {
+              this.cb.onRipamEvent({
+                rule: 'R15',
+                tone: 'green',
+                msg: '📻 RIPAM R15 : Cargo cède votre priorité tribord · 1 coup bref (vient sur tribord)',
+              });
+            }
+          }
+        } else if (tAheadOfP > 4 && tStbdOfP > 2 && dist < 68) {
+          // RULE 15/17: TrafficShip is on PLAYER'S STARBOARD -> TrafficShip is STAND-ON (Privilégié)!
+          if (t.mode !== 'stand_on_warn' && t.signalCd <= 0 && dist < 58 && b.u > 0.6) {
+            t.mode = 'stand_on_warn';
+            t.signalCd = 12;
+            if (window.CAP_AUDIO) window.CAP_AUDIO.playRipamSignal(5, 108);
+            if (this.cb.onRipamEvent) {
+              this.cb.onRipamEvent({
+                rule: 'R15/34',
+                tone: 'red',
+                msg: '⚠️ RIPAM R15/34 : Navire privilégié à votre TRIBORD ! Ralentissez (5 coups brefs)',
+              });
+            }
+          }
+          // Rule 17b: In-extremis avoidance if player still cuts across bow (<34m)
+          if (dist < 34) {
+            targetYaw = baseYaw - 0.62;
+            targetSpd = 0.4;
+          }
+        } else {
+          t.mode = 'cruise';
+        }
+      } else {
+        t.mode = 'cruise';
+        const laneZ = t.dir > 0 ? -64 : -54;
+        const zErr = laneZ - t.z;
+        targetYaw = baseYaw + (t.dir > 0 ? -1 : 1) * Math.max(-0.22, Math.min(0.22, zErr * 0.015));
+      }
+
+      let dy = targetYaw - t.yaw;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      t.yaw += Math.max(-0.42 * dt, Math.min(0.42 * dt, dy * 1.4 * dt));
+      t.speed += (targetSpd - t.speed) * Math.min(1, dt * 1.8);
+
+      const nfx = -Math.sin(t.yaw), nfz = -Math.cos(t.yaw);
+      t.x += nfx * t.speed * dt;
+      t.z += nfz * t.speed * dt;
+      t.z = Math.max(-92, Math.min(-26, t.z));
+      if (t.dir > 0 && t.x > 165) {
+        t.dir = -1; t.x = 160; t.z = -54; t.yaw = Math.PI * 0.5; t.mode = 'cruise';
+      } else if (t.dir < 0 && t.x < -165) {
+        t.dir = 1; t.x = -160; t.z = -64; t.yaw = -Math.PI * 0.5; t.mode = 'cruise';
+      }
+    }
+
+    // RULE 9 (Narrow Channel): Pilot Launch strictly keeps to its STARBOARD side of the channel & never cuts bow!
+    const pl = this.pilotAI;
+    if (pl) {
+      const targetX = this.harbor.x + 17.5;
+      const targetZ = Math.max(this.harbor.z + 48, Math.min(-34, b.z - 26));
+      let steerX = targetX - pl.x;
+      let steerZ = targetZ - pl.z;
+      const pdx = pl.x - b.x, pdz = pl.z - b.z;
+      const pDist = Math.hypot(pdx, pdz);
+      if (pDist < 22 && pDist > 0.1) {
+        steerX += (pdx / pDist) * (22 - pDist) * 1.5;
+        steerZ += (pdz / pDist) * (22 - pDist) * 1.5;
+      }
+      const sLen = Math.hypot(steerX, steerZ);
+      if (sLen > 0.8) {
+        const spd = Math.min(4.2, sLen * 0.35);
+        pl.x += (steerX / sLen) * spd * dt;
+        pl.z += (steerZ / sLen) * spd * dt;
+        const desiredYaw = Math.atan2(steerX, steerZ);
+        let dy = desiredYaw - pl.yaw;
+        while (dy > Math.PI) dy -= Math.PI * 2;
+        while (dy < -Math.PI) dy += Math.PI * 2;
+        pl.yaw += dy * Math.min(1, dt * 3.0);
+      }
     }
   }
 
@@ -1813,7 +2004,7 @@ class MaritimeEngine3D {
     this.smokePoints.geometry.attributes.position.needsUpdate = true;
     this.smokePoints.geometry.attributes.color.needsUpdate = true;
 
-    // 6c) Position & Scale 3D Harbor Assist Tugboat cleanly off bow-quarter with taut towline!
+    // 6c) Dynamically Position, Pivot & Scale Active 3D Harbor Assist Tugboat per Active VHF Order!
     const showTug = !this.showroomMode && this.tugAssistActive && !!this.tugMesh;
     if (this.tugMesh) this.tugMesh.visible = showTug;
     if (this.tugTowLine) this.tugTowLine.visible = showTug;
@@ -1822,42 +2013,106 @@ class MaritimeEngine3D {
       const vB = (this.currentShipMesh && this.currentShipMesh.userData.visualBeam) || sc.beam;
       const tugScale = Math.min(0.86, Math.max(0.54, vL / 26));
       this.tugMesh.scale.setScalar(tugScale);
-      const pushSide = this.harbor.berthSide === 'east' ? -1 : 1;
-      const sideDist = vB * 0.5 + 4.4 * tugScale + 3.6;
-      const fwdOff = vL * 0.22;
-      const tx = b.x + rx * pushSide * sideDist + fx * fwdOff;
-      const tz = b.z + rz * pushSide * sideDist + fz * fwdOff;
+
+      const isEast = this.harbor.berthSide === 'east';
+      const toQuayWorldX = isEast ? 1 : -1;
+      const quaySideLocal = toQuayWorldX * rx >= 0 ? 1 : -1;
+      const offSide = -quaySideLocal; // offshore flank away from quay wall
+      const order = this.tugOrder || 'auto';
+      const inBasin = b.z < this.harbor.z + 52;
+
+      let targetTx, targetTz, dirX, dirZ, showLine = true;
+      if (order === 'push_quay' || (order === 'auto' && inBasin)) {
+        // PUSHING against the offshore beam perpendicular to the ship toward the quay!
+        const contactDist = vB * 0.5 + 5.2 * tugScale + 0.6;
+        const fwdOff = vL * 0.14;
+        targetTx = b.x + rx * offSide * contactDist + fx * fwdOff;
+        targetTz = b.z + rz * offSide * contactDist + fz * fwdOff;
+        // Bow of tug faces INWARD toward the ship's hull (pushing toward quay!)
+        dirX = -rx * offSide * 0.94 + fx * 0.34;
+        dirZ = -rz * offSide * 0.94 + fz * 0.34;
+        showLine = false; // Pushing nose-on with bow rubber fender!
+      } else if (order === 'pull_off') {
+        // PULLING OFFSHORE on a taut hawser away from the quay wall!
+        const pullDist = vB * 0.5 + 6.5 * tugScale + 5.5;
+        const fwdOff = vL * 0.18;
+        targetTx = b.x + rx * offSide * pullDist + fx * fwdOff;
+        targetTz = b.z + rz * offSide * pullDist + fz * fwdOff;
+        // Bow of tug points OUTWARD away from ship pulling hard on the hawser!
+        dirX = rx * offSide * 0.92 + fx * 0.38;
+        dirZ = rz * offSide * 0.92 + fz * 0.38;
+        showLine = true;
+      } else if (order === 'brake') {
+        // CHECK-TOWING ASTERN on a taut stern/quarter line to arrest headway!
+        const brakeSide = offSide * (vB * 0.5 + 4.8 * tugScale + 3.2);
+        const aftOff = -vL * 0.42 - 4.5 * tugScale;
+        targetTx = b.x + rx * brakeSide + fx * aftOff;
+        targetTz = b.z + rz * brakeSide + fz * aftOff;
+        // Bow faces ASTERN pulling backward against ship's momentum!
+        dirX = -fx * 0.92 + rx * offSide * 0.36;
+        dirZ = -fz * 0.92 + rz * offSide * 0.36;
+        showLine = true;
+      } else {
+        // 'auto' outside basin: Bow Escort Towing slightly ahead & offshore guiding into channel!
+        const sideDist = vB * 0.5 + 4.6 * tugScale + 4.2;
+        const fwdOff = vL * 0.44 + 4.5 * tugScale;
+        targetTx = b.x + rx * offSide * sideDist + fx * fwdOff;
+        targetTz = b.z + rz * offSide * sideDist + fz * fwdOff;
+        dirX = fx * 0.92 + rx * offSide * 0.36;
+        dirZ = fz * 0.92 + rz * offSide * 0.36;
+        showLine = true;
+      }
+
+      const targetYaw = Math.atan2(-dirX, -dirZ);
+      if (!this.tugWorld.init) {
+        this.tugWorld.x = targetTx;
+        this.tugWorld.z = targetTz;
+        this.tugWorld.yaw = targetYaw;
+        this.tugWorld.init = true;
+      } else {
+        this.tugWorld.x += (targetTx - this.tugWorld.x) * 0.08;
+        this.tugWorld.z += (targetTz - this.tugWorld.z) * 0.08;
+        let dy = targetYaw - this.tugWorld.yaw;
+        while (dy > Math.PI) dy -= Math.PI * 2;
+        while (dy < -Math.PI) dy += Math.PI * 2;
+        this.tugWorld.yaw += dy * 0.09;
+      }
+
+      const tx = this.tugWorld.x, tz = this.tugWorld.z;
       const tWave = sampleOcean(tx, tz, this.time, ws, this.harbor.x, this.harbor.z);
       this.tugMesh.position.set(tx, tWave.y + 0.04, tz);
-      const dirX = fx * 0.88 + rx * pushSide * 0.46;
-      const dirZ = fz * 0.88 + rz * pushSide * 0.46;
       this.tugMesh.rotation.order = 'YXZ';
       this.tugMesh.rotation.set(
         Math.sin(this.time * 2.1) * 0.022,
-        Math.atan2(-dirX, -dirZ),
+        this.tugWorld.yaw,
         Math.cos(this.time * 1.8) * 0.028
       );
       if (this.tugMesh.userData && this.tugMesh.userData.radars) {
         for (const rad of this.tugMesh.userData.radars) rad.rotation.y += 0.05;
       }
       if (this.tugTowLine) {
-        const shipPin = new THREE.Vector3(
-          b.x + fx * (vL * 0.34) + rx * pushSide * (vB * 0.40),
-          b.y + Math.max(1.8, vL * 0.085),
-          b.z + fz * (vL * 0.34) + rz * pushSide * (vB * 0.40)
-        );
-        const tugPin = new THREE.Vector3(
-          tx - dirX * (3.2 * tugScale),
-          tWave.y + 1.55 * tugScale,
-          tz - dirZ * (3.2 * tugScale)
-        );
-        const midPin = shipPin.clone().lerp(tugPin, 0.5);
-        midPin.y -= 0.48;
-        this.tugTowLine.geometry.setFromPoints([shipPin, midPin, tugPin]);
+        this.tugTowLine.visible = showLine;
+        if (showLine) {
+          const anchorAlong = order === 'brake' ? -vL * 0.34 : vL * 0.34;
+          const shipPin = new THREE.Vector3(
+            b.x + fx * anchorAlong + rx * offSide * (vB * 0.42),
+            b.y + Math.max(1.8, vL * 0.085),
+            b.z + fz * anchorAlong + rz * offSide * (vB * 0.42)
+          );
+          const tfx = -Math.sin(this.tugWorld.yaw), tfz = -Math.cos(this.tugWorld.yaw);
+          const tugPin = new THREE.Vector3(
+            tx - tfx * (3.2 * tugScale),
+            tWave.y + 1.55 * tugScale,
+            tz - tfz * (3.2 * tugScale)
+          );
+          const midPin = shipPin.clone().lerp(tugPin, 0.5);
+          midPin.y -= 0.42;
+          this.tugTowLine.geometry.setFromPoints([shipPin, midPin, tugPin]);
+        }
       }
     }
 
-    // 7) Update Living 3D Harbor (Cranes, Trucks, Windsock, Traffic Ship, Escort Pilot Launch & Seagulls!)
+    // 7) Update Living 3D Harbor (Cranes, Trucks, Windsock, RIPAM Traffic Ship, RIPAM Pilot Launch & Seagulls!)
     if (this.harborMesh && this.harborMesh.userData) {
       const ud = this.harborMesh.userData;
       if (ud.rotors) {
@@ -1867,7 +2122,6 @@ class MaritimeEngine3D {
         for (const hr of ud.harborRadars) hr.rotation.y += 0.034;
       }
       if (ud.windsockGroup && !this.showroomMode) {
-        // Align orange Capitainerie windsock with real live wind direction & flutter with gusts!
         const flutter = Math.sin(this.time * (3.2 + wKnots * 0.25)) * 0.14;
         const droop = Math.max(0.05, 0.58 - (wKnots / 28) * 0.52);
         ud.windsockGroup.rotation.y = wDir + flutter;
@@ -1890,31 +2144,23 @@ class MaritimeEngine3D {
           tr.mesh.rotation.y = goingPos ? 0 : Math.PI;
         }
       }
-      if (ud.trafficShip && !this.showroomMode) {
-        // Live outer-roadstead coastal vessel cruising smoothly past the breakwater!
-        const span = 290;
-        const txLocal = ((this.time * 3.8 + 70) % (span * 2)) - span;
-        const goingEast = txLocal < 0;
-        const xPos = goingEast ? (-150 + (txLocal + span) * 1.04) : (150 - txLocal * 1.04);
-        const zPos = goingEast ? 94 : 114;
-        ud.trafficShip.position.set(xPos, Math.sin(this.time * 1.4) * 0.14, zPos);
-        ud.trafficShip.rotation.y = goingEast ? -Math.PI * 0.5 : Math.PI * 0.5;
+      if (ud.trafficShip && this.trafficAI && !this.showroomMode) {
+        const tai = this.trafficAI;
+        const tw = sampleOcean(tai.x, tai.z, this.time, ws, this.harbor.x, this.harbor.z);
+        ud.trafficShip.position.set(tai.x - this.harbor.x, tw.y + 0.04, tai.z - this.harbor.z);
+        ud.trafficShip.rotation.y = tai.yaw;
         if (ud.trafficShip.userData && ud.trafficShip.userData.radars) {
           for (const rad of ud.trafficShip.userData.radars) rad.rotation.y += 0.04;
         }
+        if (ud.trafficShip.userData && ud.trafficShip.userData.updateFlag) {
+          ud.trafficShip.userData.updateFlag(this.time, wKnots + tai.speed);
+        }
       }
-      if (ud.pilotLaunch && !this.showroomMode) {
-        // Escort Pilot Launch greets the player along the approach buoys & patrols the entrance!
-        const approachFactor = Math.max(0, Math.min(1, (b.z - (this.harbor.z + 45)) / 120));
-        const pAng = this.time * 0.28;
-        const px = approachFactor > 0.15
-          ? (b.x - this.harbor.x) * 0.45 + 16 + Math.sin(pAng) * 5
-          : Math.sin(pAng) * 24;
-        const pz = approachFactor > 0.15
-          ? Math.max(52, (b.z - this.harbor.z) - 24)
-          : 56 + Math.sin(pAng * 2.0) * 6.5;
-        ud.pilotLaunch.position.set(px, 0.08 + Math.sin(this.time * 2.4) * 0.14, pz);
-        ud.pilotLaunch.rotation.y = approachFactor > 0.15 ? Math.PI : Math.atan2(Math.cos(pAng) * 24, Math.cos(pAng * 2.0) * 13);
+      if (ud.pilotLaunch && this.pilotAI && !this.showroomMode) {
+        const pai = this.pilotAI;
+        const pw = sampleOcean(pai.x, pai.z, this.time, ws, this.harbor.x, this.harbor.z);
+        ud.pilotLaunch.position.set(pai.x - this.harbor.x, pw.y + 0.06, pai.z - this.harbor.z);
+        ud.pilotLaunch.rotation.y = pai.yaw;
       }
       if (ud.gulls && !this.showroomMode) {
         const showGulls = this.lightingMode !== 2;

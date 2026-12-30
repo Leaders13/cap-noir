@@ -1,7 +1,7 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
-import './engine3d.js?v=20';
+import './engine3d.js?v=21';
 
 (() => {
   'use strict';
@@ -131,6 +131,9 @@ import './engine3d.js?v=20';
       const fl = $('damage-flash');
       fl.style.opacity = '1';
       setTimeout(() => { fl.style.opacity = '0'; }, 240);
+    },
+    onRipamEvent: (ev) => {
+      if (ev && ev.msg) showGameToast(ev.msg, ev.tone || 'blue');
     },
   });
   engine3d.stage = company.stage || 6;
@@ -2042,11 +2045,17 @@ import './engine3d.js?v=20';
     $('btn-sync').textContent = 'SYNC ON';
     $('btn-sync').classList.remove('off');
 
-    // Reset 3D Harbor Assist Tugboat button
+    // Reset 3D Harbor Assist Tugboat button & VHF order bar
     const tugBtn = $('btn-tug-assist');
+    const tugOrdersEl = $('tug-orders');
     if (tugBtn) {
+      tugBtn.style.display = '';
       tugBtn.classList.remove('active');
       tugBtn.textContent = tugFee > 0 ? `🚤 REMORQUEUR 3D (${fmtEuro(tugFee)})` : '🚤 REMORQUEUR D’ASSISTANCE 3D';
+    }
+    if (tugOrdersEl) {
+      tugOrdersEl.style.display = 'none';
+      tugOrdersEl.querySelectorAll('.tug-ord-btn').forEach((b) => b.classList.toggle('active', b.dataset.tug === 'auto'));
     }
 
     // Enable/Disable Stern Thruster buttons based on real ship equipment
@@ -2067,6 +2076,14 @@ import './engine3d.js?v=20';
       weatherLabel: wx.label,
     };
     engine3d.startDockingSession({ ship, shipClass: sc, port: simPort, contract });
+    // Adapt push/pull directional arrows to real berth side (east = quay right, west = quay left)
+    if (tugOrdersEl && engine3d.harbor) {
+      const isEast = engine3d.harbor.berthSide === 'east';
+      const qBtn = tugOrdersEl.querySelector('[data-tug="push_quay"]');
+      const oBtn = tugOrdersEl.querySelector('[data-tug="pull_off"]');
+      if (qBtn) qBtn.textContent = isEast ? 'QUAI ►' : '◄ QUAI';
+      if (oBtn) oBtn.textContent = isEast ? '◄ LARGE' : 'LARGE ►';
+    }
     $('btn-cam').textContent = 'CAM 3D';
     syncLightingButtons();
     updateBridgeControlsUI();
@@ -2088,11 +2105,34 @@ import './engine3d.js?v=20';
         D.saveCompany(company);
       }
       if (engine3d.callAssistTug()) {
-        $('btn-tug-assist').classList.add('active');
-        $('btn-tug-assist').textContent = '🚤 REMORQUEUR 3D ACTIF ✓';
-        showGameToast('🚤 Remorqueur d’assistance 3D déployé à vos côtés !', 'green');
+        $('btn-tug-assist').style.display = 'none';
+        const tugOrdersEl = $('tug-orders');
+        if (tugOrdersEl) {
+          tugOrdersEl.style.display = 'grid';
+          tugOrdersEl.querySelectorAll('.tug-ord-btn').forEach((b) => b.classList.toggle('active', b.dataset.tug === 'auto'));
+        }
+        showGameToast('🚤 Remorqueur actif ! Choisissez AUTO, QUAI, LARGE ou FREIN.', 'green');
       }
     };
+  }
+
+  if ($('tug-orders')) {
+    const TUG_TOASTS = {
+      auto: ['🚤 Remorqueur : Guidage automatique vers le quai', 'green'],
+      push_quay: ['🚤 Remorqueur : Poussée franche vers le quai !', 'green'],
+      pull_off: ['🚤 Remorqueur : Traction au large sur aussières !', 'blue'],
+      brake: ['🚤 Remorqueur : Freinage en retenue arrière !', 'red'],
+    };
+    $('tug-orders').querySelectorAll('.tug-ord-btn').forEach((btn) => {
+      btn.onclick = () => {
+        if (!engine3d.tugAssistActive || engine3d.boat.moored) return;
+        const ord = btn.dataset.tug;
+        engine3d.setTugOrder(ord);
+        $('tug-orders').querySelectorAll('.tug-ord-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        const info = TUG_TOASTS[ord];
+        if (info) showGameToast(info[0], info[1]);
+      };
+    });
   }
 
   function exit3DToMap() {
@@ -2548,6 +2588,49 @@ import './engine3d.js?v=20';
     ctx.fillRect(hx - 6, hy - 9, 12, 18);
     ctx.strokeRect(hx - 6, hy - 9, 12, 18);
     ctx.restore();
+
+    // RIPAM Live Traffic Ship (amber vessel triangle + CPA alert halo)
+    if (engine3d.trafficAI) {
+      const tai = engine3d.trafficAI;
+      const [tx, ty] = toR(tai.x, tai.z);
+      if (Math.hypot(tx - C, ty - C) <= R + 3) {
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate(-(tai.yaw - b.yaw));
+        const isWarn = tai.mode === 'danger';
+        ctx.fillStyle = isWarn ? '#f87171' : '#fbbf24';
+        ctx.beginPath();
+        ctx.moveTo(0, -5.5); ctx.lineTo(3.5, 4); ctx.lineTo(-3.5, 4);
+        ctx.closePath(); ctx.fill();
+        if (isWarn || tai.mode === 'yield') {
+          ctx.strokeStyle = isWarn ? 'rgba(248,113,113,0.9)' : 'rgba(56,189,248,0.85)';
+          ctx.lineWidth = 1.3;
+          ctx.beginPath(); ctx.arc(0, 0, 7.5, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+    // RIPAM Pilot Launch (cyan blip with white ring)
+    if (engine3d.pilotAI) {
+      const [px, py] = toR(engine3d.pilotAI.x, engine3d.pilotAI.z);
+      if (Math.hypot(px - C, py - C) <= R + 2) {
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+    // Active Assist Tugboat (bright gold blip)
+    if (engine3d.tugAssistActive && engine3d.tugWorld && engine3d.tugWorld.init) {
+      const [gx, gy] = toR(engine3d.tugWorld.x, engine3d.tugWorld.z);
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(gx, gy, 3.1, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#09131c';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
     // Boat triangle
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(C, C - 7); ctx.lineTo(C + 4.5, C + 5); ctx.lineTo(C - 4.5, C + 5); ctx.closePath(); ctx.fill();
   }

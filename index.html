@@ -863,6 +863,25 @@
       background: linear-gradient(180deg, rgba(16, 185, 129, 0.30), rgba(5, 150, 105, 0.24));
       border-color: rgba(52, 211, 153, 0.72); color: #d1fae5;
     }
+    .tug-orders {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; width: 100%;
+    }
+    .tug-ord-btn {
+      appearance: none; border: 1px solid rgba(251, 191, 36, 0.34);
+      background: rgba(12, 26, 40, 0.86); color: #e2e8f0;
+      border-radius: 7px; padding: 4px 2px; font-size: 8.6px; font-weight: 900;
+      letter-spacing: 0.02em; cursor: pointer; white-space: nowrap; text-align: center;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+    }
+    .tug-ord-btn:active { transform: scale(0.95); }
+    .tug-ord-btn.active {
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.38), rgba(5, 150, 105, 0.32));
+      border-color: #34d399; color: #ecfdf5; box-shadow: 0 0 10px rgba(16, 185, 129, 0.42);
+    }
+    .tug-ord-btn[data-tug="brake"].active {
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.42), rgba(185, 28, 28, 0.34));
+      border-color: #f87171; color: #fef2f2; box-shadow: 0 0 10px rgba(239, 68, 68, 0.42);
+    }
     .terminal-card {
       background: linear-gradient(135deg, rgba(14, 38, 62, 0.92), rgba(8, 22, 38, 0.96));
       border: 1px solid rgba(56, 189, 248, 0.38); border-left: 3px solid #38bdf8;
@@ -1046,7 +1065,7 @@
       </div>
 
       <div class="title-bottom">
-        <span>CAP NOIR v20 · MÉTÉO VARIÉE, PPU PILOTE, PAVILLONS &amp; 3D RÉALISTE</span>
+        <span>CAP NOIR v21 · REMORQUEUR ACTIF (ORDRES VHF) &amp; RESPECT RIPAM</span>
         <span style="opacity:0.85;">👆 Glissez l’océan pour tourner autour du navire</span>
       </div>
     </div>
@@ -1172,6 +1191,12 @@
             </div>
           </div>
           <button id="btn-tug-assist" class="tug-assist-btn" type="button">🚤 REMORQUEUR D’ASSISTANCE 3D</button>
+          <div id="tug-orders" class="tug-orders" style="display:none;">
+            <button class="tug-ord-btn active" data-tug="auto" type="button">AUTO</button>
+            <button class="tug-ord-btn" data-tug="push_quay" type="button">◄ QUAI</button>
+            <button class="tug-ord-btn" data-tug="pull_off" type="button">LARGE ►</button>
+            <button class="tug-ord-btn" data-tug="brake" type="button">⛔ FREIN</button>
+          </div>
         </div>
 
         <!-- Right Wing (Pouce Droit): Twin Independent Engine Telegraphs (BÂB & TRIB) + Detents -->
@@ -1361,9 +1386,9 @@
     </div>
   </div>
 
-  <script src="./js/data.js?v=20"></script>
-  <script src="./js/audio.js?v=20"></script>
-  <script src="./js/worldmap.js?v=20"></script>
-  <script type="module" src="./js/main.js?v=20"></script>
+  <script src="./js/data.js?v=21"></script>
+  <script src="./js/audio.js?v=21"></script>
+  <script src="./js/worldmap.js?v=21"></script>
+  <script type="module" src="./js/main.js?v=21"></script>
 </body>
 </html>

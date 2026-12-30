@@ -20,7 +20,7 @@ import {
   getAsphaltPortTextures,
   getLightPoolTexture,
 } from './textures3d.js?v=20';
-import { createShip3D } from './shipbuilder3d.js?v=20';
+import { createShip3D } from './shipbuilder3d.js?v=21';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_CYL = new THREE.CylinderGeometry(1, 1, 1, 16);
@@ -995,13 +995,24 @@ export function createHarbor3D(portId, hx, hz) {
   addM(pilotLaunch, UNIT_BOX, cabGlassMat, [-0.75, 1.42, -0.35], [0.06, 0.42, 1.55], [0, 0, 0], false);
   addM(pilotLaunch, UNIT_BOX, cabGlassMat, [ 0.75, 1.42, -0.35], [0.06, 0.42, 1.55], [0, 0, 0], false);
   addM(pilotLaunch, UNIT_BOX, whiteMat, [0, 1.72, -0.62], [1.56, 0.12, 2.48]);
-  // Aft radar arch + white/red pilot identification lights
+  // Aft radar arch + RIPAM Rule 29 Pilot Lights ("Blanc sur Rouge, Pilote qui bouge"!) + Sidelights & Stern Light!
   addBeamStrut(pilotLaunch, whiteMat, [-0.66, 1.72, -1.65], [-0.46, 2.48, -1.95], 0.06);
   addBeamStrut(pilotLaunch, whiteMat, [ 0.66, 1.72, -1.65], [ 0.46, 2.48, -1.95], 0.06);
   addBeamStrut(pilotLaunch, whiteMat, [-0.48, 2.48, -1.95], [ 0.48, 2.48, -1.95], 0.06);
-  addM(pilotLaunch, UNIT_SPH, glowAmber, [0, 2.66, -1.95], [0.12, 0.12, 0.12], [0, 0, 0], false);
-  addHalo(pilotLaunch, 0xffe28a, [0, 2.66, -1.95], 2.8, 0.65);
-  pilotLaunch.position.set(0, 0.05, 58);
+  addM(pilotLaunch, UNIT_CYL, whiteMat, [0, 2.75, -1.95], [0.04, 0.56, 0.04], [0, 0, 0], false);
+  const glowWhitePilot = new THREE.MeshBasicMaterial({ color: 0xfff8e6 });
+  // WHITE over RED (RIPAM Rule 29!)
+  addM(pilotLaunch, UNIT_SPH, glowWhitePilot, [0, 2.98, -1.95], [0.11, 0.11, 0.11], [0, 0, 0], false);
+  addHalo(pilotLaunch, 0xfff8dc, [0, 2.98, -1.95], 2.2, 0.85);
+  addM(pilotLaunch, UNIT_SPH, glowRed, [0, 2.62, -1.95], [0.11, 0.11, 0.11], [0, 0, 0], false);
+  addHalo(pilotLaunch, 0xff2b24, [0, 2.62, -1.95], 2.2, 0.85);
+  // Sidelights (forward is +Z => Port/Bâbord RED = +X, Starboard/Tribord GREEN = -X!) + White Stern Light
+  addM(pilotLaunch, UNIT_SPH, glowRed, [ 0.80, 1.76, 0.15], [0.09, 0.09, 0.09], [0, 0, 0], false);
+  addHalo(pilotLaunch, 0xff2b24, [ 0.80, 1.76, 0.15], 1.2, 0.75);
+  addM(pilotLaunch, UNIT_SPH, glowGreen, [-0.80, 1.76, 0.15], [0.09, 0.09, 0.09], [0, 0, 0], false);
+  addHalo(pilotLaunch, 0x22ff6a, [-0.80, 1.76, 0.15], 1.2, 0.75);
+  addM(pilotLaunch, UNIT_SPH, glowWhitePilot, [0, 1.15, -3.35], [0.08, 0.08, 0.08], [0, 0, 0], false);
+  pilotLaunch.position.set(16, 0.05, 58);
   g.add(pilotLaunch);
 
   // Subtle spinning offshore wind turbines on the outer left flank for Rotterdam & Le Havre!
@@ -1010,7 +1021,7 @@ export function createHarbor3D(portId, hx, hz) {
     addWindTurbine(g, whiteMat, rotors, -118, 0, -48);
   }
 
-  // 4) LIVE MOORED AI SHIP AT THE OPPOSITE QUAY (Makes the harbor feel genuinely alive!)
+  // 4) LIVE MOORED AI SHIP AT THE OPPOSITE QUAY (RIPAM Rule 30 Moored Lights!)
   const aiVesselClass = {
     ferry:     { id: 'ferry',     length: 23.0, beam: 5.6 },
     container: { id: 'container', length: 26.0, beam: 6.2 },
@@ -1029,17 +1040,17 @@ export function createHarbor3D(portId, hx, hz) {
     amber: '#b45309',
     white: '#dce4ec',
   };
-  const aiMesh = createShip3D(aiVesselClass, AI_LIVERY_HEX[cfg.aiLiv] || '#1e3a5f', cfg.aiName, { isAI: true });
+  const aiMesh = createShip3D(aiVesselClass, AI_LIVERY_HEX[cfg.aiLiv] || '#1e3a5f', cfg.aiName, { isAI: true, isMoored: true });
   aiMesh.position.set(oppSign * (37.5 - aiVesselClass.beam * 0.5 - 1.2), 0.0, -8);
   aiMesh.rotation.y = Math.PI;
   g.add(aiMesh);
 
-  // 4b) LIVE MOVING OUTER-ROADSTEAD CARGO TRAFFIC (Cruises past harbor entrance outside channel!)
+  // 4b) LIVE MOVING OUTER-ROADSTEAD CARGO TRAFFIC (RIPAM-Compliant Underway Vessel!)
   const trafficShip = createShip3D(
     { id: 'coaster', length: 16.5, beam: 4.4 },
     cfg.aiLiv === 'crimson' ? '#1e3a5f' : '#991b1b',
     'MED TRAFFIC',
-    { isAI: true }
+    { isAI: true, isMoored: false }
   );
   trafficShip.position.set(-140, 0, 96);
   trafficShip.rotation.y = -Math.PI * 0.5;

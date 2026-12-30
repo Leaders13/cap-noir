@@ -1385,6 +1385,41 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
   flagGroup.add(flagMesh);
   root.add(flagGroup);
 
+  // 5b) RIPAM (COLREGs) Regulatory Navigation Lights (Rules 23, 24 & 30!)
+  const isTowing = !!opts.isTowing;
+  const isMooredAI = !!opts.isMoored;
+  const glowYellow = new THREE.MeshBasicMaterial({ color: 0xffd224 });
+  if (!isMooredAI) {
+    // Rule 21/23: White Stern Light (135° astern) on EVERY underway vessel!
+    addMesh(root, UNIT_SPH, mats.glowWhite, [0, flagSternY + 0.35, L * 0.495], [0.11, 0.11, 0.11], [0, 0, 0], false);
+    addGlowHalo(root, 0xfff8dc, [0, flagSternY + 0.35, L * 0.495], 1.35, 0.85);
+
+    if (id === 'tug' || isTowing) {
+      // Rule 24a: Towing vessel (<200m tow) -> 2 Vertical White Masthead Lights + Yellow Towing Light above White Stern Light!
+      const mastY = deckBaseY + 5.6;
+      addMesh(root, UNIT_SPH, mats.glowWhite, [0, mastY, -L * 0.09], [0.12, 0.12, 0.12], [0, 0, 0], false);
+      addGlowHalo(root, 0xfff8dc, [0, mastY, -L * 0.09], 1.55, 0.92);
+      addMesh(root, UNIT_SPH, mats.glowWhite, [0, mastY - 0.85, -L * 0.09], [0.12, 0.12, 0.12], [0, 0, 0], false);
+      addGlowHalo(root, 0xfff8dc, [0, mastY - 0.85, -L * 0.09], 1.55, 0.92);
+      // Yellow Towing Stern Light directly above the White Stern Light!
+      addMesh(root, UNIT_SPH, glowYellow, [0, flagSternY + 0.92, L * 0.495], [0.12, 0.12, 0.12], [0, 0, 0], false);
+      addGlowHalo(root, 0xffd224, [0, flagSternY + 0.92, L * 0.495], 1.55, 0.92);
+    } else if (!isCompactWorkboat) {
+      // Rule 23a(ii): Vessels >= 50m -> Forward lower White Masthead Light on foremast (in addition to higher aft masthead light)!
+      const fMastZ = -L * 0.41;
+      const fMastY = hull.sheerAt(0.09);
+      addMesh(root, UNIT_CYL, mats.white, [0, fMastY + 1.4, fMastZ], [0.06, 2.8, 0.06], [0, 0, 0], false);
+      addMesh(root, UNIT_SPH, mats.glowWhite, [0, fMastY + 2.85, fMastZ], [0.12, 0.12, 0.12], [0, 0, 0], false);
+      addGlowHalo(root, 0xfff8dc, [0, fMastY + 2.85, fMastZ], 1.55, 0.90);
+    }
+  } else {
+    // Rule 30: Moored / At Anchor vessel -> All-round White Anchor/Moored Lights fore & aft!
+    addMesh(root, UNIT_SPH, mats.glowWhite, [0, hull.sheerAt(0.08) + 1.8, -L * 0.42], [0.13, 0.13, 0.13], [0, 0, 0], false);
+    addGlowHalo(root, 0xfff8dc, [0, hull.sheerAt(0.08) + 1.8, -L * 0.42], 1.65, 0.85);
+    addMesh(root, UNIT_SPH, mats.glowWhite, [0, flagSternY + 0.8, L * 0.47], [0.13, 0.13, 0.13], [0, 0, 0], false);
+    addGlowHalo(root, 0xfff8dc, [0, flagSternY + 0.8, L * 0.47], 1.65, 0.85);
+  }
+
   // Expose live update hooks on root.userData!
   root.userData = {
     shipClassId: id,
