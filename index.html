@@ -441,12 +441,256 @@
     .staff-bar > div { height: 100%; border-radius: 99px; }
     .staff-toggle { appearance: none; padding: 5px 8px; border-radius: 8px; font-size: 10.5px; font-weight: 800; cursor: pointer; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: var(--muted); }
     .staff-toggle.on { background: rgba(52,211,153,0.18); border-color: rgba(52,211,153,0.48); color: #86efac; }
+
+    /* ======================== AAA 3D LIVE TITLE SCREEN ======================== */
+    #title-hud {
+      position: absolute; inset: 0; z-index: 22; display: none;
+      flex-direction: column; justify-content: space-between;
+      padding: max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+      background:
+        linear-gradient(90deg, rgba(4, 11, 20, 0.84) 0%, rgba(4, 11, 20, 0.18) 46%, rgba(4, 11, 20, 0.80) 100%),
+        linear-gradient(180deg, rgba(4, 11, 20, 0.56) 0%, rgba(4, 11, 20, 0.0) 26%, rgba(4, 11, 20, 0.0) 74%, rgba(4, 11, 20, 0.72) 100%);
+      pointer-events: none;
+    }
+    #title-hud.active { display: flex; }
+    .title-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: auto; }
+    .title-showcase-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(6, 17, 29, 0.74); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 214, 118, 0.32); border-radius: 99px; padding: 4px 8px;
+      font-size: 10.5px; font-weight: 800; color: #ffe399;
+    }
+    .title-mini-arrow {
+      appearance: none; border: none; background: rgba(255, 255, 255, 0.1); color: #fff;
+      width: 22px; height: 22px; border-radius: 99px; font-size: 10px; font-weight: 900; cursor: pointer;
+    }
+    .title-main {
+      display: flex; align-items: center; justify-content: space-between; gap: 18px;
+      flex: 1; min-height: 0; padding: 8px 0;
+    }
+    .title-brand-col {
+      display: flex; flex-direction: column; gap: 8px; max-width: 46%; pointer-events: auto;
+    }
+    .title-crest-row { display: flex; align-items: center; gap: 9px; }
+    .title-crest {
+      width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0;
+      background: linear-gradient(145deg, rgba(255, 214, 118, 0.24), rgba(14, 34, 54, 0.92));
+      border: 1.5px solid rgba(255, 214, 118, 0.62);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+    }
+    .title-kicker {
+      font-size: 9.5px; font-weight: 900; letter-spacing: 0.20em; color: #ffd36e; text-transform: uppercase;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.85);
+    }
+    .title-logo {
+      margin: 0; font-size: clamp(32px, 5.8vw, 56px); font-weight: 950; line-height: 0.95;
+      letter-spacing: 0.06em; text-transform: uppercase;
+      background: linear-gradient(180deg, #ffffff 15%, #ffe6a3 68%, #e59b2d 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.82));
+    }
+    .title-sub {
+      font-size: 11.5px; font-weight: 800; letter-spacing: 0.16em; color: #bae6fd; text-transform: uppercase;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+    }
+    .title-profile {
+      margin-top: 4px; display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      background: rgba(6, 17, 29, 0.72); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(125, 211, 252, 0.25); border-left: 3px solid #ffd36e;
+      border-radius: 12px; padding: 8px 12px; max-width: 100%;
+    }
+    .tp-stat { display: flex; flex-direction: column; }
+    .tp-lbl { font-size: 8.5px; font-weight: 800; color: rgba(203, 222, 236, 0.7); text-transform: uppercase; letter-spacing: 0.08em; }
+    .tp-val { font-size: 13px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; }
+    .tp-val.cash { color: #6ee7b7; }
+    .tp-val.rank { color: #ffe399; }
+
+    .title-menu-col {
+      display: flex; flex-direction: column; gap: 8px; width: min(300px, 42vw); pointer-events: auto;
+    }
+    .menu-cta {
+      appearance: none; width: 100%; border-radius: 13px; padding: 11px 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left;
+      cursor: pointer; transition: transform 0.12s ease, box-shadow 0.15s ease;
+    }
+    .menu-cta:active { transform: scale(0.97); }
+    .menu-cta.play {
+      border: 1.5px solid #ffe49b;
+      background: linear-gradient(135deg, #ffe28f 0%, #f5a623 65%, #d97706 100%);
+      color: #08131d; box-shadow: 0 10px 30px rgba(245, 166, 35, 0.42);
+    }
+    .menu-cta.hangar {
+      border: 1px solid rgba(125, 211, 252, 0.48); border-left: 4px solid #38bdf8;
+      background: rgba(7, 21, 35, 0.82); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      color: #f1f6fa; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .menu-cta.quick {
+      border: 1px solid rgba(52, 211, 153, 0.48); border-left: 4px solid #10b981;
+      background: rgba(6, 26, 28, 0.82); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      color: #ecfdf5; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .menu-cta-title { font-size: 13.5px; font-weight: 950; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.1; }
+    .menu-cta-sub { font-size: 10px; font-weight: 700; opacity: 0.84; margin-top: 2px; }
+    .menu-cta-ico { font-size: 19px; flex-shrink: 0; }
+    .quick-port-row {
+      display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 1px 0;
+    }
+    .quick-port-row::-webkit-scrollbar { display: none; }
+    .qport-btn {
+      appearance: none; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(6, 17, 29, 0.72); color: #cbd5e1; border-radius: 99px;
+      padding: 4px 9px; font-size: 10px; font-weight: 800; cursor: pointer;
+    }
+    .qport-btn.active { background: rgba(16, 185, 129, 0.28); border-color: #34d399; color: #a7f3d0; }
+    .title-bottom {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: auto;
+      font-size: 10px; font-weight: 700; color: rgba(203, 222, 236, 0.72);
+    }
+
+    /* Hangar AAA Performance Stat Bars */
+    .sr-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; }
+    .sr-bar-item { display: flex; flex-direction: column; gap: 2px; }
+    .sr-bar-head { display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 800; color: rgba(210, 228, 240, 0.78); }
+    .sr-bar-track { height: 5px; border-radius: 99px; background: rgba(255, 255, 255, 0.10); overflow: hidden; }
+    .sr-bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #38bdf8, #ffd36e); }
+
+    /* Non-blocking Portrait Nudge Pill (recommends Landscape Fullscreen!) */
+    #rotate-nudge {
+      position: fixed; left: 50%; bottom: max(6px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+      z-index: 60; display: none; align-items: center; gap: 6px;
+      background: rgba(8, 22, 36, 0.92); border: 1px solid rgba(255, 214, 118, 0.55);
+      color: #ffe399; border-radius: 99px; padding: 5px 12px; font-size: 10.5px; font-weight: 800;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); cursor: pointer; white-space: nowrap;
+    }
+    @media (orientation: portrait) {
+      #rotate-nudge.show-nudge { display: inline-flex; }
+      .title-main { flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 14px; padding-bottom: 24px; }
+      .title-brand-col { max-width: 100%; }
+      .title-menu-col { width: 100%; }
+      #title-hud {
+        background:
+          linear-gradient(180deg, rgba(4, 11, 20, 0.65) 0%, rgba(4, 11, 20, 0.05) 34%, rgba(4, 11, 20, 0.35) 56%, rgba(4, 11, 20, 0.92) 100%);
+      }
+    }
+
+    /* ======================== LANDSCAPE WIDESCREEN AAA GAME MODE ======================== */
+    @media (orientation: landscape) {
+      /* 1) HQ WORLD COMMAND HUD — Full-Bleed Map + Floating Right Command Drawer! */
+      .hq-top {
+        padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left));
+        align-items: center;
+      }
+      .hq-brand {
+        flex-direction: row; align-items: center; gap: 12px; padding: 6px 12px; max-width: none;
+        border-radius: 12px;
+      }
+      .hq-cash { font-size: 15.5px; }
+      .pill-btn { height: 32px; min-width: 32px; padding: 0 9px; font-size: 11px; border-radius: 10px; }
+      .market-pill {
+        position: absolute; left: max(12px, env(safe-area-inset-left)); top: 52px; margin: 0;
+        font-size: 10px; max-width: 52vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      #arrival-strip {
+        position: absolute; left: max(12px, env(safe-area-inset-left)); top: 80px; margin: 0;
+        max-width: 50vw; padding: 7px 11px;
+      }
+      .map-zoom {
+        left: max(12px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom));
+        top: auto; right: auto; flex-direction: row; gap: 6px;
+      }
+      .hq-drawer {
+        position: absolute; right: max(10px, env(safe-area-inset-right));
+        top: max(48px, calc(env(safe-area-inset-top) + 42px));
+        bottom: max(10px, env(safe-area-inset-bottom));
+        width: min(360px, 42vw); max-height: none; margin-top: 0;
+        border: 1px solid rgba(110, 210, 225, 0.25); border-radius: 16px;
+        padding-bottom: 6px; background: rgba(6, 16, 26, 0.88);
+        transition: transform 0.22s ease, width 0.22s ease;
+      }
+      .hq-drawer.collapsed {
+        max-height: none; height: 48px; bottom: auto; width: auto;
+      }
+      .hq-drawer.collapsed .drawer-body { display: none; }
+      .drawer-handle-row { padding: 6px 8px; }
+      .tab-btn { font-size: 10px; padding: 7px 2px; }
+      .drawer-body { padding: 8px 9px 6px; gap: 7px; }
+      .hq-card { padding: 8px 10px; gap: 5px; }
+
+      /* 2) 3D HANGAR SHOWROOM — Open Left 62% Ocean + Right Translucent Naval Dossier! */
+      #showroom-hud {
+        padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      }
+      .sr-hint {
+        position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom));
+        margin-top: 0; font-size: 10px;
+      }
+      .sr-panel {
+        position: absolute; right: max(12px, env(safe-area-inset-right));
+        top: max(48px, calc(env(safe-area-inset-top) + 42px));
+        bottom: max(10px, env(safe-area-inset-bottom));
+        width: min(326px, 39vw); overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+        padding: 10px 12px; gap: 7px; border-radius: 16px;
+        background: linear-gradient(180deg, rgba(6, 16, 27, 0.84) 0%, rgba(4, 11, 20, 0.94) 100%);
+      }
+      .sr-arrow { width: 32px; height: 32px; font-size: 14px; }
+      .sr-title { font-size: 14px; }
+      .sr-sub { font-size: 10px; }
+      .livery-swatch { height: 26px; border-radius: 8px; }
+
+      /* 3) 3D BRIDGE COCKPIT — Widescreen Open Center + Ergonomic Two-Thumb Left/Right Wings! */
+      #bridge-hud {
+        padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      }
+      .radar-wrap { width: 52px; height: 52px; }
+      canvas#radar { width: 52px; height: 52px; }
+      .sim-info-card { max-width: 210px; padding: 5px 8px; gap: 2px; }
+      .sim-actions { display: flex; flex-direction: row; gap: 4px; }
+      .sim-btn { height: 28px; padding: 0 8px; font-size: 10px; }
+      #nav-guide-pill {
+        position: absolute; top: max(42px, calc(env(safe-area-inset-top) + 36px)); left: 50%; transform: translateX(-50%);
+        margin-top: 0 !important; font-size: 10px !important; padding: 4px 12px !important;
+        max-width: 62vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      #dock-panel { margin-bottom: 4px; }
+      .bridge-console {
+        background: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+        border: none; box-shadow: none; padding: 0; pointer-events: none;
+        display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
+      }
+      .con-left {
+        pointer-events: auto; width: 168px; flex-shrink: 0;
+        background: rgba(6, 16, 26, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(110, 210, 225, 0.22); border-radius: 15px; padding: 8px 9px; gap: 5px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+      }
+      .spd-big { font-size: 24px; }
+      .con-center {
+        pointer-events: auto; width: 224px; flex-shrink: 0;
+        background: rgba(6, 16, 26, 0.76); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 214, 118, 0.24); border-radius: 15px; padding: 7px 10px; gap: 5px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+      }
+      .rudder-slider { height: 28px; }
+      .rudder-knob { width: 20px; height: 24px; }
+      .con-right {
+        pointer-events: auto; width: 122px; flex-shrink: 0;
+        background: rgba(6, 16, 26, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(110, 210, 225, 0.22); border-radius: 15px; padding: 8px 9px; gap: 5px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+      }
+      .tele-rail { width: 34px; height: 102px; }
+
+      /* Compact modals in landscape height */
+      .modal-box { max-width: 440px; max-height: 92vh; overflow-y: auto; padding: 14px 16px; gap: 9px; }
+      .modal-title { font-size: 18px; }
+    }
   </style>
 </head>
 <body>
 
   <!-- ======================== SCREEN 1: WORLD COMPANY HQ ======================== -->
-  <section id="hq-screen" class="screen active">
+  <section id="hq-screen" class="screen">
     <canvas id="world-map"></canvas>
 
     <div class="hq-top">
@@ -462,7 +706,10 @@
       </div>
       <div class="hq-controls">
         <button id="btn-speed" class="pill-btn gold" type="button" title="Vitesse du temps">1×</button>
+        <button id="btn-hq-hangar" class="pill-btn" type="button" title="Hangar 3D des 12 navires">🚢</button>
         <button id="btn-quick3d" class="pill-btn" type="button" title="Test manœuvre 3D">3D</button>
+        <button id="btn-fs-hq" class="pill-btn" type="button" title="Plein écran paysage">⛶</button>
+        <button id="btn-hq-home" class="pill-btn" type="button" title="Menu Principal">🏠</button>
       </div>
     </div>
 
@@ -494,12 +741,98 @@
     </div>
   </section>
 
-  <!-- ======================== SCREEN 2: 3D BRIDGE SIMULATOR ======================== -->
-  <section id="sim-screen" class="screen">
+  <!-- ======================== SCREEN 2: 3D ENGINE (TITLE + HANGAR + BRIDGE) ======================== -->
+  <section id="sim-screen" class="screen active">
     <canvas id="gl"></canvas>
     <div id="damage-flash"></div>
 
-    <div id="bridge-hud">
+    <!-- AAA LIVE 3D START / TITLE SCREEN -->
+    <div id="title-hud" class="active">
+      <div class="title-top">
+        <div class="title-showcase-pill">
+          <button id="btn-title-ship-prev" class="title-mini-arrow" type="button" aria-label="Navire précédent">◀</button>
+          <span id="title-ship-label">⚓ EL DJAZAÏR II · 206 m</span>
+          <button id="btn-title-ship-next" class="title-mini-arrow" type="button" aria-label="Navire suivant">▶</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button id="btn-title-light" class="pill-btn gold" type="button">🌅 SOIR</button>
+          <button id="btn-title-audio" class="pill-btn" type="button">🔊</button>
+          <button id="btn-fs-title" class="pill-btn gold" type="button" title="Plein écran paysage">⛶ GRAND ÉCRAN</button>
+        </div>
+      </div>
+
+      <div class="title-main">
+        <div class="title-brand-col">
+          <div class="title-crest-row">
+            <div class="title-crest">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <path d="M12 2v16M8 6h8M5 14c0 4 3 7 7 7s7-3 7-7" stroke="#ffd36e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="12" cy="4" r="2" fill="#ffe8a3"/>
+              </svg>
+            </div>
+            <div>
+              <div class="title-kicker">Simulateur Maritime &amp; Empire Naval 3D</div>
+              <h1 class="title-logo">CAP NOIR</h1>
+            </div>
+          </div>
+          <div class="title-sub">MARITIME EMPIRE · 28 PORTS · 12 CLASSES DE NAVIRES</div>
+
+          <div class="title-profile">
+            <div class="tp-stat">
+              <span class="tp-lbl">Compagnie</span>
+              <span id="tp-company" class="tp-val">MA COMPAGNIE</span>
+            </div>
+            <div class="tp-stat">
+              <span class="tp-lbl">Trésorerie</span>
+              <span id="tp-cash" class="tp-val cash">4 500 €</span>
+            </div>
+            <div class="tp-stat">
+              <span class="tp-lbl">Flotte</span>
+              <span id="tp-fleet" class="tp-val">0 navire</span>
+            </div>
+            <div class="tp-stat">
+              <span class="tp-lbl">Rang</span>
+              <span id="tp-rank" class="tp-val rank">#7 / 7</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="title-menu-col">
+          <button id="btn-title-play" class="menu-cta play" type="button">
+            <div>
+              <div id="title-play-lbl" class="menu-cta-title">▶ JOUER · CARRIÈRE</div>
+              <div class="menu-cta-sub">Carte du monde, flotte, contrats &amp; affréteurs</div>
+            </div>
+            <span class="menu-cta-ico">🌍</span>
+          </button>
+
+          <button id="btn-title-hangar" class="menu-cta hangar" type="button">
+            <div>
+              <div class="menu-cta-title">HANGAR 3D · 12 NAVIRES</div>
+              <div class="menu-cta-sub">Inspecter les maquettes, livrées &amp; essais en mer</div>
+            </div>
+            <span class="menu-cta-ico">🚢</span>
+          </button>
+
+          <button id="btn-title-quick" class="menu-cta quick" type="button">
+            <div>
+              <div class="menu-cta-title">MANŒUVRE RAPIDE 3D</div>
+              <div id="title-quick-sub" class="menu-cta-sub">Passerelle immédiate · Marseille</div>
+            </div>
+            <span class="menu-cta-ico">⚓</span>
+          </button>
+
+          <div id="title-quick-ports" class="quick-port-row"></div>
+        </div>
+      </div>
+
+      <div class="title-bottom">
+        <span>CAP NOIR v13 · MOTEUR 3D WEBGL2 · MODE PAYSAGE</span>
+        <span style="opacity:0.85;">👆 Glissez l’océan pour tourner autour du navire</span>
+      </div>
+    </div>
+
+    <div id="bridge-hud" style="display:none;">
       <div class="sim-top">
         <div class="sim-left-group">
           <div class="radar-wrap"><canvas id="radar" width="124" height="124"></canvas></div>
@@ -515,7 +848,9 @@
           <button id="btn-cam" class="sim-btn active" type="button">CAM 3D</button>
           <button id="btn-light" class="sim-btn active" type="button">🌅 SOIR</button>
           <button id="btn-audio" class="sim-btn" type="button">SON</button>
+          <button id="btn-fs-sim" class="sim-btn" type="button" title="Plein écran paysage">⛶</button>
           <button id="btn-exit-sim" class="sim-btn" type="button">CARTE</button>
+          <button id="btn-sim-home" class="sim-btn" type="button" title="Menu Principal">🏠</button>
         </div>
       </div>
 
@@ -616,14 +951,18 @@
       </div>
     </div>
 
-    <!-- FULL-SCREEN INTERACTIVE 360° 3D SHIPYARD SHOWROOM & BAPTISM HUD -->
+    <!-- FULL-SCREEN INTERACTIVE 360° 3D SHIPYARD HANGAR & BAPTISM HUD -->
     <div id="showroom-hud">
       <div>
         <div class="sr-top">
-          <button id="btn-sr-back" class="pill-btn" style="width:auto;padding:0 12px;font-size:11.5px;" type="button">← CHANTIER</button>
           <div style="display:flex;gap:6px;align-items:center;">
-            <span id="sr-cash-pill" class="badge gold" style="font-size:11.5px;padding:6px 10px;">4 500 €</span>
+            <button id="btn-sr-back" class="pill-btn" style="width:auto;padding:0 11px;font-size:11px;" type="button">← QG / CARTE</button>
+            <button id="btn-sr-home" class="pill-btn" type="button" title="Menu Principal">🏠</button>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span id="sr-cash-pill" class="badge gold" style="font-size:11px;padding:6px 10px;">4 500 €</span>
             <button id="btn-sr-light" class="pill-btn gold" style="width:auto;padding:0 10px;font-size:11px;" type="button">🌅 SOIR</button>
+            <button id="btn-fs-sr" class="pill-btn" type="button" title="Plein écran paysage">⛶</button>
           </div>
         </div>
         <div style="display:flex;justify-content:center;">
@@ -636,27 +975,32 @@
           <button id="btn-sr-prev" class="sr-arrow" type="button" aria-label="Navire précédent">◀</button>
           <div class="sr-title-wrap">
             <div id="sr-title" class="sr-title">Caboteur / Chalutier</div>
-            <div id="sr-sub" class="sr-sub">1 / 12 · 2 500 € · 140 t · 12.5 nds</div>
+            <div id="sr-sub" class="sr-sub">1 / 12 · 2 500 € · 140 t · 28 m × 8 m</div>
           </div>
           <button id="btn-sr-next" class="sr-arrow" type="button" aria-label="Navire suivant">▶</button>
         </div>
 
+        <div id="sr-bars" class="sr-bars"></div>
         <div id="sr-specs" class="card-row" style="flex-wrap:wrap;justify-content:center;gap:4px;"></div>
         <div id="sr-desc" class="card-sub" style="text-align:center;"></div>
 
         <div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;">
-          <input id="sr-name-input" class="bap-input" style="padding:8px 11px;font-size:13.5px;" type="text" maxlength="24" placeholder="Nom de votre navire..." autocomplete="off" />
-          <span id="sr-port-badge" class="badge blue" style="padding:7px 9px;font-size:10.5px;">📍 Marseille</span>
+          <input id="sr-name-input" class="bap-input" style="padding:7px 10px;font-size:13px;" type="text" maxlength="24" placeholder="Nom de votre navire..." autocomplete="off" />
+          <span id="sr-port-badge" class="badge blue" style="padding:6px 8px;font-size:10px;">📍 Marseille</span>
         </div>
 
         <div id="sr-liveries" class="livery-row"></div>
 
         <div class="card-actions">
-          <button id="btn-sr-buy" class="btn-primary" type="button">⚓ BAPTISER &amp; LANCER</button>
+          <button id="btn-sr-test" class="btn-secondary" style="flex:0.8;" type="button">🧭 ESSAI 3D</button>
+          <button id="btn-sr-buy" class="btn-primary" style="flex:1.4;" type="button">⚓ BAPTISER &amp; LANCER</button>
         </div>
       </div>
     </div>
   </section>
+
+  <!-- NON-BLOCKING PORTRAIT -> LANDSCAPE FULLSCREEN NUDGE -->
+  <button id="rotate-nudge" class="show-nudge" type="button">📱 Tournez le téléphone · Mode Grand Écran Paysage ⛶</button>
 
   <!-- ======================== ARRIVAL CHOICE MODAL ======================== -->
   <div id="arrival-modal" class="modal-backdrop">
@@ -726,9 +1070,9 @@
     </div>
   </div>
 
-  <script src="./js/data.js?v=12"></script>
-  <script src="./js/audio.js?v=12"></script>
-  <script src="./js/worldmap.js?v=12"></script>
-  <script type="module" src="./js/main.js?v=12"></script>
+  <script src="./js/data.js?v=13"></script>
+  <script src="./js/audio.js?v=13"></script>
+  <script src="./js/worldmap.js?v=13"></script>
+  <script type="module" src="./js/main.js?v=13"></script>
 </body>
 </html>

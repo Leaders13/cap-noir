@@ -1,12 +1,12 @@
 {
-  "name": "CAP NOIR — Phares & Ports",
+  "name": "CAP NOIR — Maritime Empire 3D",
   "short_name": "CAP NOIR",
-  "description": "Jeu mobile 3D WebGL2 de navigation maritime nocturne, tempête, phares et amarrage au port.",
+  "description": "Jeu mobile 3D grand écran : gérez votre compagnie maritime mondiale, achetez 12 classes de navires et réalisez des manœuvres portuaires réalistes dans 28 ports.",
   "start_url": "./index.html",
-  "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#060d14",
-  "theme_color": "#071018",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#050d15",
+  "theme_color": "#061018",
   "icons": [
     {
       "src": "./icon.svg",

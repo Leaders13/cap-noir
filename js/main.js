@@ -1,7 +1,7 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
-import './engine3d.js?v=12';
+import './engine3d.js?v=13';
 
 (() => {
   'use strict';
@@ -14,7 +14,7 @@ import './engine3d.js?v=12';
   // 1. STATE & INSTANCES
   // =========================================================================
   let company = D.loadCompany();
-  let activeScreen = 'hq'; // 'hq' | 'sim'
+  let activeScreen = 'title'; // 'title' | 'hq' | 'sim' | 'showroom'
   let activeTab = company.fleet.length === 0 ? 'shipyard' : 'fleet';
   let selectedPortId = company.homePortId || 'marseille';
   let selectedRegion = 'Tous';
@@ -22,6 +22,7 @@ import './engine3d.js?v=12';
   let syncEngines = true;
   let activeSimMission = null; // { shipUid, contract, freePractice }
   let uiRefreshAcc = 0;
+  let titleShowcaseIdx = 6; // Default hero flagship: Grand Ferry / Car-Ferry (EL DJAZAÏR II)
 
   const REGIONS = ['Tous', 'Méditerranée', 'Europe', 'Amériques', 'Asie', 'Afrique', 'Moyen-Orient', 'Océanie'];
 
@@ -619,6 +620,7 @@ import './engine3d.js?v=12';
     const lbl = LIGHT_LABELS[engine3d.lightingMode] || '🌅 SOIR';
     if ($('btn-light')) $('btn-light').textContent = lbl;
     if ($('btn-sr-light')) $('btn-sr-light').textContent = lbl;
+    if ($('btn-title-light')) $('btn-title-light').textContent = lbl;
   }
 
   function cycleLightingMode() {
@@ -640,11 +642,24 @@ import './engine3d.js?v=12';
     $('sr-port-badge').textContent = `📍 ${port.name.split('·')[0].trim()}`;
     $('sr-name-input').value = defaultName;
 
+    // AAA Visual Performance Stat Bars
+    const spdPct = Math.min(100, Math.round((sc.maxKnots / 25) * 100));
+    const lenPct = Math.min(100, Math.round(((sc.realLengthM || 80) / 400) * 100));
+    const manPct = Math.min(100, Math.max(24, Math.round((sc.rudderTurn / 1.55) * 72 + (sc.hasSternThruster ? 28 : 0))));
+    const powPct = Math.min(100, Math.round((sc.twinScrew ? 72 : 42) + (sc.accel / 4.2) * 28));
+    if ($('sr-bars')) {
+      $('sr-bars').innerHTML = `
+        <div class="sr-bar-item"><div class="sr-bar-head"><span>VITESSE</span><span>${sc.maxKnots} nds</span></div><div class="sr-bar-track"><div class="sr-bar-fill" style="width:${spdPct}%"></div></div></div>
+        <div class="sr-bar-item"><div class="sr-bar-head"><span>GABARIT</span><span>${sc.realLengthM || sc.length} m</span></div><div class="sr-bar-track"><div class="sr-bar-fill" style="width:${lenPct}%"></div></div></div>
+        <div class="sr-bar-item"><div class="sr-bar-head"><span>MANIABILITÉ</span><span>${sc.hasSternThruster ? 'AV+AR' : 'AV'}</span></div><div class="sr-bar-track"><div class="sr-bar-fill" style="width:${manPct}%"></div></div></div>
+        <div class="sr-bar-item"><div class="sr-bar-head"><span>PROPULSION</span><span>${sc.twinScrew ? 'Bimoteur' : 'Mono'}</span></div><div class="sr-bar-track"><div class="sr-bar-fill" style="width:${powPct}%"></div></div></div>
+      `;
+    }
+
     const cargosTxt = sc.cargos.map((k) => `${D.CARGO_TYPES[k].icon} ${D.CARGO_TYPES[k].label.split(' ')[0]}`).join(' · ');
     $('sr-specs').innerHTML = `
       <span class="badge blue">${sc.twinScrew ? '⚙️ Bimoteur' : '⚙️ Monomoteur'}</span>
       <span class="badge">${sc.hasSternThruster ? '💨 Prop. AV+AR' : '💨 Prop. AV'}</span>
-      <span class="badge">${sc.maxKnots} nds</span>
       <span class="badge">${cargosTxt}</span>
     `;
 
@@ -671,8 +686,8 @@ import './engine3d.js?v=12';
     const buyBtn = $('btn-sr-buy');
     buyBtn.disabled = !canBuy;
     buyBtn.textContent = canBuy
-      ? `⚓ BAPTISER & LANCER À ${port.name.split('·')[0].trim().toUpperCase()} (${fmtEuro(sc.price)})`
-      : `Manque ${fmtEuro(sc.price - company.cash)} (Aperçu 3D libre)`;
+      ? `⚓ BAPTISER (${fmtEuro(sc.price)})`
+      : `Manque ${fmtEuro(sc.price - company.cash)}`;
 
     engine3d.setShowroomShip(sc, selectedLiveryId, $('sr-name-input').value || defaultName);
   }
@@ -685,6 +700,7 @@ import './engine3d.js?v=12';
     activeScreen = 'showroom';
     $('hq-screen').classList.remove('active');
     $('sim-screen').classList.add('active');
+    $('title-hud').classList.remove('active');
     $('bridge-hud').style.display = 'none';
     $('showroom-hud').classList.add('active');
     $('debrief-modal').classList.remove('open');
@@ -699,12 +715,21 @@ import './engine3d.js?v=12';
     engine3d.stopSession();
     activeScreen = 'hq';
     $('showroom-hud').classList.remove('active');
+    $('title-hud').classList.remove('active');
     $('bridge-hud').style.display = '';
     $('sim-screen').classList.remove('active');
     $('hq-screen').classList.add('active');
     renderHQTop();
     renderDrawer();
   };
+  if ($('btn-sr-test')) {
+    $('btn-sr-test').onclick = () => {
+      const sc = D.SHIP_CLASSES[showroomIndex] || D.SHIP_CLASSES[0];
+      const customName = ($('sr-name-input').value || sc.defaultShipName).trim().toUpperCase().slice(0, 24) || sc.defaultShipName;
+      const demoShip = { uid: 'trial_' + sc.id, classId: sc.id, name: `${customName} (ESSAI)`, liveryId: selectedLiveryId, hull: 100, portId: selectedPortId };
+      launch3DManoeuvre(demoShip, null, D.getPort(selectedPortId), true);
+    };
+  }
   $('btn-sr-light').onclick = cycleLightingMode;
   $('btn-sr-prev').onclick = () => {
     showroomIndex = (showroomIndex - 1 + D.SHIP_CLASSES.length) % D.SHIP_CLASSES.length;
@@ -1111,6 +1136,7 @@ import './engine3d.js?v=12';
     activeScreen = 'sim';
     $('hq-screen').classList.remove('active');
     $('sim-screen').classList.add('active');
+    $('title-hud').classList.remove('active');
     $('showroom-hud').classList.remove('active');
     $('bridge-hud').style.display = '';
     $('debrief-modal').classList.remove('open');
@@ -1142,6 +1168,7 @@ import './engine3d.js?v=12';
   function exit3DToMap() {
     engine3d.stopSession();
     activeScreen = 'hq';
+    $('title-hud').classList.remove('active');
     $('showroom-hud').classList.remove('active');
     $('bridge-hud').style.display = '';
     $('sim-screen').classList.remove('active');
@@ -1486,8 +1513,161 @@ import './engine3d.js?v=12';
     if (e.code === 'KeyQ' || e.code === 'KeyE') engine3d.boat.bowThruster = 0;
   });
 
+  // =========================================================================
+  // 5B. FULLSCREEN LANDSCAPE LOCK & AAA 3D TITLE SCREEN CONTROLLER
+  // =========================================================================
+  async function enterFullscreenLandscape(toggleIfActive = false) {
+    try {
+      const docEl = document.documentElement;
+      const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      if (isFs && toggleIfActive) {
+        if (document.exitFullscreen) await document.exitFullscreen().catch(() => {});
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        return;
+      }
+      if (!isFs) {
+        if (docEl.requestFullscreen) await docEl.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+        else if (docEl.webkitRequestFullscreen) docEl.webkitRequestFullscreen();
+      }
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock('landscape').catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  ['btn-fs-title', 'btn-fs-hq', 'btn-fs-sim', 'btn-fs-sr'].forEach((id) => {
+    if ($(id)) $(id).onclick = () => enterFullscreenLandscape(true);
+  });
+  if ($('rotate-nudge')) {
+    $('rotate-nudge').onclick = () => enterFullscreenLandscape(false);
+  }
+
+  const QUICK_TITLE_PORTS = ['marseille', 'alger', 'lehavre', 'santos', 'dubai', 'tokyo'];
+
+  function renderTitleQuickPorts() {
+    const row = $('title-quick-ports');
+    if (!row) return;
+    row.innerHTML = '';
+    for (const pid of QUICK_TITLE_PORTS) {
+      const p = D.getPort(pid);
+      if (!p) continue;
+      const shortName = p.name.split('·')[0].trim();
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'qport-btn' + (selectedPortId === pid ? ' active' : '');
+      b.textContent = shortName;
+      b.onclick = () => {
+        selectedPortId = pid;
+        if ($('title-quick-sub')) $('title-quick-sub').textContent = `Passerelle immédiate · ${shortName}`;
+        renderTitleQuickPorts();
+      };
+      row.appendChild(b);
+    }
+    const curP = D.getPort(selectedPortId);
+    if ($('title-quick-sub') && curP) {
+      $('title-quick-sub').textContent = `Passerelle immédiate · ${curP.name.split('·')[0].trim()}`;
+    }
+  }
+
+  function updateTitleShowcaseShip() {
+    const sc = D.SHIP_CLASSES[titleShowcaseIdx] || D.SHIP_CLASSES[6] || D.SHIP_CLASSES[0];
+    const ownedMatch = company.fleet.find((s) => s.classId === sc.id);
+    const liv = ownedMatch ? ownedMatch.liveryId : (sc.id === 'tanker' ? 'obsidian' : (sc.id === 'bulker' ? 'crimson' : 'navy'));
+    const shipName = ownedMatch ? ownedMatch.name : sc.defaultShipName;
+    if ($('title-ship-label')) {
+      $('title-ship-label').textContent = `⚓ ${shipName} · ${sc.realLengthM || sc.length} m`;
+    }
+    engine3d.stage = 6;
+    engine3d.startTitleShowcase({ shipClass: sc, liveryId: liv, shipName });
+    syncLightingButtons();
+  }
+
+  function openTitleScreen() {
+    activeScreen = 'title';
+    $('hq-screen').classList.remove('active');
+    $('sim-screen').classList.add('active');
+    $('bridge-hud').style.display = 'none';
+    $('showroom-hud').classList.remove('active');
+    $('debrief-modal').classList.remove('open');
+    $('arrival-modal').classList.remove('open');
+    $('title-hud').classList.add('active');
+
+    // Refresh Captain Profile card on Title Screen
+    const ranks = getRankings();
+    const myRank = ranks.findIndex((r) => r.isPlayer) + 1;
+    if ($('tp-company')) $('tp-company').textContent = company.companyName;
+    if ($('tp-cash')) $('tp-cash').textContent = fmtEuro(company.cash);
+    if ($('tp-fleet')) $('tp-fleet').textContent = `${company.fleet.length} navire${company.fleet.length > 1 ? 's' : ''}`;
+    if ($('tp-rank')) $('tp-rank').textContent = `#${myRank} / ${ranks.length}`;
+    if ($('title-play-lbl')) {
+      $('title-play-lbl').textContent = company.fleet.length > 0 ? '▶ CONTINUER LA CARRIÈRE' : '▶ COMMENCER LA CARRIÈRE';
+    }
+
+    // Showcase player's largest ship if owned, otherwise flagship Car-Ferry / Container
+    if (company.fleet.length > 0) {
+      let bestIdx = 0, bestLen = 0;
+      for (const s of company.fleet) {
+        const idx = D.SHIP_CLASSES.findIndex((c) => c.id === s.classId);
+        const len = idx >= 0 ? (D.SHIP_CLASSES[idx].realLengthM || 0) : 0;
+        if (len >= bestLen && idx >= 0) { bestLen = len; bestIdx = idx; }
+      }
+      titleShowcaseIdx = bestIdx;
+    }
+
+    renderTitleQuickPorts();
+    updateTitleShowcaseShip();
+  }
+
+  if ($('btn-title-ship-prev')) {
+    $('btn-title-ship-prev').onclick = () => {
+      titleShowcaseIdx = (titleShowcaseIdx - 1 + D.SHIP_CLASSES.length) % D.SHIP_CLASSES.length;
+      updateTitleShowcaseShip();
+    };
+  }
+  if ($('btn-title-ship-next')) {
+    $('btn-title-ship-next').onclick = () => {
+      titleShowcaseIdx = (titleShowcaseIdx + 1) % D.SHIP_CLASSES.length;
+      updateTitleShowcaseShip();
+    };
+  }
+  if ($('btn-title-light')) $('btn-title-light').onclick = cycleLightingMode;
+  if ($('btn-title-audio')) {
+    $('btn-title-audio').onclick = () => {
+      Audio.init();
+      const on = Audio.toggleMute ? !Audio.toggleMute() : true;
+      $('btn-title-audio').textContent = on ? '🔊' : '🔇';
+    };
+  }
+  if ($('btn-title-play')) {
+    $('btn-title-play').onclick = () => {
+      Audio.init();
+      enterFullscreenLandscape(false);
+      exit3DToMap();
+    };
+  }
+  if ($('btn-title-hangar')) {
+    $('btn-title-hangar').onclick = () => {
+      Audio.init();
+      enterFullscreenLandscape(false);
+      open3DShowroom(titleShowcaseIdx);
+    };
+  }
+  if ($('btn-title-quick')) {
+    $('btn-title-quick').onclick = () => {
+      Audio.init();
+      enterFullscreenLandscape(false);
+      const sc = D.SHIP_CLASSES[titleShowcaseIdx] || D.SHIP_CLASSES[6];
+      const sh = company.fleet[0] || { uid: 'demo', classId: sc.id, name: `${sc.defaultShipName} (DÉMO)`, liveryId: 'navy', hull: 100, portId: selectedPortId };
+      launch3DManoeuvre(sh, null, D.getPort(selectedPortId), true);
+    };
+  }
+  if ($('btn-hq-hangar')) $('btn-hq-hangar').onclick = () => open3DShowroom(0);
+  if ($('btn-hq-home')) $('btn-hq-home').onclick = openTitleScreen;
+  if ($('btn-sim-home')) $('btn-sim-home').onclick = openTitleScreen;
+  if ($('btn-sr-home')) $('btn-sr-home').onclick = openTitleScreen;
+
   // Expose helper for debugging
-  window.__CAP_ARMATEUR__ = { company, engine3d, launch3DManoeuvre, setTab };
+  window.__CAP_ARMATEUR__ = { company, engine3d, launch3DManoeuvre, openTitleScreen, open3DShowroom, exit3DToMap, setTab };
 
   // =========================================================================
   // 6. BOOT & MAIN ANIMATION LOOP
@@ -1495,6 +1675,7 @@ import './engine3d.js?v=12';
   setStage(company.stage || 6, false);
   renderHQTop();
   setTab(activeTab);
+  openTitleScreen();
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -1520,7 +1701,7 @@ import './engine3d.js?v=12';
       engine3d.update(dt);
       engine3d.render();
       updateBridgeHUD();
-    } else if (activeScreen === 'showroom') {
+    } else if (activeScreen === 'showroom' || activeScreen === 'title') {
       engine3d.update(dt);
       engine3d.render();
     }

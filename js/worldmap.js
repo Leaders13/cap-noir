@@ -282,6 +282,14 @@ window.CAP_WORLDMAP = (() => {
       return 256 * Math.pow(2, this.zoom) * this.dpr;
     }
 
+    _anchor(w, h) {
+      if (w > h * 1.15) {
+        const collapsed = document.getElementById('hq-drawer')?.classList.contains('collapsed');
+        return [w * (collapsed ? 0.50 : 0.35), h * 0.54];
+      }
+      return [w * 0.5, h * 0.44];
+    }
+
     mercToScreen(mx, my) {
       const w = this.canvas.width, h = this.canvas.height;
       const wp = this._worldPx();
@@ -289,9 +297,10 @@ window.CAP_WORLDMAP = (() => {
       // Wrap shortest horizontal distance around globe
       if (dx > 0.5) dx -= 1;
       if (dx < -0.5) dx += 1;
+      const [ax, ay] = this._anchor(w, h);
       return [
-        w * 0.5 + dx * wp,
-        h * 0.44 + (my - this.cy) * wp,
+        ax + dx * wp,
+        ay + (my - this.cy) * wp,
       ];
     }
 
@@ -355,10 +364,11 @@ window.CAP_WORLDMAP = (() => {
       ctx.fillStyle = this.layer === 'satellite' ? '#081b2c' : '#091521';
       ctx.fillRect(0, 0, W, H);
 
+      const [ax, ay] = this._anchor(W, H);
       const centerTileX = this.cx * n;
       const centerTileY = this.cy * n;
-      const halfCols = Math.ceil((W * 0.5) / tilePx) + 1;
-      const halfRows = Math.ceil((H * 0.56) / tilePx) + 1;
+      const halfCols = Math.ceil(Math.max(ax, W - ax) / tilePx) + 1;
+      const halfRows = Math.ceil(Math.max(ay, H - ay) / tilePx) + 1;
 
       const minTX = Math.floor(centerTileX - halfCols);
       const maxTX = Math.ceil(centerTileX + halfCols);
@@ -366,9 +376,9 @@ window.CAP_WORLDMAP = (() => {
       const maxTY = Math.min(n - 1, Math.ceil(centerTileY + halfRows));
 
       for (let ty = minTY; ty <= maxTY; ty++) {
-        const sy = H * 0.44 + (ty / n - this.cy) * wp;
+        const sy = ay + (ty / n - this.cy) * wp;
         for (let tx = minTX; tx <= maxTX; tx++) {
-          const sx = W * 0.5 + (tx / n - this.cx) * wp;
+          const sx = ax + (tx / n - this.cx) * wp;
           const tile = this._getTile(this.layer, z, tx, ty);
           if (tile && tile.loaded) {
             ctx.drawImage(tile.img, sx, sy, tilePx + 0.8, tilePx + 0.8);

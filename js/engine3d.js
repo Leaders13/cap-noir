@@ -10,9 +10,9 @@ import { EffectComposer } from '../vendor/three/EffectComposer.js';
 import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
-import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=12';
-import { createShip3D } from './shipbuilder3d.js?v=12';
-import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=12';
+import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=13';
+import { createShip3D } from './shipbuilder3d.js?v=13';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=13';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -833,10 +833,44 @@ class MaritimeEngine3D {
   }
 
   // ==========================================================================
+  // PUBLIC API: LIVE 3D CINEMATIC TITLE SCREEN SHOWCASE!
+  // ==========================================================================
+  startTitleShowcase({ shipClass, liveryId, shipName }) {
+    this.showroomMode = true;
+    this.titleMode = true;
+    this.active = true;
+    this.shipClass = shipClass;
+    this.showroomLiveryId = liveryId || 'navy';
+    this.showroomShipName = shipName || shipClass.name.toUpperCase();
+    this.port = { windKnots: 12, windDir: 0.9, waveScale: 0.28 };
+    this.orbitYaw = 2.38; // Dramatic 3/4 bow hero angle
+    this.orbitPitch = 0.16;
+    this.orbitZoom = 0.94;
+
+    this.boat = {
+      x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0,
+      u: 6.2, v: 0, r: 0, throttlePort: 0.55, throttleStbd: 0.55,
+      rudderTarget: 0, rudderDeg: 0, bowThruster: 0, sternThruster: 0,
+      hull: 100, damageTaken: 0, moored: false,
+    };
+    this.harbor = { x: 0, z: -600, berthX: 0, berthZ: -600, berthHalfX: 5, berthHalfZ: 10, colliders: [] };
+    this.buoys = [];
+    this.particles = [];
+    this.worldGroup.visible = false;
+    this.mooringGroup.visible = false;
+    this.rainLines.visible = false;
+
+    this._mountShip(shipClass, this.showroomLiveryId, this.showroomShipName);
+    this._applyLightingMode(this.lightingMode);
+    this._resize();
+  }
+
+  // ==========================================================================
   // PUBLIC API: 360° INTERACTIVE SHIPYARD SHOWROOM!
   // ==========================================================================
   startShowroom({ shipClass, liveryId, shipName }) {
     this.showroomMode = true;
+    this.titleMode = false;
     this.active = true;
     this.shipClass = shipClass;
     this.showroomLiveryId = liveryId || 'navy';
@@ -883,6 +917,7 @@ class MaritimeEngine3D {
   // ==========================================================================
   startDockingSession({ ship, shipClass, port, contract }) {
     this.showroomMode = false;
+    this.titleMode = false;
     this.mission = { ship, shipClass, port, contract };
     this.shipClass = shipClass;
     this.port = port;
@@ -996,6 +1031,7 @@ class MaritimeEngine3D {
   stopSession() {
     this.active = false;
     this.showroomMode = false;
+    this.titleMode = false;
     if (window.CAP_AUDIO) window.CAP_AUDIO.setSilence();
   }
 
@@ -1019,10 +1055,13 @@ class MaritimeEngine3D {
     }
 
     if (this.showroomMode) {
-      if (!this.userOrbiting) this.orbitYaw += dt * 0.28; // Smooth showroom turntable spin!
-      this.boat.y = Math.sin(this.time * 1.4) * 0.12;
-      this.boat.roll = Math.sin(this.time * 1.05) * 0.022;
-      this.boat.pitch = Math.cos(this.time * 0.88) * 0.012;
+      if (!this.userOrbiting) {
+        this.orbitYaw += dt * (this.titleMode ? 0.14 : 0.28);
+      }
+      const amp = this.titleMode ? 1.55 : 1.0;
+      this.boat.y = Math.sin(this.time * 1.35) * 0.12 * amp;
+      this.boat.roll = Math.sin(this.time * 1.02) * 0.024 * amp;
+      this.boat.pitch = Math.cos(this.time * 0.86) * 0.014 * amp;
       return;
     }
 
@@ -1279,25 +1318,36 @@ class MaritimeEngine3D {
       this.dockingGuide.userData.update(this.time, this.getDockingTelemetry(), b.moored);
     }
 
-    // 3) Compute Camera Position (Portrait-aware framing for Showroom & Docking!)
+    // 3) Compute Camera Position (Widescreen Landscape & Portrait-aware AAA framing!)
     const shakeX = (Math.random() - 0.5) * this.shake * 0.9;
     const shakeY = (Math.random() - 0.5) * this.shake * 0.9;
     const camTarget = new THREE.Vector3();
+    const isLandscape = this.camera.aspect > 1.15;
     const portraitMult = this.camera.aspect < 0.85
       ? Math.min(1.82, 0.90 / Math.max(0.42, this.camera.aspect))
       : 1.0;
 
     if (this.showroomMode) {
-      const heroR = Math.max(19, sc.length * 1.15 + sc.beam * 0.9) * portraitMult * this.orbitZoom;
+      const heroR = Math.max(19, sc.length * (this.titleMode ? 1.08 : 1.12) + sc.beam * 0.85) * portraitMult * this.orbitZoom;
       const aimY = Math.max(1.8, sc.length * 0.085);
       const cp = Math.cos(this.orbitPitch), sp = Math.sin(this.orbitPitch);
-      this.camera.position.set(
-        Math.sin(this.orbitYaw) * cp * heroR,
-        aimY + sp * heroR * 0.82,
-        Math.cos(this.orbitYaw) * cp * heroR
-      );
-      // Slight downward target offset places the ship heroically above the bottom showroom card!
-      camTarget.set(0, aimY * 0.35 - (portraitMult - 1.0) * sc.length * 0.08, 0);
+      const camX = Math.sin(this.orbitYaw) * cp * heroR;
+      const camY = aimY + sp * heroR * 0.82;
+      const camZ = Math.cos(this.orbitYaw) * cp * heroR;
+      this.camera.position.set(camX, camY, camZ);
+      if (isLandscape && !this.titleMode) {
+        // In Landscape Hangar, shift camera target slightly right so the ship sits centered in the open left 62%!
+        const rightX = Math.cos(this.orbitYaw);
+        const rightZ = -Math.sin(this.orbitYaw);
+        const sideShift = heroR * 0.21;
+        camTarget.set(rightX * sideShift, aimY * 0.72, rightZ * sideShift);
+      } else if (isLandscape && this.titleMode) {
+        // In Landscape Title Screen, center hero vessel slightly lower-center for dramatic sky + menu balance
+        camTarget.set(0, aimY * 0.85, 0);
+      } else {
+        // Portrait Showroom: slight downward offset places ship cleanly above the bottom card
+        camTarget.set(0, aimY * 0.35 - (portraitMult - 1.0) * sc.length * 0.08, 0);
+      }
     } else if (this.cameraMode === 'drone') {
       const alt = Math.max(46, sc.length * 2.15) * (0.85 + 0.25 * portraitMult);
       this.camera.position.set(b.x + 12, alt, b.z + 20);
@@ -1314,7 +1364,7 @@ class MaritimeEngine3D {
       camTarget.set(b.x, b.y + 2.0, b.z);
     } else {
       // 'chase' — Cinematic 3/4 Hero Chase View with full 360° touch-orbit!
-      const baseD = Math.max(21.0, sc.length * 1.18 + 6.0) * (0.88 + 0.58 * (portraitMult - 1.0)) * this.orbitZoom;
+      const baseD = Math.max(21.0, sc.length * 1.18 + 6.0) * (isLandscape ? 0.94 : (0.88 + 0.58 * (portraitMult - 1.0))) * this.orbitZoom;
       const ang = b.yaw + this.orbitYaw;
       const cp = Math.cos(this.orbitPitch), sp = Math.sin(this.orbitPitch);
       this.camera.position.set(
@@ -1322,7 +1372,7 @@ class MaritimeEngine3D {
         Math.max(5.0, b.y + 3.2 + sp * baseD * 0.68) + shakeY,
         b.z + Math.cos(ang) * cp * baseD
       );
-      camTarget.set(b.x + fx * (sc.length * 0.22), b.y + 2.2, b.z + fz * (sc.length * 0.22));
+      camTarget.set(b.x + fx * (sc.length * 0.24), b.y + (isLandscape ? 2.6 : 2.2), b.z + fz * (sc.length * 0.24));
     }
     this.camera.lookAt(camTarget);
 

@@ -18,8 +18,8 @@ import {
   getSkyscraperTextures,
   getCathedralStripedTextures,
   getAsphaltPortTextures,
-} from './textures3d.js?v=12';
-import { createShip3D } from './shipbuilder3d.js?v=12';
+} from './textures3d.js?v=13';
+import { createShip3D } from './shipbuilder3d.js?v=13';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_CYL = new THREE.CylinderGeometry(1, 1, 1, 16);
