@@ -14,18 +14,22 @@
   let company = D.loadCompany();
   let activeScreen = 'hq'; // 'hq' | 'sim'
   let activeTab = company.fleet.length === 0 ? 'shipyard' : 'fleet';
-  let selectedPortId = company.homePortId || 'brest';
+  let selectedPortId = company.homePortId || 'marseille';
+  let selectedRegion = 'Tous';
   let pendingArrivalShipUid = null;
   let syncEngines = true;
   let activeSimMission = null; // { shipUid, contract, freePractice }
   let uiRefreshAcc = 0;
 
+  const REGIONS = ['Tous', 'Méditerranée', 'Europe', 'Amériques', 'Asie', 'Afrique', 'Moyen-Orient', 'Océanie'];
+
   const worldMap = new window.CAP_WORLDMAP(
     $('world-map'),
     (portId) => {
       selectedPortId = portId;
+      selectedRegion = 'Tous';
       ensurePortContracts(portId);
-      if (activeTab === 'rivals' || activeTab === 'shipyard') setTab('contracts');
+      if (activeTab === 'rivals') setTab('contracts');
       else renderDrawer();
     },
     (shipUid) => {
@@ -51,8 +55,8 @@
   engine3d.stage = company.stage || 6;
 
   function ensurePortContracts(portId) {
-    if (!company.contractsByPort[portId] || company.contractsByPort[portId].length < 3) {
-      company.contractsByPort[portId] = D.generateContractsForPort(portId, 6);
+    if (!company.contractsByPort[portId] || company.contractsByPort[portId].length < 4) {
+      company.contractsByPort[portId] = D.generateContractsForPort(portId, 8, company.marketEvent);
     }
   }
   D.PORTS.forEach((p) => ensurePortContracts(p.id));
@@ -61,26 +65,44 @@
     return Math.round(n).toLocaleString('fr-FR') + ' €';
   }
 
+  function applyLoanRepayment(netGain) {
+    if (!company.loanDebt || company.loanDebt <= 0 || netGain <= 0) return { cashAdded: netGain, repaid: 0 };
+    const repaid = Math.min(company.loanDebt, Math.round(netGain * 0.15));
+    company.loanDebt = Math.max(0, company.loanDebt - repaid);
+    return { cashAdded: netGain - repaid, repaid };
+  }
+
   // =========================================================================
-  // 2. WORLD SIMULATION TICK (Player Transits + Live Competing AI Companies!)
+  // 2. WORLD SIMULATION TICK (Player Transits + Market Booms + 6 AI Rivals!)
   // =========================================================================
   function tickWorld(dt) {
     const scaledDt = dt * (company.timeScale || 1);
     let stateChanged = false;
 
+    // 0) Rotate Global Market Boom Event every ~75s of world time!
+    company.eventTimer = (company.eventTimer || 0) + scaledDt;
+    if (company.eventTimer >= 75) {
+      company.eventTimer = 0;
+      const evts = D.MARKET_EVENTS;
+      const curIdx = evts.findIndex((e) => company.marketEvent && e.title === company.marketEvent.title);
+      company.marketEvent = evts[(curIdx + 1) % evts.length];
+      company.contractsByPort[selectedPortId] = D.generateContractsForPort(selectedPortId, 8, company.marketEvent);
+      stateChanged = true;
+    }
+
     // 1) Advance player ships sailing across oceans
     for (const ship of company.fleet) {
       if (ship.status === 'sailing' && ship.contract) {
         const sc = D.getShipClass(ship.classId);
-        const speedBonus = 0.75 + sc.maxKnots / 24;
-        ship.progress += (scaledDt * speedBonus) / Math.max(8, ship.contract.transitSec);
+        const engMult = (ship.upgrades && ship.upgrades.engine) ? 1.18 : 1.0;
+        const speedBonus = (0.78 + sc.maxKnots / 24) * engMult;
+        ship.progress += (scaledDt * speedBonus) / Math.max(7, ship.contract.transitSec);
         if (ship.progress >= 1) {
           ship.progress = 1;
           ship.status = 'arrived';
           ship.portId = ship.contract.to;
           stateChanged = true;
           Audio.playBell();
-          // Auto-open arrival modal if currently on HQ and no modal open
           if (activeScreen === 'hq' && !$('arrival-modal').classList.contains('open')) {
             openArrivalModal(ship.uid);
           }
@@ -88,20 +110,18 @@
       }
     }
 
-    // 2) Advance Competing AI Shipping Corporations live on the map!
+    // 2) Advance 6 Competing AI Shipping Corporations live across 28 ports!
     for (const rival of (company.rivals || [])) {
       for (const rs of rival.ships) {
         rs.progress += scaledDt * rs.speed;
         if (rs.progress >= 1) {
-          // Rival completed a contract! Earn cash & pick next world port
           rs.progress = 0;
           const prevTo = rs.to;
           rs.from = prevTo;
           const others = D.PORTS.filter((p) => p.id !== prevTo);
           rs.to = others[Math.floor(Math.random() * others.length)].id;
-          rival.cash += Math.round(650 + Math.random() * 1400);
-          // Occasional rival fleet expansion!
-          if (rival.cash > rival.fleetCount * 22000 && rival.fleetCount < 14) {
+          rival.cash += Math.round(700 + Math.random() * 1650);
+          if (rival.cash > rival.fleetCount * 26000 && rival.fleetCount < 16) {
             rival.fleetCount += 1;
           }
         }
@@ -133,7 +153,7 @@
         name: r.name,
         specialty: r.specialty,
         color: r.color,
-        val: Math.round(r.cash + r.fleetCount * 11000),
+        val: Math.round(r.cash + r.fleetCount * 12000),
         fleetCount: r.fleetCount,
       })),
     ];
@@ -160,9 +180,10 @@
     }
 
     const sailingCount = company.fleet.filter((s) => s.status === 'sailing').length;
+    const rivalCount = (company.rivals || []).length;
     $('market-pill').textContent = sailingCount > 0
-      ? `🌍 ${sailingCount} navire${sailingCount > 1 ? 's' : ''} en transit · 4 compagnies concurrentes actives`
-      : `🌍 ${company.marketEvent ? company.marketEvent.title : 'Marché mondial actif'} · 4 concurrents en mer`;
+      ? `🌍 ${sailingCount} navire${sailingCount > 1 ? 's' : ''} en transit · 28 ports · ${rivalCount} concurrents`
+      : `${company.marketEvent ? company.marketEvent.title : '🌍 28 grands ports mondiaux actifs'}`;
   }
 
   function setTab(tab) {
@@ -183,13 +204,68 @@
     else renderRivalsTab(body);
   }
 
+  // Reusable Region + 28 Port selector strip for Contracts & Shipyard tabs
+  function buildRegionAndPortStrips(body, prioritizeIdleShips = false) {
+    const regStrip = document.createElement('div');
+    regStrip.className = 'port-chips';
+    for (const reg of REGIONS) {
+      const rb = document.createElement('button');
+      rb.type = 'button';
+      rb.className = 'port-chip region' + (reg === selectedRegion ? ' active' : '');
+      rb.textContent = reg === 'Tous' ? '🌍 28 Ports' : reg;
+      rb.onclick = () => {
+        selectedRegion = reg;
+        const match = D.PORTS.filter((p) => reg === 'Tous' || p.region === reg);
+        if (match.length > 0 && !match.some((p) => p.id === selectedPortId)) {
+          selectedPortId = match[0].id;
+          worldMap.selectedPortId = selectedPortId;
+          worldMap.focusOn(match[0].x, match[0].y, reg === 'Tous' ? 1.55 : 2.15);
+          ensurePortContracts(selectedPortId);
+        }
+        renderDrawer();
+      };
+      regStrip.appendChild(rb);
+    }
+    body.appendChild(regStrip);
+
+    let ports = D.PORTS.filter((p) => selectedRegion === 'Tous' || p.region === selectedRegion);
+    if (prioritizeIdleShips) {
+      ports = [...ports].sort((a, b) => {
+        const aHas = company.fleet.some((s) => s.status === 'idle' && s.portId === a.id) ? 0 : 1;
+        const bHas = company.fleet.some((s) => s.status === 'idle' && s.portId === b.id) ? 0 : 1;
+        return aHas - bHas;
+      });
+    }
+
+    const strip = document.createElement('div');
+    strip.className = 'port-chips';
+    const boomReg = company.marketEvent ? company.marketEvent.region : null;
+    for (const p of ports) {
+      const hasIdle = company.fleet.some((s) => s.status === 'idle' && s.portId === p.id);
+      const isBoom = boomReg && p.region === boomReg;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'port-chip' + (p.id === selectedPortId ? ' active' : '');
+      b.textContent = (hasIdle ? '🚢 ' : (isBoom ? '🔥 ' : '')) + p.name.split('·')[0].trim();
+      b.onclick = () => {
+        selectedPortId = p.id;
+        worldMap.selectedPortId = p.id;
+        worldMap.focusOn(p.x, p.y);
+        ensurePortContracts(p.id);
+        renderDrawer();
+      };
+      strip.appendChild(b);
+    }
+    body.appendChild(strip);
+  }
+
   function renderFleetTab(body) {
     if (company.fleet.length === 0) {
       const c = document.createElement('div');
       c.className = 'hq-card starter';
       c.innerHTML = `
         <div class="card-title">Aucun navire dans votre flotte</div>
-        <div class="card-sub">Vous disposez de <strong>${fmtEuro(company.cash)}</strong>. Rendez-vous au <strong>Chantier</strong> pour acheter votre premier bateau et signer des contrats mondiaux.</div>
+        <div class="card-sub">Vous disposez de <strong>${fmtEuro(company.cash)}</strong>. Rendez-vous au <strong>Chantier</strong> pour acheter votre premier bateau dans l’un des <strong>28 ports mondiaux</strong> !</div>
         <div class="card-actions"><button class="btn-primary" type="button" id="go-buy-first">Aller au Chantier →</button></div>
       `;
       body.appendChild(c);
@@ -200,11 +276,14 @@
     for (const ship of company.fleet) {
       const sc = D.getShipClass(ship.classId);
       const curPort = D.getPort(ship.portId);
+      if (!ship.upgrades) ship.upgrades = {};
+      const resaleVal = Math.round(D.shipValue(ship) * 0.75);
       const card = document.createElement('div');
       card.className = 'hq-card' + (ship.status === 'arrived' ? ' highlight' : '');
 
       let statusBadge = '<span class="badge blue">AU PORT</span>';
-      let bodyExtra = `<div class="card-sub">📍 ${curPort.name} · Coque ${Math.round(ship.hull)} % · ${sc.capacityLabel}</div>`;
+      let bodyExtra = `<div class="card-sub">📍 ${curPort.name} (${curPort.region}) · Coque ${Math.round(ship.hull)} % · ${ship.trips || 0} trajets</div>`;
+      let upgradesHtml = '';
       let actionsHtml = '';
 
       if (ship.status === 'sailing' && ship.contract) {
@@ -223,11 +302,25 @@
         actionsHtml = `<div class="card-actions"><button class="btn-emerald" data-act="arrive" type="button">⚓ Choisir accostage</button></div>`;
       } else {
         const repairCost = ship.hull < 99 ? Math.round((100 - ship.hull) * 8) : 0;
+        // Ship upgrades bar (Engine, Cargo, Eco)
+        const upgBtns = Object.values(D.UPGRADES).map((u) => {
+          const owned = !!ship.upgrades[u.id];
+          const cost = D.getUpgradeCost(sc, u.id);
+          const canBuy = !owned && company.cash >= cost;
+          return `<button type="button" class="upg-btn ${owned ? 'owned' : ''}" data-upg="${u.id}" ${owned || canBuy ? '' : 'disabled'}>
+            <span>${u.icon} ${u.label}</span>
+            <span>${owned ? '✓ Installé' : fmtEuro(cost)}</span>
+          </button>`;
+        }).join('');
+        upgradesHtml = `<div class="upg-row">${upgBtns}</div>`;
+
         actionsHtml = `
           <div class="card-actions">
             <button class="btn-primary" data-act="contracts" type="button">Contrats (${curPort.name.split('·')[0].trim()})</button>
             <button class="btn-secondary" data-act="practice" type="button">Manœuvre 3D</button>
-            ${repairCost > 0 ? `<button class="btn-secondary" data-act="repair" type="button">Réparer (${repairCost}€)</button>` : ''}
+            ${repairCost > 0
+              ? `<button class="btn-secondary" data-act="repair" type="button">Réparer (${repairCost}€)</button>`
+              : `<button class="btn-danger" data-act="sell" type="button" title="Revendre pour financer un plus gros navire">Vendre (${fmtEuro(resaleVal)})</button>`}
           </div>
         `;
       }
@@ -236,11 +329,12 @@
         <div class="card-row">
           <div>
             <div class="card-title">${ship.name}</div>
-            <div class="card-sub">${sc.name} · ${sc.twinScrew ? 'Bimoteur' : 'Monomoteur'}${sc.hasSternThruster ? ' · Prop. AV+AR' : ' · Prop. AV'}</div>
+            <div class="card-sub">${sc.name} · ${sc.capacityLabel} · ${sc.twinScrew ? 'Bimoteur' : 'Monomoteur'}</div>
           </div>
           ${statusBadge}
         </div>
         ${bodyExtra}
+        ${upgradesHtml}
         ${actionsHtml}
       `;
       body.appendChild(card);
@@ -250,6 +344,7 @@
       bind('[data-act="contracts"]', () => {
         company.selectedShipUid = ship.uid;
         selectedPortId = ship.portId;
+        selectedRegion = 'Tous';
         worldMap.selectedPortId = ship.portId;
         worldMap.focusOn(curPort.x, curPort.y);
         setTab('contracts');
@@ -257,7 +352,7 @@
       bind('[data-act="practice"]', () => launch3DManoeuvre(ship, null, curPort, true));
       bind('[data-act="focus"]', () => {
         const pB = D.getPort(ship.contract.to);
-        worldMap.focusOn(pB.x, pB.y, 2.2);
+        worldMap.focusOn(pB.x, pB.y, 2.0);
       });
       bind('[data-act="repair"]', () => {
         const rc = Math.round((100 - ship.hull) * 8);
@@ -265,41 +360,66 @@
           company.cash -= rc; ship.hull = 100; D.saveCompany(company); renderHQTop(); renderDrawer();
         }
       });
+      bind('[data-act="sell"]', () => {
+        if (confirm(`Revendre ${ship.name} pour ${fmtEuro(resaleVal)} ?`)) {
+          company.cash += resaleVal;
+          company.fleet = company.fleet.filter((s) => s.uid !== ship.uid);
+          Audio.playBell();
+          D.saveCompany(company);
+          renderHQTop();
+          renderDrawer();
+        }
+      });
+      card.querySelectorAll('[data-upg]').forEach((btn) => {
+        const key = btn.dataset.upg;
+        if (!ship.upgrades[key]) {
+          btn.onclick = () => {
+            const cost = D.getUpgradeCost(sc, key);
+            if (company.cash >= cost) {
+              company.cash -= cost;
+              ship.upgrades[key] = true;
+              Audio.playBell();
+              D.saveCompany(company);
+              renderHQTop();
+              renderDrawer();
+            }
+          };
+        }
+      });
     }
   }
 
   function renderContractsTab(body) {
-    // Port selector strip
-    const strip = document.createElement('div');
-    strip.className = 'port-chips';
-    for (const p of D.PORTS) {
-      const hasIdle = company.fleet.some((s) => s.status === 'idle' && s.portId === p.id);
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'port-chip' + (p.id === selectedPortId ? ' active' : '');
-      b.textContent = (hasIdle ? '🚢 ' : '') + p.name.split('·')[0].trim();
-      b.onclick = () => {
-        selectedPortId = p.id;
-        worldMap.selectedPortId = p.id;
-        worldMap.focusOn(p.x, p.y);
-        ensurePortContracts(p.id);
+    // Live Global Market Boom Banner with 1-tap jump!
+    if (company.marketEvent) {
+      const ev = company.marketEvent;
+      const b = document.createElement('div');
+      b.className = 'boom-banner';
+      b.innerHTML = `<span>${ev.title}</span><button class="port-chip active" id="btn-jump-boom" type="button">Voir →</button>`;
+      body.appendChild(b);
+      b.querySelector('#btn-jump-boom').onclick = () => {
+        const target = D.PORTS.find((p) => p.region === ev.region) || D.PORTS[0];
+        selectedRegion = ev.region;
+        selectedPortId = target.id;
+        worldMap.selectedPortId = target.id;
+        worldMap.focusOn(target.x, target.y, 2.0);
+        ensurePortContracts(target.id);
         renderDrawer();
       };
-      strip.appendChild(b);
     }
-    body.appendChild(strip);
+
+    buildRegionAndPortStrips(body, true);
 
     ensurePortContracts(selectedPortId);
     const origin = D.getPort(selectedPortId);
     const idleHere = company.fleet.filter((s) => s.status === 'idle' && s.portId === selectedPortId);
 
-    // Header info
     const head = document.createElement('div');
     head.className = 'card-row';
-    head.innerHTML = `<span class="card-sub"><strong>${origin.name}</strong> (${origin.region})</span><button class="port-chip" id="btn-refresh-c" type="button">↻ Nouvelles offres</button>`;
+    head.innerHTML = `<span class="card-sub"><strong>${origin.name}</strong> (${origin.country})</span><button class="port-chip" id="btn-refresh-c" type="button">↻ Nouvelles offres</button>`;
     body.appendChild(head);
     head.querySelector('#btn-refresh-c').onclick = () => {
-      company.contractsByPort[selectedPortId] = D.generateContractsForPort(selectedPortId, 6);
+      company.contractsByPort[selectedPortId] = D.generateContractsForPort(selectedPortId, 8, company.marketEvent);
       D.saveCompany(company);
       renderDrawer();
     };
@@ -308,24 +428,31 @@
     for (const c of contracts) {
       const dest = D.getPort(c.to);
       const cm = D.CARGO_TYPES[c.cargoType];
-      // Find a compatible idle ship at this port
       const compatShip = idleHere.find((s) => D.getShipClass(s.classId).cargos.includes(c.cargoType));
+      const cargoBoost = (compatShip && compatShip.upgrades && compatShip.upgrades.cargo) ? 1.22 : 1.0;
+      const ecoCut = (compatShip && compatShip.upgrades && compatShip.upgrades.eco) ? 0.70 : 1.0;
+      const effReward = Math.round(c.reward * cargoBoost);
+      const effFuel = Math.round(c.fuelCost * ecoCut);
+
       const card = document.createElement('div');
       card.className = 'hq-card';
       card.innerHTML = `
         <div class="card-row">
           <div class="card-title">${cm.icon} ${c.title}</div>
-          <span class="badge green">+${fmtEuro(c.reward)}</span>
+          <div style="display:flex;gap:4px;align-items:center;">
+            ${c.boom ? '<span class="badge gold">🔥 BOOM</span>' : ''}
+            <span class="badge green">+${fmtEuro(effReward)}</span>
+          </div>
         </div>
-        <div class="card-sub">Vers <strong>${dest.name}</strong> · ${c.distNm} nm · ~${c.transitSec}s · Carburant -${fmtEuro(c.fuelCost)}</div>
+        <div class="card-sub">Vers <strong>${dest.name}</strong> (${dest.country}) · ${c.distNm} nm · Carburant -${fmtEuro(effFuel)}</div>
         <div class="card-row">
           <span class="badge" style="color:${cm.color};">${cm.label}</span>
-          <span class="card-sub">Pilote port : ${fmtEuro(c.pilotFee)} (ou 0 € manuel)</span>
+          <span class="card-sub">Pilote : ${fmtEuro(c.pilotFee)} (0 € en 3D)</span>
         </div>
         <div class="card-actions">
           ${compatShip
             ? `<button class="btn-primary" data-sign="${c.id}" type="button">Signer · ${compatShip.name}</button>`
-            : `<button class="btn-secondary" disabled type="button">${idleHere.length === 0 ? 'Aucun navire dispo ici' : `Requiert navire ${cm.label}`}</button>`}
+            : `<button class="btn-secondary" disabled type="button">${idleHere.length === 0 ? 'Aucun navire dispo ici' : `Requiert ${cm.label}`}</button>`}
         </div>
       `;
       body.appendChild(card);
@@ -335,14 +462,14 @@
         signBtn.onclick = () => {
           Audio.init();
           Audio.playHorn(D.getShipClass(compatShip.classId).hornFreq, 1.0);
-          company.cash = Math.max(0, company.cash - c.fuelCost);
+          company.cash = Math.max(0, company.cash - effFuel);
           compatShip.status = 'sailing';
-          compatShip.contract = c;
+          compatShip.contract = { ...c, reward: effReward, fuelCost: effFuel };
           compatShip.progress = 0;
           company.contractsByPort[selectedPortId] = contracts.filter((x) => x.id !== c.id);
           ensurePortContracts(selectedPortId);
           D.saveCompany(company);
-          worldMap.focusOn((origin.x + dest.x) * 0.5, (origin.y + dest.y) * 0.5);
+          worldMap.focusOn((origin.x + dest.x) * 0.5, (origin.y + dest.y) * 0.5, 1.55);
           renderHQTop();
           setTab('fleet');
         };
@@ -351,34 +478,19 @@
   }
 
   function renderShipyardTab(body) {
-    // Port selector strip so player can choose Marseille, Alger, Brest, etc. for delivery!
-    const strip = document.createElement('div');
-    strip.className = 'port-chips';
-    for (const p of D.PORTS) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'port-chip' + (p.id === selectedPortId ? ' active' : '');
-      b.textContent = p.name.split('·')[0].trim();
-      b.onclick = () => {
-        selectedPortId = p.id;
-        worldMap.selectedPortId = p.id;
-        worldMap.focusOn(p.x, p.y);
-        renderDrawer();
-      };
-      strip.appendChild(b);
-    }
-    body.appendChild(strip);
+    buildRegionAndPortStrips(body, false);
 
     if (company.fleet.length === 0) {
       const intro = document.createElement('div');
       intro.className = 'hq-card starter';
       intro.innerHTML = `
-        <div class="card-title">⚓ Lancez votre compagnie maritime !</div>
-        <div class="card-sub">Vous démarrez avec <strong>${fmtEuro(company.cash)}</strong>. Choisissez votre port de livraison (ex. <strong>Marseille</strong> ou <strong>Alger</strong>), achetez votre premier navire, puis signez des contrats mondiaux !</div>
+        <div class="card-title">⚓ Lancez votre empire maritime mondial !</div>
+        <div class="card-sub">Vous démarrez avec <strong>${fmtEuro(company.cash)}</strong>. Choisissez n’importe quelle grande ville (<strong>28 ports</strong>), achetez votre premier bateau et montez en gamme jusqu’aux géants des mers !</div>
       `;
       body.appendChild(intro);
     }
 
+    const selPortShort = D.getPort(selectedPortId).name.split('·')[0].trim();
     for (const sc of D.SHIP_CLASSES) {
       const canBuy = company.cash >= sc.price;
       const cargosTxt = sc.cargos.map((k) => `${D.CARGO_TYPES[k].icon} ${D.CARGO_TYPES[k].label.split(' ')[0]}`).join(' · ');
@@ -401,7 +513,7 @@
         <div class="card-sub" style="font-size:10.5px;">Cargaisons : ${cargosTxt}</div>
         <div class="card-actions">
           <button class="btn-primary" data-buy="${sc.id}" ${canBuy ? '' : 'disabled'} type="button">
-            ${canBuy ? `Acheter à ${D.getPort(selectedPortId).name.split('·')[0].trim()}` : `Manque ${fmtEuro(sc.price - company.cash)}`}
+            ${canBuy ? `Acheter à ${selPortShort}` : `Manque ${fmtEuro(sc.price - company.cash)}`}
           </button>
         </div>
       `;
@@ -424,6 +536,7 @@
             contract: null,
             progress: 0,
             trips: 0,
+            upgrades: {},
           };
           company.fleet.push(newShip);
           company.selectedShipUid = newShip.uid;
@@ -437,6 +550,53 @@
   }
 
   function renderRivalsTab(body) {
+    // 1) Company Dashboard & Maritime Bank Loan Card!
+    const bankCard = document.createElement('div');
+    bankCard.className = 'hq-card starter';
+    const debt = company.loanDebt || 0;
+    bankCard.innerHTML = `
+      <div class="card-row">
+        <div class="card-title">🏦 Banque & Bilan Armateur</div>
+        <span class="badge ${debt > 0 ? 'red' : 'green'}">${debt > 0 ? `Dette ${fmtEuro(debt)}` : '0 € dette'}</span>
+      </div>
+      <div class="card-sub">
+        Valeur nette : <strong>${fmtEuro(D.companyValuation(company))}</strong> ·
+        Contrats livrés : <strong>${company.completedContracts}</strong> ·
+        Accostages 3D : <strong>${company.manualDockings}</strong>
+      </div>
+      <div class="card-actions">
+        ${debt === 0
+          ? `<button class="btn-primary" id="btn-loan-take" type="button">Emprunter +10 000 € (remb. 15 %/contrat)</button>`
+          : `<button class="btn-emerald" id="btn-loan-repay" ${company.cash >= debt ? '' : 'disabled'} type="button">Solder le prêt (${fmtEuro(debt)})</button>`}
+      </div>
+    `;
+    body.appendChild(bankCard);
+    const takeBtn = bankCard.querySelector('#btn-loan-take');
+    if (takeBtn) {
+      takeBtn.onclick = () => {
+        company.cash += 10000;
+        company.loanDebt = 10800; // 8% bank fee
+        Audio.playBell();
+        D.saveCompany(company);
+        renderHQTop();
+        renderDrawer();
+      };
+    }
+    const repayBtn = bankCard.querySelector('#btn-loan-repay');
+    if (repayBtn) {
+      repayBtn.onclick = () => {
+        if (company.cash >= debt) {
+          company.cash -= debt;
+          company.loanDebt = 0;
+          Audio.playBell();
+          D.saveCompany(company);
+          renderHQTop();
+          renderDrawer();
+        }
+      };
+    }
+
+    // 2) Live World Leaderboard vs 6 Competing AI Shipping Corporations!
     const ranks = getRankings();
     ranks.forEach((r, idx) => {
       const card = document.createElement('div');
@@ -497,7 +657,8 @@
     if (!ship || !ship.contract) return;
     const c = ship.contract;
     const net = Math.max(0, c.reward - c.pilotFee);
-    company.cash += net;
+    const { cashAdded } = applyLoanRepayment(net);
+    company.cash += cashAdded;
     company.totalEarnings += net;
     company.completedContracts += 1;
     ship.portId = c.to;
@@ -722,8 +883,9 @@
       const captainBonus = Math.round(c.reward * bonusRate);
       const dmgCost = Math.round(dmg * 12);
       const net = Math.max(0, c.reward + captainBonus - dmgCost);
+      const { cashAdded } = applyLoanRepayment(net);
 
-      company.cash += net;
+      company.cash += cashAdded;
       company.totalEarnings += net;
       company.manualDockings += 1;
       company.completedContracts += 1;

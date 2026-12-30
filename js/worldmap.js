@@ -57,11 +57,11 @@ window.CAP_WORLDMAP = (() => {
       this.onSelectPort = onSelectPort;
       this.onSelectShip = onSelectShip;
 
-      // Camera view centered nicely on Europe/Atlantic/Middle East at start (zoomable & pannable!)
-      this.zoom = 2.15;
-      this.cx = 0.52;
-      this.cy = 0.37;
-      this.selectedPortId = 'brest';
+      // Camera view centered nicely on Europe/Med/Africa/Atlantic at start (zoomable across all 28 world cities!)
+      this.zoom = 1.65;
+      this.cx = 0.51;
+      this.cy = 0.40;
+      this.selectedPortId = 'marseille';
       this.time = 0;
 
       this._bindInteractions();
@@ -236,14 +236,19 @@ window.CAP_WORLDMAP = (() => {
         ctx.stroke();
       }
 
-      // 4) Faint Global Shipping Lanes (including direct Marseille ↔ Alger Mediterranean crossing!)
+      // 4) Global Shipping Lanes connecting all 28 world ports
       const lanes = [
-        ['brest','rotterdam'],['brest','marseille'],['brest','newyork'],['rotterdam','newyork'],
-        ['marseille','alger'],['marseille','gibraltar'],['alger','gibraltar'],['alger','suez'],
-        ['gibraltar','suez'],['gibraltar','santos'],['suez','dubai'],['dubai','singapore'],['singapore','tokyo'],
+        ['brest','lehavre'],['lehavre','rotterdam'],['rotterdam','hamburg'],['brest','gibraltar'],
+        ['rotterdam','newyork'],['lehavre','newyork'],['gibraltar','tangier'],['tangier','marseille'],
+        ['marseille','barcelona'],['marseille','genoa'],['marseille','alger'],['alger','piraeus'],
+        ['genoa','piraeus'],['piraeus','suez'],['suez','jeddah'],['jeddah','dubai'],['dubai','mumbai'],
+        ['mumbai','singapore'],['singapore','hongkong'],['hongkong','shanghai'],['shanghai','tokyo'],
+        ['singapore','sydney'],['tokyo','sydney'],['tangier','dakar'],['dakar','abidjan'],['abidjan','capetown'],
+        ['capetown','singapore'],['capetown','santos'],['dakar','santos'],['newyork','miami'],
+        ['miami','panama'],['panama','losangeles'],['panama','santos'],['losangeles','tokyo'],
       ];
-      ctx.strokeStyle = 'rgba(130, 210, 220, 0.14)';
-      ctx.lineWidth = 1.2 * dpr;
+      ctx.strokeStyle = 'rgba(130, 210, 220, 0.13)';
+      ctx.lineWidth = 1.15 * dpr;
       ctx.setLineDash([4 * dpr, 5 * dpr]);
       for (const [a, b] of lanes) {
         const pA = D.getPort(a), pB = D.getPort(b), c = routeControlPoint(pA, pB);
@@ -260,17 +265,16 @@ window.CAP_WORLDMAP = (() => {
           const pA = D.getPort(rs.from), pB = D.getPort(rs.to);
           const pos = sampleRoute(pA, pB, rs.progress);
           const [sx, sy] = this.worldToScreen(pos.x, pos.y);
-          // Tiny wake dot + colored rival chevron
           ctx.save();
           ctx.translate(sx, sy);
           ctx.rotate(pos.angle);
           ctx.fillStyle = rival.color;
           ctx.globalAlpha = 0.85;
           ctx.beginPath();
-          ctx.moveTo(5.5 * dpr, 0);
-          ctx.lineTo(-4.5 * dpr, -3.2 * dpr);
-          ctx.lineTo(-2.5 * dpr, 0);
-          ctx.lineTo(-4.5 * dpr, 3.2 * dpr);
+          ctx.moveTo(5.2 * dpr, 0);
+          ctx.lineTo(-4.2 * dpr, -3.0 * dpr);
+          ctx.lineTo(-2.4 * dpr, 0);
+          ctx.lineTo(-4.2 * dpr, 3.0 * dpr);
           ctx.closePath();
           ctx.fill();
           ctx.restore();
@@ -290,7 +294,6 @@ window.CAP_WORLDMAP = (() => {
 
           const pos = sampleRoute(pA, pB, ship.progress);
           const [sx, sy] = this.worldToScreen(pos.x, pos.y);
-          // Glowing halo + bright golden player ship arrow!
           const g = ctx.createRadialGradient(sx, sy, 1, sx, sy, 15 * dpr);
           g.addColorStop(0, 'rgba(255, 214, 110, 0.65)'); g.addColorStop(1, 'rgba(255, 214, 110, 0)');
           ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, 15 * dpr, 0, Math.PI * 2); ctx.fill();
@@ -308,34 +311,60 @@ window.CAP_WORLDMAP = (() => {
         }
       }
 
-      // 7) World Ports (Beacons + Labels + Arrived Ship Alert Rings!)
-      for (const p of D.PORTS) {
+      // 7) 28 World Ports (Beacons + Boom Highlights + Smart Non-Overlapping Labels!)
+      const boomRegion = company.marketEvent ? company.marketEvent.region : null;
+      const orderedPorts = [...D.PORTS].sort((a, b) => {
+        const prio = (p) => {
+          const ships = company.fleet.filter((s) => s.portId === p.id && s.status !== 'sailing');
+          if (ships.some((s) => s.status === 'arrived')) return 0;
+          if (p.id === this.selectedPortId) return 1;
+          if (ships.length > 0) return 2;
+          return 3;
+        };
+        return prio(a) - prio(b);
+      });
+
+      const placedLabels = [];
+      for (const p of orderedPorts) {
         const [px, py] = this.worldToScreen(p.x, p.y);
+        if (px < -40 * dpr || px > W + 40 * dpr || py < -30 * dpr || py > H + 30 * dpr) continue;
         const isSel = p.id === this.selectedPortId;
         const shipsHere = company.fleet.filter((s) => s.portId === p.id && s.status !== 'sailing');
         const hasArrived = shipsHere.some((s) => s.status === 'arrived');
+        const isBoom = boomRegion && p.region === boomRegion;
 
         if (hasArrived) {
           const pulse = 10 + Math.sin(this.time * 6) * 4;
           ctx.strokeStyle = '#34d399'; ctx.lineWidth = 2.4 * dpr;
           ctx.beginPath(); ctx.arc(px, py, pulse * dpr, 0, Math.PI * 2); ctx.stroke();
         } else if (isSel) {
-          ctx.strokeStyle = 'rgba(255, 211, 102, 0.75)'; ctx.lineWidth = 1.8 * dpr;
-          ctx.beginPath(); ctx.arc(px, py, 10 * dpr, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = 'rgba(255, 211, 102, 0.82)'; ctx.lineWidth = 1.9 * dpr;
+          ctx.beginPath(); ctx.arc(px, py, 9.5 * dpr, 0, Math.PI * 2); ctx.stroke();
+        } else if (isBoom) {
+          ctx.strokeStyle = 'rgba(251, 146, 60, 0.45)'; ctx.lineWidth = 1.2 * dpr;
+          ctx.beginPath(); ctx.arc(px, py, 7.5 * dpr, 0, Math.PI * 2); ctx.stroke();
         }
 
-        ctx.fillStyle = hasArrived ? '#34d399' : (shipsHere.length > 0 ? '#ffd366' : '#58c7d8');
-        ctx.beginPath(); ctx.arc(px, py, (isSel ? 5.2 : 4.0) * dpr, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = hasArrived ? '#34d399' : (shipsHere.length > 0 ? '#ffd366' : (isBoom ? '#fb923c' : '#58c7d8'));
+        ctx.beginPath(); ctx.arc(px, py, (isSel ? 5.0 : 3.6) * dpr, 0, Math.PI * 2); ctx.fill();
 
-        // Crisp port name tag
-        ctx.font = `${isSel ? 800 : 600} ${10.5 * dpr}px -apple-system, sans-serif`;
-        ctx.textAlign = 'center';
+        // Smart label decluttering so crowded Europe/Med stays crisp at any zoom!
         const label = p.name.split('·')[0].trim();
-        ctx.fillStyle = 'rgba(4, 13, 20, 0.78)';
-        const tw = ctx.measureText(label).width + 10 * dpr;
-        ctx.fillRect(px - tw * 0.5, py + 7 * dpr, tw, 15 * dpr);
-        ctx.fillStyle = hasArrived ? '#6ee7b7' : (isSel ? '#ffe299' : 'rgba(226, 240, 248, 0.88)');
-        ctx.fillText(label, px, py + 18 * dpr);
+        ctx.font = `${isSel ? 800 : 600} ${10 * dpr}px -apple-system, sans-serif`;
+        const tw = ctx.measureText(label).width + 9 * dpr;
+        const th = 14 * dpr;
+        const lx = px - tw * 0.5, ly = py + 6.5 * dpr;
+        const mustShow = isSel || hasArrived || shipsHere.length > 0;
+        const overlaps = placedLabels.some((r) => !(lx + tw < r.x || lx > r.x + r.w || ly + th < r.y || ly > r.y + r.h));
+
+        if (mustShow || !overlaps) {
+          placedLabels.push({ x: lx - 2 * dpr, y: ly - 2 * dpr, w: tw + 4 * dpr, h: th + 4 * dpr });
+          ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgba(4, 13, 20, 0.80)';
+          ctx.fillRect(lx, ly, tw, th);
+          ctx.fillStyle = hasArrived ? '#6ee7b7' : (isSel ? '#ffe299' : (isBoom ? '#fed7aa' : 'rgba(226, 240, 248, 0.88)'));
+          ctx.fillText(label, px, py + 17 * dpr);
+        }
       }
     }
   }

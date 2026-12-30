@@ -544,6 +544,57 @@ window.CAP_ENGINE = (() => {
         models.lng = { parts, lights: { deckL: [-3.3,10.2,10.9], deckR: [3.3,10.2,10.9], mast: [0,15.2,12.2], port: [-4.4,10.8,12.2], stbd: [4.4,10.8,12.2] }, wakeZ: 17.2, bowZ: -14.2, sternZ: 14.2 };
       }
 
+      // 8) COASTAL FREIGHTER ("MEDITERRANEA" — Cargo Côtier!)
+      {
+        const parts = [];
+        const hull = this._makeBuilder();
+        hull.addHullStations([[9.0,2.45,2.1,1.75,-1.0],[4.2,2.65,2.35,1.75,-1.1],[-5.5,2.6,2.25,1.85,-1.1],[-9.2,0.28,0.16,2.4,-0.35]]);
+        parts.push({ mesh: hull.build(), tex: T.hullNavy, flatColor: [0.14,0.28,0.40], rough: 0.58, metal: 0.25 });
+        const white = this._makeBuilder();
+        white.addBox(0,3.8,6.0,4.2,3.6,3.4); white.addBox(0,6.0,5.8,5.0,1.2,2.4);
+        parts.push({ mesh: white.build(), tex: T.white, flatColor: [0.91,0.91,0.89], rough: 0.5, metal: 0.1 });
+        const hatch = this._makeBuilder();
+        hatch.addBox(0,2.25,-3.6,3.6,0.95,4.2); hatch.addBox(0,2.25,1.2,3.6,0.95,4.2);
+        parts.push({ mesh: hatch.build(), tex: T.hullRed, flatColor: [0.68,0.24,0.18], rough: 0.62, metal: 0.2 });
+        const metal = this._makeBuilder();
+        metal.addCylinder(0,3.8,-1.2,0.34,0.28,3.6,10,'y'); metal.addStrut(0,5.2,-1.2,0,7.4,-4.4,0.14,6);
+        metal.addCylinder(0,7.8,5.8,0.14,0.08,3.0,8,'y'); metal.addCylinder(0,6.4,7.4,0.68,0.56,2.4,10,'y');
+        parts.push({ mesh: metal.build(), tex: T.metal, flatColor: [0.34,0.38,0.42], rough: 0.48, metal: 0.65 });
+        const win = this._makeBuilder();
+        win.addBox(0,6.1,4.55,4.4,0.66,0.1); win.addBox(0,6.1,7.05,3.4,0.62,0.1);
+        parts.push({ mesh: win.build(), tex: T.white, flatColor: [0.42,0.68,0.88], rough: 0.15, metal: 0.2, nightEmissive: [1.0,0.78,0.38], nightEmissiveStrength: 1.9 });
+        models.coaster = { parts, lights: { deckL: [-1.8,5.6,4.2], deckR: [1.8,5.6,4.2], mast: [0,9.5,5.8], port: [-2.5,6.1,5.8], stbd: [2.5,6.1,5.8] }, wakeZ: 9.0, bowZ: -7.4, sternZ: 7.4 };
+      }
+
+      // 9) FEEDER CONTAINER SHIP ("ATLAS FEEDER" — Mid-size Fast Container Ship!)
+      {
+        const parts = [];
+        const hull = this._makeBuilder();
+        hull.addHullStations([[11.8,2.9,2.5,2.1,-1.2],[5.8,3.15,2.8,2.1,-1.25],[-7.5,3.1,2.7,2.2,-1.25],[-12.0,0.30,0.20,2.9,-0.45]]);
+        parts.push({ mesh: hull.build(), tex: T.hullRed, flatColor: [0.64,0.20,0.15], rough: 0.56, metal: 0.28 });
+        const cOrg = this._makeBuilder(), cTeal = this._makeBuilder();
+        const bays = [-7.8, -4.2, -0.6, 3.0];
+        bays.forEach((bz, bi) => {
+          for (let col = -1; col <= 1; col++) {
+            for (let tier = 0; tier < 2; tier++) {
+              ((bi + col + tier) % 2 === 0 ? cOrg : cTeal).addBox(col * 1.62, 2.75 + tier * 1.15, bz, 1.54, 1.08, 3.15);
+            }
+          }
+        });
+        parts.push({ mesh: cOrg.build(), tex: T.container, tint: [0.94,0.54,0.16], flatColor: [0.92,0.52,0.16], rough: 0.55, metal: 0.3 });
+        parts.push({ mesh: cTeal.build(), tex: T.container, tint: [0.18,0.68,0.72], flatColor: [0.18,0.68,0.72], rough: 0.55, metal: 0.3 });
+        const bridge = this._makeBuilder();
+        bridge.addBox(0,5.2,7.8,5.0,5.6,3.6); bridge.addBox(0,8.4,7.6,7.0,1.2,2.4);
+        parts.push({ mesh: bridge.build(), tex: T.white, flatColor: [0.92,0.92,0.90], rough: 0.48, metal: 0.1 });
+        const metal = this._makeBuilder();
+        metal.addCylinder(0,10.6,7.6,0.18,0.10,3.2,10,'y'); metal.addCylinder(0,7.8,10.2,0.85,0.70,3.2,10,'y');
+        parts.push({ mesh: metal.build(), tex: T.metal, flatColor: [0.28,0.32,0.36], rough: 0.45, metal: 0.65 });
+        const win = this._makeBuilder();
+        win.addBox(0,8.5,6.35,6.4,0.66,0.1); win.addBox(0,8.5,8.85,4.4,0.62,0.1);
+        parts.push({ mesh: win.build(), tex: T.white, flatColor: [0.42,0.70,0.90], rough: 0.15, metal: 0.2, nightEmissive: [1.0,0.78,0.38], nightEmissiveStrength: 2.0 });
+        models.feeder = { parts, lights: { deckL: [-2.8,8.0,6.5], deckR: [2.8,8.0,6.5], mast: [0,12.4,7.6], port: [-3.5,8.5,7.6], stbd: [3.5,8.5,7.6] }, wakeZ: 11.8, bowZ: -9.8, sternZ: 9.8 };
+      }
+
       return models;
     }
 
@@ -759,6 +810,129 @@ window.CAP_ENGINE = (() => {
           cranes.addStrut(-41.5, 17, cz, -28, 14, cz, 0.45, 6);
         }
         parts.push({ mesh: cranes.build(), tex: T.orange, flatColor: [0.88,0.42,0.14], rough: 0.52, metal: 0.45 });
+
+      } else if (style === 'sydney') {
+        // SYDNEY : White Sculptural Opera House Sails + Arched Harbour Bridge!
+        const opera = this._makeBuilder();
+        opera.addBox(12, 5.2, -60, 34, 3.0, 16); // Bennelong Point podium
+        for (const [sx, sh, sw] of [[2, 14, 7], [10, 19, 8.5], [19, 15, 7.5], [26, 11, 6]]) {
+          opera.addCylinder(sx, 6.5 + sh * 0.5, -60, sw * 0.55, 0.35, sh, 10, 'y');
+        }
+        parts.push({ mesh: opera.build(), tex: T.white, tint: [1.0,0.99,0.94], flatColor: [0.96,0.95,0.90], rough: 0.42, metal: 0.08 });
+        extraHalos.push({ pos: [11, 20, -60], size: 14.0, col: [1.0,0.94,0.78], inten: 1.05 });
+
+        const bridge = this._makeBuilder();
+        bridge.addBox(-46, 20, -92, 7, 36, 9); bridge.addBox(46, 20, -92, 7, 36, 9); // Stone pylons
+        bridge.addBox(0, 18, -92, 92, 2.2, 6); // Road deck
+        for (let i = -4; i <= 4; i++) {
+          const x1 = i * 10, x2 = (i + 1) * 10;
+          const y1 = 19 + Math.cos((i / 4.5) * Math.PI * 0.5) * 26;
+          const y2 = 19 + Math.cos(((i + 1) / 4.5) * Math.PI * 0.5) * 26;
+          if (i < 4) bridge.addStrut(x1, y1, -92, x2, y2, -92, 1.1, 6);
+          bridge.addStrut(x1, 18, -92, x1, y1, -92, 0.35, 5);
+        }
+        parts.push({ mesh: bridge.build(), tex: T.metal, flatColor: [0.34,0.38,0.42], rough: 0.55, metal: 0.65 });
+        extraHalos.push({ pos: [0, 46, -92], size: 8.0, col: [1.0,0.22,0.18], inten: 1.1 });
+
+        const bldg = this._makeBuilder(); bldg.addBox(-49, 7.6, -12, 10, 7.6, 30);
+        for (const wz of [-22, -12, -2]) warm.addBox(-43.9, 7.8, wz, 0.22, 2.2, 3.4);
+        parts.push({ mesh: bldg.build(), tex: T.white, flatColor: [0.88,0.88,0.86], rough: 0.62, metal: 0.06 });
+
+      } else if (style === 'capetown') {
+        // LE CAP : Iconic Towering Flat-Topped Table Mountain + Waterfront Cranes!
+        const mtn = this._makeBuilder();
+        mtn.addBox(4, 30, -104, 128, 56, 38); // Sheer flat plateau of Table Mountain!
+        mtn.addBox(-52, 22, -98, 44, 42, 32); // Signal Hill / Lion's Head flank
+        mtn.addBox(56, 26, -100, 38, 48, 34); // Devil's Peak flank
+        parts.push({ mesh: mtn.build(), tex: T.rock, tint: [0.76,0.74,0.70], flatColor: [0.46,0.45,0.43], rough: 0.90, metal: 0.02 });
+        const bldg = this._makeBuilder();
+        bldg.addBox(-49, 7.4, -12, 10, 7.2, 30); bldg.addBox(-12, 6.8, -61, 28, 6.6, 9);
+        for (const wz of [-22, -12, -2]) warm.addBox(-43.9, 7.4, wz, 0.22, 2.2, 3.2);
+        for (const wx of [-22, -12, -2]) warm.addBox(wx, 7.2, -56.4, 3.2, 2.0, 0.22);
+        parts.push({ mesh: bldg.build(), tex: T.white, flatColor: [0.90,0.88,0.84], rough: 0.65, metal: 0.06 });
+        const cranes = this._makeBuilder();
+        for (const cz of [-18, 10]) {
+          cranes.addBox(-41.5, 11.5, cz - 3.5, 1.1, 15.5, 1.1); cranes.addBox(-41.5, 11.5, cz + 3.5, 1.1, 15.5, 1.1);
+          cranes.addBox(-41.0, 18.8, cz, 24.0, 1.4, 2.2);
+        }
+        parts.push({ mesh: cranes.build(), tex: T.orange, flatColor: [0.88,0.40,0.14], rough: 0.5, metal: 0.45 });
+
+      } else if (style === 'singapore') {
+        // SINGAPOUR : Iconic Marina Bay Sands (3 Towers + Sweeping SkyPark Boat Roof) + Container Hub!
+        const mbs = this._makeBuilder();
+        for (const tx of [-14, 4, 22]) mbs.addBox(tx, 27, -92, 9.5, 50, 9.5);
+        mbs.addBox(6, 53.5, -92, 56, 3.4, 11.5); // Iconic SkyPark roof spanning all 3 towers!
+        parts.push({ mesh: mbs.build(), tex: T.hullNavy, tint: [0.85,1.15,1.45], flatColor: [0.22,0.34,0.46], rough: 0.25, metal: 0.72 });
+        const mbsLit = this._makeBuilder();
+        for (const tx of [-14, 4, 22]) for (let ty = 12; ty <= 46; ty += 6.5) mbsLit.addBox(tx, ty, -87.1, 7.2, 1.4, 0.2);
+        mbsLit.addBox(6, 55.4, -86.2, 52, 1.2, 0.2);
+        parts.push({ mesh: mbsLit.build(), tex: T.white, flatColor: [1,0.92,0.68], rough: 0.1, metal: 0, nightEmissive: [1.0,0.88,0.58], nightEmissiveStrength: 2.8 });
+        extraHalos.push({ pos: [6, 56, -90], size: 15.0, col: [1.0,0.90,0.60], inten: 1.15 });
+
+        const cranes = this._makeBuilder();
+        for (const cz of [-22, 6]) {
+          cranes.addBox(-41.5, 11.5, cz - 3.5, 1.1, 15.5, 1.1); cranes.addBox(-41.5, 11.5, cz + 3.5, 1.1, 15.5, 1.1);
+          cranes.addBox(-41.0, 18.8, cz, 26.0, 1.4, 2.2);
+          cranes.addStrut(-41.5, 23.5, cz, -29.0, 19.2, cz, 0.22, 6);
+        }
+        parts.push({ mesh: cranes.build(), tex: T.orange, flatColor: [0.88,0.34,0.14], rough: 0.5, metal: 0.45 });
+
+      } else if (style === 'shanghai') {
+        // SHANGHAI / TOKYO / HONG KONG : Oriental Pearl Tower + Illuminated Futuristic Skyline + Mega Cranes!
+        const sky = this._makeBuilder();
+        sky.addBox(-24, 30, -96, 12, 56, 12); sky.addBox(26, 36, -100, 13, 68, 13);
+        sky.addCylinder(2, 26, -94, 2.6, 1.4, 48, 12, 'y'); // Pearl Tower shaft
+        parts.push({ mesh: sky.build(), tex: T.hullNavy, tint: [0.85,1.05,1.35], flatColor: [0.22,0.30,0.42], rough: 0.26, metal: 0.72 });
+        const pearl = this._makeBuilder();
+        pearl.addSphere(2, 22, -94, 5.2, 14, 10); pearl.addSphere(2, 42, -94, 3.8, 14, 10);
+        pearl.addCylinder(2, 54, -94, 0.6, 0.12, 16, 8, 'y');
+        parts.push({ mesh: pearl.build(), tex: T.white, flatColor: [1,0.55,0.75], rough: 0.15, metal: 0.2, nightEmissive: [1.0,0.42,0.68], nightEmissiveStrength: 3.4 });
+        extraHalos.push({ pos: [2, 42, -94], size: 14.0, col: [1.0,0.45,0.72], inten: 1.25 });
+        for (let ty = 14; ty <= 56; ty += 7) { warm.addBox(-24, ty, -89.8, 9, 1.5, 0.2); warm.addBox(26, ty, -93.3, 9.5, 1.5, 0.2); }
+
+        const cranes = this._makeBuilder();
+        for (const cz of [-22, 8]) {
+          cranes.addBox(-41.5, 11.5, cz - 3.5, 1.1, 15.5, 1.1); cranes.addBox(-41.5, 11.5, cz + 3.5, 1.1, 15.5, 1.1);
+          cranes.addBox(-41.0, 18.8, cz, 26.0, 1.4, 2.2);
+          cranes.addStrut(-41.5, 23.5, cz, -29.0, 19.2, cz, 0.22, 6);
+        }
+        parts.push({ mesh: cranes.build(), tex: T.hullRed, flatColor: [0.84,0.22,0.18], rough: 0.5, metal: 0.45 });
+
+      } else if (style === 'newyork') {
+        // NEW YORK / MIAMI / LOS ANGELES : Towering Manhattan Skyline + Illuminated One WTC Spire + STS Cranes!
+        const sky = this._makeBuilder();
+        sky.addBox(-34, 24, -96, 12, 44, 12); sky.addBox(-16, 32, -98, 12, 60, 12);
+        sky.addBox(4, 38, -100, 13, 72, 13); // One WTC
+        sky.addBox(24, 28, -96, 12, 52, 12); sky.addBox(42, 20, -94, 11, 36, 11);
+        sky.addCylinder(4, 80, -100, 0.9, 0.15, 14, 8, 'y'); // Spire
+        parts.push({ mesh: sky.build(), tex: T.hullNavy, tint: [0.78,1.10,1.42], flatColor: [0.20,0.32,0.44], rough: 0.24, metal: 0.72 });
+        const nyLit = this._makeBuilder();
+        for (const [bx, h] of [[-34,38],[-16,54],[4,66],[24,46]]) {
+          for (let ty = 12; ty <= h; ty += 6.5) nyLit.addBox(bx, ty, -89.8, 9.0, 1.4, 0.2);
+        }
+        parts.push({ mesh: nyLit.build(), tex: T.white, flatColor: [0.85,0.92,1.0], rough: 0.1, metal: 0, nightEmissive: [0.76,0.88,1.0], nightEmissiveStrength: 2.2 });
+        extraHalos.push({ pos: [4, 86, -100], size: 12.0, col: [0.72,0.90,1.0], inten: 1.35 });
+
+        const cranes = this._makeBuilder();
+        for (const cz of [-22, 8]) {
+          cranes.addBox(-41.5, 11.5, cz - 3.5, 1.1, 15.5, 1.1); cranes.addBox(-41.5, 11.5, cz + 3.5, 1.1, 15.5, 1.1);
+          cranes.addBox(-41.0, 18.8, cz, 26.0, 1.4, 2.2);
+        }
+        parts.push({ mesh: cranes.build(), tex: T.orange, flatColor: [0.88,0.38,0.14], rough: 0.5, metal: 0.45 });
+
+      } else if (style === 'med') {
+        // BARCELONE / GÊNES / LE PIRÉE : Warm Ochre Mediterranean Waterfront + Modern Sail Tower + Hills!
+        const bldg = this._makeBuilder();
+        bldg.addBox(-49, 8.2, -12, 10, 8.8, 36); bldg.addBox(-14, 7.6, -61, 28, 7.8, 10);
+        for (const wz of [-24, -14, -4, 6]) warm.addBox(-43.9, 8.2, wz, 0.22, 2.3, 3.4);
+        for (const wx of [-24, -14, -4]) warm.addBox(wx, 7.8, -55.9, 3.4, 2.0, 0.22);
+        parts.push({ mesh: bldg.build(), tex: T.white, tint: [1.0,0.88,0.72], flatColor: [0.90,0.76,0.58], rough: 0.68, metal: 0.04 });
+        // Iconic Sail-Shaped Glass Hotel (like W Barcelona)
+        const sail = this._makeBuilder();
+        sail.addBox(24, 24, -64, 15, 40, 6);
+        parts.push({ mesh: sail.build(), tex: T.hullNavy, tint: [0.82,1.18,1.50], flatColor: [0.22,0.40,0.56], rough: 0.2, metal: 0.75 });
+        for (let ty = 10; ty <= 40; ty += 5.5) warm.addBox(24, ty, -60.8, 11.5, 1.4, 0.2);
+        extraHalos.push({ pos: [24, 45, -64], size: 10.0, col: [0.65,0.88,1.0], inten: 1.1 });
 
       } else if (style === 'brest') {
         // BREST : Authentic Breton Granite Harbor + Slate-Roofed La Criée + Rocky Atlantic Cliffs!
@@ -1281,12 +1455,13 @@ window.CAP_ENGINE = (() => {
         b.rudderDeg += Math.sign(rDiff) * Math.min(Math.abs(rDiff), rudderSpeed * dt);
         const rudRad = (b.rudderDeg * Math.PI) / 180;
 
-        // 2) Twin Engine Thrust & Differential Yaw Torque!
+        // 2) Twin Engine Thrust & Differential Yaw Torque (includes Engine Upgrade +18%!)
+        const engBoost = (this.mission && this.mission.ship && this.mission.ship.upgrades && this.mission.ship.upgrades.engine) ? 1.18 : 1.0;
         const avgTh = (b.throttlePort + b.throttleStbd) * 0.5;
         const diffTh = b.throttlePort - b.throttleStbd; // + means Port Ahead / Stbd Astern -> turns RIGHT (negative yaw!)
-        const maxU = sc.maxKnots * 0.5144;
-        const maxRevU = sc.maxRevKnots * 0.5144;
-        const thrustForce = avgTh >= 0 ? avgTh * sc.accel * 1.45 : avgTh * sc.accel * 1.15;
+        const maxU = sc.maxKnots * 0.5144 * engBoost;
+        const maxRevU = sc.maxRevKnots * 0.5144 * engBoost;
+        const thrustForce = (avgTh >= 0 ? avgTh * sc.accel * 1.45 : avgTh * sc.accel * 1.15) * engBoost;
 
         // Longitudinal drag (scales smoothly so top speed matches ship class maxKnots!)
         const dragLong = (avgTh >= 0 ? (sc.accel * 1.45) / maxU : (sc.accel * 1.15) / maxRevU);

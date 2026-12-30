@@ -1,4 +1,4 @@
-const CACHE = 'cap-noir-v3';
+const CACHE = 'cap-noir-v4';
 const ASSETS = [
   './',
   './index.html',
