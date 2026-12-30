@@ -1,7 +1,7 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
-import './engine3d.js?v=13';
+import './engine3d.js?v=14';
 
 (() => {
   'use strict';
@@ -548,9 +548,20 @@ import './engine3d.js?v=13';
     const origin = D.getPort(selectedPortId);
     const idleHere = company.fleet.filter((s) => s.status === 'idle' && s.portId === selectedPortId);
 
+    const photoCard = document.createElement('div');
+    photoCard.className = 'port-photo-banner';
+    photoCard.innerHTML = `
+      <img src="${D.getPortCardUrl(origin.id)}" alt="${origin.name}" loading="lazy" />
+      <div class="port-photo-overlay">
+        <div class="port-photo-title">${origin.name}</div>
+        <div class="port-photo-sub">${origin.country} · ${origin.berthLabel} · Vent ${origin.windKnots} nds</div>
+      </div>
+    `;
+    body.appendChild(photoCard);
+
     const head = document.createElement('div');
     head.className = 'card-row';
-    head.innerHTML = `<span class="card-sub"><strong>${origin.name}</strong> (${origin.country})</span><button class="port-chip" id="btn-refresh-c" type="button">↻ Nouvelles offres</button>`;
+    head.innerHTML = `<span class="card-sub"><strong>Contrats disponibles</strong> (${origin.region})</span><button class="port-chip" id="btn-refresh-c" type="button">↻ Nouvelles offres</button>`;
     body.appendChild(head);
     head.querySelector('#btn-refresh-c').onclick = () => {
       company.contractsByPort[selectedPortId] = D.generateContractsForPort(selectedPortId, 8, company.marketEvent);
@@ -1085,6 +1096,7 @@ import './engine3d.js?v=13';
     const c = ship.contract, dest = D.getPort(c.to), sc = D.getShipClass(ship.classId);
     const manualBonus = Math.round(c.reward * 0.25);
 
+    if ($('arr-port-photo')) $('arr-port-photo').src = D.getPortCardUrl(dest.id);
     $('arr-port-title').textContent = dest.name;
     $('arr-ship-sub').textContent = `${ship.name} (${sc.name}) · ${c.title}`;
     $('arr-reward').textContent = `+${fmtEuro(c.reward)}`;

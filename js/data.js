@@ -929,6 +929,44 @@ window.CAP_DATA = (() => {
     return Math.max(0, Math.round((company.cash || 0) + fleetVal - (company.loanDebt || 0)));
   }
 
+  const PORT_PHOTO_MAP = {
+    marseille: 'marseille',
+    alger: 'alger',
+    lehavre: 'lehavre',
+    santos: 'santos',
+    dubai: 'dubai',
+    newyork: 'newyork',
+    tokyo: 'tokyo',
+    sydney: 'sydney',
+    rotterdam: 'rotterdam',
+    singapore: 'singapore',
+    barcelona: 'barcelona',
+    capetown: 'capetown',
+    hamburg: 'hamburg',
+    brest: 'hamburg',
+    hongkong: 'hongkong',
+    shanghai: 'hongkong',
+    mumbai: 'hongkong',
+    genoa: 'med',
+    piraeus: 'med',
+    tangier: 'med',
+    gibraltar: 'med',
+    dakar: 'africa',
+    abidjan: 'africa',
+    suez: 'africa',
+    jeddah: 'africa',
+    miami: 'americas',
+    losangeles: 'americas',
+    panama: 'americas',
+  };
+
+  function getPortPhotoKey(portId) {
+    return PORT_PHOTO_MAP[portId] || 'marseille';
+  }
+  function getPortCardUrl(portId) {
+    return `./assets/ports/${getPortPhotoKey(portId)}_card.webp`;
+  }
+
   return {
     STAGES,
     CARGO_TYPES,
@@ -939,6 +977,8 @@ window.CAP_DATA = (() => {
     MARKET_EVENTS,
     STAFF_TIERS,
     getPort,
+    getPortPhotoKey,
+    getPortCardUrl,
     getShipClass,
     getLivery,
     getUpgradeCost,

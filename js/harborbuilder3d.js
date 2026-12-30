@@ -18,8 +18,8 @@ import {
   getSkyscraperTextures,
   getCathedralStripedTextures,
   getAsphaltPortTextures,
-} from './textures3d.js?v=13';
-import { createShip3D } from './shipbuilder3d.js?v=13';
+} from './textures3d.js?v=14';
+import { createShip3D } from './shipbuilder3d.js?v=14';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_CYL = new THREE.CylinderGeometry(1, 1, 1, 16);
@@ -212,6 +212,7 @@ function addWindTurbine(parent, whiteMat, rotorsArr, x, y, z) {
 export function createLighthouse3D(x, z) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
+  g.scale.setScalar(0.70);
 
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x5c5850, roughness: 0.90, metalness: 0.04, flatShading: true });
   const mainRock = new THREE.Mesh(new THREE.DodecahedronGeometry(16.5, 1), rockMat);
@@ -535,689 +536,335 @@ export function createDockingGuide3D(harbor, shipClass) {
   return root;
 }
 
+
 // ============================================================================
-// ORGANIC MULTI-BIOME COASTAL TERRAIN + CAPITAINERIE VTS TOWER + PORT TRUCKS
+// 5. PHOTOREALISTIC 3D CURVED PORT PANORAMA CYCLORAMA (ALL 28 WORLD PORTS!)
+// Real-world harbor waterfront photographs mapped onto a wide curved horizon
+// arc with seamless alpha sky-feathering + live SOIR / JOUR / NUIT lighting!
 // ============================================================================
-function createCoastalTerrain(theme = 'med', maxH = 66, seed = 0) {
-  const W = 540, D = 220;
-  const geo = new THREE.PlaneGeometry(W, D, 60, 26);
-  geo.rotateX(-Math.PI * 0.5);
-  const pos = geo.attributes.position;
-  const col = new Float32Array(pos.count * 3);
+const PORT_PHOTO_MAP = {
+  marseille: 'marseille',
+  alger: 'alger',
+  lehavre: 'lehavre',
+  santos: 'santos',
+  dubai: 'dubai',
+  newyork: 'newyork',
+  tokyo: 'tokyo',
+  sydney: 'sydney',
+  rotterdam: 'rotterdam',
+  singapore: 'singapore',
+  barcelona: 'barcelona',
+  capetown: 'capetown',
+  hamburg: 'hamburg',
+  brest: 'hamburg',
+  hongkong: 'hongkong',
+  shanghai: 'hongkong',
+  mumbai: 'hongkong',
+  genoa: 'med',
+  piraeus: 'med',
+  tangier: 'med',
+  gibraltar: 'med',
+  dakar: 'africa',
+  abidjan: 'africa',
+  suez: 'africa',
+  jeddah: 'africa',
+  miami: 'americas',
+  losangeles: 'americas',
+  panama: 'americas',
+};
 
-  const palettes = {
-    med:       [0x8f8574, 0x436038, 0x5c7246],
-    tropical:  [0xd9c294, 0x1f5c2e, 0x2a7038], // Golden beach -> emerald rainforest (Santos, Panama, Abidjan, Mumbai!)
-    desert:    [0xdcb884, 0xc99c62, 0xb0824c], // Warm Arabian/Sinai golden sand dunes (Dubai, Suez, Jeddah!)
-    chalk:     [0xdcd9ce, 0xe8e5db, 0x5e7c4c], // Normandy white chalk cliffs + green grass top (Le Havre!)
-    limestone: [0xa69d8f, 0x7b7868, 0xc2b9a8], // Calanques & Greece sunlit limestone (Marseille, Piraeus, Gibraltar!)
-    granite:   [0x545960, 0x475e40, 0x6b7075], // Breton rugged granite & moorland (Brest!)
-    ochre:     [0xb8744a, 0x8f5a38, 0x4d6b3c], // West Africa warm ochre/terracotta hills (Dakar!)
-    california:[0xc8a97e, 0x9b865a, 0x6d7548], // Sun-baked golden California hills (Los Angeles!)
-    fuji:      [0x4b5862, 0x3b4855, 0xf2f6fa], // Volcanic dark slope -> snow-capped peaks (Tokyo!)
-  };
-  const pal = palettes[theme] || palettes.med;
-  const cRock = new THREE.Color(pal[0]), cMid = new THREE.Color(pal[1]), cPeak = new THREE.Color(pal[2]);
-  const tmp = new THREE.Color();
+const panoTexLoader = new THREE.TextureLoader();
+const panoTexCache = new Map();
 
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i);
-    const backT = Math.max(0, Math.min(1, (105 - z) / 205));
-    const edgeFade = Math.max(0, 1 - Math.pow(Math.abs(x) / (W * 0.52), 2.4));
-    const ridge1 = 0.5 + 0.5 * Math.sin(x * 0.017 + z * 0.012 + seed);
-    const ridge2 = 0.5 + 0.5 * Math.cos(x * 0.039 - z * 0.028 + 1.2 + seed * 1.7);
-    const ridge3 = 0.5 + 0.5 * Math.sin(x * 0.082 + z * 0.065);
-    let h = Math.pow(backT, 1.35) * edgeFade * maxH * (0.48 + 0.34 * ridge1 + 0.14 * ridge2 + 0.06 * ridge3);
-    if (theme === 'chalk' && backT > 0.15) {
-      // Dramatic sheer Normandy vertical white cliff face with flat green top!
-      h = Math.min(maxH * 0.72, Math.pow(backT, 0.55) * maxH * (0.72 + 0.18 * ridge1)) * edgeFade;
-    }
-    pos.setY(i, h - 1.5);
-
-    const hn = Math.min(1, h / Math.max(1, maxH * 0.85));
-    if (hn < 0.34) tmp.copy(cRock).lerp(cMid, hn / 0.34);
-    else tmp.copy(cMid).lerp(cPeak, (hn - 0.34) / 0.66);
-    col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b;
+function getPortPanoramaTexture(photoKey, onReady) {
+  if (panoTexCache.has(photoKey)) {
+    const entry = panoTexCache.get(photoKey);
+    if (entry.loaded && onReady) onReady();
+    else if (onReady) entry.cbs.push(onReady);
+    return entry.tex;
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.02 }));
-  mesh.receiveShadow = true;
+  const url = `./assets/ports/${photoKey}_pano.webp?v=14`;
+  const entry = { tex: null, loaded: false, cbs: onReady ? [onReady] : [] };
+  const tex = panoTexLoader.load(url, () => {
+    entry.loaded = true;
+    for (const cb of entry.cbs) cb();
+    entry.cbs.length = 0;
+  });
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  entry.tex = tex;
+  panoTexCache.set(photoKey, entry);
+  return tex;
+}
+
+function createPortPanoramaBackdrop(photoKey) {
+  const radius = 228;
+  const height = 152;
+  const thetaLen = 2.46; // ~141 deg — fills the full widescreen landscape horizon edge-to-edge!
+  const thetaStart = Math.PI - thetaLen * 0.5;
+  const geo = new THREE.CylinderGeometry(radius, radius, height, 64, 1, true, thetaStart, thetaLen);
+
+  const uLoaded = { value: 0.0 };
+  const tex = getPortPanoramaTexture(photoKey, () => { uLoaded.value = 1.0; });
+
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.BackSide,
+    fog: false,
+    uniforms: {
+      uMap: { value: tex },
+      uMood: { value: 0.0 }, // 0 = SOIR, 1 = JOUR, 2 = NUIT
+      uLoaded,
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uMood;
+      uniform float uLoaded;
+      varying vec2 vUv;
+
+      void main() {
+        if (uLoaded < 0.5) discard;
+        // Un-mirror BackSide cylinder UVs so left of photo = West (-X), right = East (+X)
+        vec2 uv = vec2(1.0 - vUv.x, vUv.y);
+        vec3 col = texture2D(uMap, uv).rgb;
+
+        // Dynamic Time-of-Day adaptation matching the 3D Sky & Ocean!
+        float luma = dot(col, vec3(0.299, 0.587, 0.114));
+        if (uMood > 1.5) {
+          // NUIT: Deep midnight harbor + warm glowing city/waterfront lights!
+          vec3 nightBase = col * vec3(0.16, 0.24, 0.42);
+          float cityZone = 1.0 - smoothstep(0.42, 0.72, uv.y);
+          float glow = smoothstep(0.54, 0.94, luma) * cityZone;
+          col = nightBase + vec3(1.35, 0.96, 0.48) * glow * 0.95;
+        } else if (uMood > 0.5) {
+          // JOUR: Crisp Mediterranean / Atlantic daylight lift!
+          vec3 dayCol = pow(col, vec3(0.92)) * vec3(1.06, 1.12, 1.22);
+          col = mix(col, dayCol, 0.85);
+        } else {
+          // SOIR: Authentic golden-hour sunset!
+          col = col * vec3(1.03, 0.99, 0.95);
+        }
+
+        // Seamless alpha feathering at top sky & side edges into 3D SkyDome
+        float topFade = smoothstep(1.0, 0.74, uv.y);
+        float sideFade = smoothstep(0.0, 0.13, uv.x) * smoothstep(1.0, 0.87, uv.x);
+        float alpha = topFade * sideFade * uLoaded;
+
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(0, height * 0.5 - 3.5, 60);
+  mesh.renderOrder = -2;
+  mesh.userData.panoMat = mat;
   return mesh;
 }
 
-function addCapitainerieTower(parent, whiteMat, ironMat, glassMat, glowRed, x, y, z) {
-  const g = new THREE.Group();
-  g.position.set(x, y, z);
-  addM(g, UNIT_BOX, whiteMat, [0, 3.0, 0], [6.4, 6.0, 6.4]);
-  addM(g, UNIT_CYL, whiteMat, [0, 11.5, 0], [2.1, 12.0, 2.1]);
-  addM(g, UNIT_CYL, whiteMat, [0, 17.8, 0], [4.6, 1.4, 4.6]);
-  addM(g, UNIT_CYL, glassMat, [0, 19.6, 0], [4.3, 2.2, 4.3]);
-  addM(g, UNIT_CYL, whiteMat, [0, 21.1, 0], [5.1, 0.7, 5.1]);
-  addM(g, UNIT_CYL, ironMat, [0, 23.6, 0], [0.22, 4.6, 0.22]);
-  addM(g, UNIT_BOX, whiteMat, [0, 25.0, 0], [3.6, 0.32, 0.42]);
-  addM(g, UNIT_SPH, glowRed, [0, 26.2, 0], [0.34, 0.34, 0.34], [0, 0, 0], false);
-  addHalo(g, 0xff2824, [0, 26.2, 0], 3.8, 0.9);
-  parent.add(g);
-}
-
-function addPortTruck(parent, cabMat, trailerMat, darkMat, x, y, z, rotY = 0) {
-  const g = new THREE.Group();
-  g.position.set(x, y, z);
-  g.rotation.y = rotY;
-  addM(g, UNIT_BOX, cabMat, [0, 1.25, -4.4], [2.1, 2.1, 2.2]);
-  addM(g, UNIT_BOX, darkMat, [0, 0.55, 0.4], [2.2, 0.5, 9.4]);
-  addM(g, UNIT_BOX, trailerMat, [0, 1.95, 0.6], [2.25, 2.35, 8.8]);
-  parent.add(g);
-}
-
 // ============================================================================
-// 5. BESPOKE 28-PORT ARCHITECTURAL HARBOR BUILDER (Keyed by port.id!)
+// 6. REALISTIC 3D COMMERCIAL HARBOR BASIN + PHOTOREALISTIC BACKDROP (28 PORTS!)
+// Clean weathered concrete docks, rubber fenders, bollards, STS gantry cranes
+// positioned off to the side so the real harbor panorama shines unobstructed!
 // ============================================================================
-export function createHarbor3D(portId = 'marseille', hx = 0, hz = -165) {
-  const root = new THREE.Group();
-  root.position.set(hx, 0, hz);
+const PORT_CRANE_STYLE = {
+  marseille:  { crane: 0x1d4e89, aiShip: 'ferry',     aiName: 'CORSICA LINEA',   aiLiv: 'crimson', hasWind: false },
+  alger:      { crane: 0x15803d, aiShip: 'ferry',     aiName: 'TASSILI II',      aiLiv: 'white',   hasWind: false },
+  lehavre:    { crane: 0x1e40af, aiShip: 'container', aiName: 'CMA NORMANDIE',   aiLiv: 'navy',    hasWind: true  },
+  santos:     { crane: 0xd97706, aiShip: 'bulker',    aiName: 'BRASIL BULK',     aiLiv: 'crimson', hasWind: false },
+  rotterdam:  { crane: 0x1d4ed8, aiShip: 'container', aiName: 'MAERSK NORTH',    aiLiv: 'navy',    hasWind: true  },
+  hamburg:    { crane: 0xb91c1c, aiShip: 'feeder',    aiName: 'ELBE EXPRESS',    aiLiv: 'crimson', hasWind: false },
+  brest:      { crane: 0x334155, aiShip: 'psv',       aiName: 'IROISE SUPPLY',   aiLiv: 'amber',   hasWind: false },
+  barcelona:  { crane: 0x0284c7, aiShip: 'ferry',     aiName: 'CATALUNYA STAR',  aiLiv: 'white',   hasWind: false },
+  genoa:      { crane: 0xb91c1c, aiShip: 'ferry',     aiName: 'LIGURIA EXPRESS', aiLiv: 'navy',    hasWind: false },
+  piraeus:    { crane: 0x0369a1, aiShip: 'ferry',     aiName: 'AEGEAN PEARL',    aiLiv: 'white',   hasWind: false },
+  tangier:    { crane: 0x0f766e, aiShip: 'container', aiName: 'TANGER MED',      aiLiv: 'emerald', hasWind: false },
+  gibraltar:  { crane: 0x334155, aiShip: 'tanker',    aiName: 'STRAIT BUNKER',   aiLiv: 'obsidian',hasWind: false },
+  dubai:      { crane: 0xb45309, aiShip: 'tanker',    aiName: 'GULF TITAN',      aiLiv: 'obsidian',hasWind: false },
+  jeddah:     { crane: 0x15803d, aiShip: 'tanker',    aiName: 'RED SEA STAR',    aiLiv: 'emerald', hasWind: false },
+  suez:       { crane: 0xc2410c, aiShip: 'container', aiName: 'CANAL TRANSIT',   aiLiv: 'amber',   hasWind: false },
+  dakar:      { crane: 0x1d4ed8, aiShip: 'bulker',    aiName: 'ATLANTIC GRAIN',  aiLiv: 'crimson', hasWind: false },
+  abidjan:    { crane: 0xd97706, aiShip: 'bulker',    aiName: 'IVOIRE BULK',     aiLiv: 'emerald', hasWind: false },
+  capetown:   { crane: 0x1e40af, aiShip: 'container', aiName: 'CAPE HORIZON',    aiLiv: 'navy',    hasWind: false },
+  mumbai:     { crane: 0xc2410c, aiShip: 'feeder',    aiName: 'DECCAN EXPRESS',  aiLiv: 'amber',   hasWind: false },
+  singapore:  { crane: 0xb91c1c, aiShip: 'container', aiName: 'PSA TITAN',       aiLiv: 'crimson', hasWind: false },
+  shanghai:   { crane: 0xb91c1c, aiShip: 'container', aiName: 'COSCO PACIFIC',   aiLiv: 'navy',    hasWind: false },
+  hongkong:   { crane: 0xb91c1c, aiShip: 'container', aiName: 'ORIENT STAR',     aiLiv: 'crimson', hasWind: false },
+  tokyo:      { crane: 0xdc2626, aiShip: 'lng',       aiName: 'NIPPON LNG',      aiLiv: 'white',   hasWind: false },
+  sydney:     { crane: 0x0284c7, aiShip: 'ferry',     aiName: 'TASMAN SPIRIT',   aiLiv: 'white',   hasWind: false },
+  newyork:    { crane: 0x1e3a8a, aiShip: 'container', aiName: 'HUDSON EXPRESS',  aiLiv: 'navy',    hasWind: false },
+  miami:      { crane: 0x0284c7, aiShip: 'ferry',     aiName: 'CARIBBEAN SUN',   aiLiv: 'white',   hasWind: false },
+  losangeles: { crane: 0x0369a1, aiShip: 'container', aiName: 'PACIFIC GIANT',   aiLiv: 'navy',    hasWind: false },
+  panama:     { crane: 0xd97706, aiShip: 'bulker',    aiName: 'PANAMAX ONE',     aiLiv: 'amber',   hasWind: false },
+};
 
-  const cfg = getPortLayoutConfig(portId);
-  const isEast = cfg.berthSide === 'east';
-  const bSign = isEast ? 1 : -1; // +1 = East main berth quay, -1 = West main berth quay!
-  const rotors = []; // Animated wind turbines (Rotterdam, Le Havre, etc.)
+export function createHarbor3D(portId, hx, hz) {
+  const id = portId || 'marseille';
+  const layout = getPortLayoutConfig(id);
+  const isEast = layout.berthSide === 'east';
+  const berthSign = isEast ? 1 : -1;
+  const oppSign = -berthSign;
+  const photoKey = PORT_PHOTO_MAP[id] || 'marseille';
+  const cfg = PORT_CRANE_STYLE[id] || PORT_CRANE_STYLE.marseille;
 
+  const g = new THREE.Group();
+  g.position.set(hx, 0, hz);
+  const rotors = [];
+
+  // 1) PHOTOREALISTIC CURVED HARBOR PANORAMA BACKDROP!
+  const panoMesh = createPortPanoramaBackdrop(photoKey);
+  g.add(panoMesh);
+
+  // 2) REALISTIC WEATHERED CONCRETE QUAY WALLS, ASPHALT APRON & FENDERS
   const quayTex = getConcreteQuayTextures();
   const quayMat = new THREE.MeshStandardMaterial({
-    map: quayTex.map, bumpMap: quayTex.bumpMap, bumpScale: 0.08, roughness: 0.82, metalness: 0.05,
+    map: quayTex.map, bumpMap: quayTex.bumpMap, bumpScale: 0.14, roughness: 0.88, metalness: 0.05,
   });
-  const apronMat = new THREE.MeshStandardMaterial({ map: getAsphaltPortTextures(), roughness: 0.88, metalness: 0.04 });
-  const sandMat = new THREE.MeshStandardMaterial({ color: 0xe4cc98, roughness: 0.92, metalness: 0.02 });
-  const rubberMat = new THREE.MeshStandardMaterial({ color: 0x171b21, roughness: 0.88, metalness: 0.05 });
-  const ironMat = new THREE.MeshStandardMaterial({ color: 0x2b3542, roughness: 0.45, metalness: 0.72 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.55, metalness: 0.06 });
-  const concreteLightMat = new THREE.MeshStandardMaterial({ color: 0xd8d4ca, roughness: 0.78, metalness: 0.04 });
-  const brickMat = new THREE.MeshStandardMaterial({ color: 0x8f3e2e, roughness: 0.84, metalness: 0.04 });
-  const sandstoneMat = new THREE.MeshStandardMaterial({ color: 0xd8a86e, roughness: 0.78, metalness: 0.04 });
-  const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xb55336, roughness: 0.78, metalness: 0.05 });
-  const slateRoofMat = new THREE.MeshStandardMaterial({ color: 0x384656, roughness: 0.72, metalness: 0.12 });
-  const copperMat = new THREE.MeshStandardMaterial({ color: 0x4ba88e, roughness: 0.45, metalness: 0.35 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xf2c249, roughness: 0.25, metalness: 0.85 });
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6e5038, roughness: 0.9 });
-  const frondMat = new THREE.MeshStandardMaterial({ color: 0x2f7539, roughness: 0.75 });
-  const riprapMat = new THREE.MeshStandardMaterial({ color: 0x69645c, roughness: 0.94, flatShading: true });
-
-  const haussTex = getHaussmannArcadeTextures();
-  const haussMat = new THREE.MeshStandardMaterial({
-    map: haussTex.map, bumpMap: haussTex.bumpMap, bumpScale: 0.05,
-    emissive: new THREE.Color(0xffbe5c), emissiveMap: haussTex.emissiveMap, emissiveIntensity: 0.55,
-    roughness: 0.62, metalness: 0.05,
+  const asphaltTex = getAsphaltPortTextures();
+  const asphaltMat = new THREE.MeshStandardMaterial({
+    map: asphaltTex, roughness: 0.90, metalness: 0.04,
   });
-  const casbahTex = getCasbahTextures();
-  const casbahMat = new THREE.MeshStandardMaterial({
-    map: casbahTex.map,
-    emissive: new THREE.Color(0xffbd59), emissiveMap: casbahTex.emissiveMap, emissiveIntensity: 0.5,
-    roughness: 0.72, metalness: 0.04,
-  });
-  const minaretTex = getMinaretTextures();
-  const minaretMat = new THREE.MeshStandardMaterial({
-    map: minaretTex.map, bumpMap: minaretTex.bumpMap, bumpScale: 0.06,
-    emissive: new THREE.Color(0x64f0c4), emissiveMap: minaretTex.emissiveMap, emissiveIntensity: 0.72,
-    roughness: 0.45, metalness: 0.12,
-  });
-  const skyTexBlue = getSkyscraperTextures('#214a74');
-  const skyMatBlue = new THREE.MeshPhysicalMaterial({
-    map: skyTexBlue.map, emissive: new THREE.Color(0xffd896), emissiveMap: skyTexBlue.emissiveMap, emissiveIntensity: 0.55,
-    roughness: 0.14, metalness: 0.35, clearcoat: 0.85,
-  });
-  const skyTexTeal = getSkyscraperTextures('#24606e');
-  const skyMatTeal = new THREE.MeshPhysicalMaterial({
-    map: skyTexTeal.map, emissive: new THREE.Color(0xbce8ff), emissiveMap: skyTexTeal.emissiveMap, emissiveIntensity: 0.55,
-    roughness: 0.12, metalness: 0.38, clearcoat: 0.9,
-  });
-  const wareTex = getWarehouseTextures();
-  const wareMat = new THREE.MeshStandardMaterial({
-    map: wareTex.map, emissive: new THREE.Color(0xffbe58), emissiveMap: wareTex.emissiveMap,
-    emissiveIntensity: 0.75, roughness: 0.62, metalness: 0.25,
-  });
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1d2530, roughness: 0.45, metalness: 0.72 });
+  const rubberMat = new THREE.MeshStandardMaterial({ color: 0x12161c, roughness: 0.94, metalness: 0.05 });
+  const bollardMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.42, metalness: 0.35 });
+  const safetyYellowMat = new THREE.MeshStandardMaterial({ color: 0xd9a01e, roughness: 0.72 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe8edf2, roughness: 0.56, metalness: 0.1 });
+  const craneMat = new THREE.MeshStandardMaterial({ color: cfg.crane, roughness: 0.44, metalness: 0.45 });
+  const glowAmber = new THREE.MeshBasicMaterial({ color: 0xffd27a });
+  const glowRed = new THREE.MeshBasicMaterial({ color: 0xff3028 });
+  const glowGreen = new THREE.MeshBasicMaterial({ color: 0x22ff78 });
 
-  // Regional Crane Colors so every harbor has authentic local terminal branding!
-  const craneColorMap = {
-    alger: 0x1d8a56, marseille: 0x1c5694, lehavre: 0x2268b2, brest: 0x284e7a,
-    rotterdam: 0xe2681a, hamburg: 0x21588f, santos: 0xdca418, dakar: 0xd8881e,
-    abidjan: 0xd94b24, barcelona: 0xc93832, genoa: 0x1f7a8c, piraeus: 0x1c6cc0,
-    tangier: 0x1e4e92, gibraltar: 0x3b6e8c, suez: 0xd49a22, jeddah: 0x1b7a52,
-    dubai: 0x2874a6, capetown: 0xd46b24, mumbai: 0xd95826, singapore: 0xd93828,
-    hongkong: 0xd94228, shanghai: 0xc82b2b, tokyo: 0xd43830, sydney: 0x1e7888,
-    newyork: 0x2a6aa8, miami: 0x2096a8, panama: 0x247a4c, losangeles: 0xd43c2c,
-  };
-  const craneMat = new THREE.MeshStandardMaterial({ color: craneColorMap[portId] || 0xd95f1e, roughness: 0.42, metalness: 0.35 });
-  const glowRed = new THREE.MeshBasicMaterial({ color: 0xff2b24 });
-  const glowGrn = new THREE.MeshBasicMaterial({ color: 0x22ff6a });
-  const glowWarm = new THREE.MeshBasicMaterial({ color: 0xffe092 });
+  const qH = 3.2;
+  // West, North, East Concrete Quay Walls + Asphalt Aprons
+  addM(g, UNIT_BOX, quayMat, [-46, qH * 0.5 - 0.5, -6], [16, qH + 1.0, 98]);
+  addM(g, UNIT_BOX, asphaltMat, [-46, qH + 0.04, -6], [15.4, 0.08, 97.2], [0, 0, 0], false);
+  addM(g, UNIT_BOX, quayMat, [0, qH * 0.5 - 0.5, -58], [108, qH + 1.0, 14]);
+  addM(g, UNIT_BOX, asphaltMat, [0, qH + 0.04, -58], [107.2, 0.08, 13.4], [0, 0, 0], false);
+  addM(g, UNIT_BOX, quayMat, [46, qH * 0.5 - 0.5, -6], [16, qH + 1.0, 98]);
+  addM(g, UNIT_BOX, asphaltMat, [46, qH + 0.04, -6], [15.4, 0.08, 97.2], [0, 0, 0], false);
 
-  // 1) Main Concrete Quay Basin Walls & Weathered Asphalt Terminal Aprons!
-  // Active Berth Quay side gets the wide terminal apron; opposite side is the breakwater pier!
-  addM(root, UNIT_BOX, quayMat, [bSign * 46, 1.4, -6], [16, 4.4, 98]);
-  addM(root, UNIT_BOX, apronMat, [bSign * 96, 1.1, -18], [84, 3.8, 160]);
-  addM(root, UNIT_BOX, quayMat, [0, 1.4, -58], [108, 4.4, 14]);
-  addM(root, UNIT_BOX, apronMat, [0, 1.1, -112], [280, 3.8, 96]);
-  addM(root, UNIT_BOX, quayMat, [-bSign * 44, 1.4, -6], [12, 4.4, 96]);
-  addM(root, UNIT_BOX, quayMat, [-34, 1.4, 41], [24, 4.4, 8]);
-  addM(root, UNIT_BOX, quayMat, [ 34, 1.4, 41], [24, 4.4, 8]);
+  // Breakwater Entrance Arms (SW & SE)
+  addM(g, UNIT_BOX, quayMat, [-34, qH * 0.5 - 0.5, 41], [24, qH + 1.0, 8]);
+  addM(g, UNIT_BOX, quayMat, [ 34, qH * 0.5 - 0.5, 41], [24, qH + 1.0, 8]);
 
-  // Armored Stone Riprap Boulder Breakwater along outer breakwater wall
-  for (let rz = -42; rz <= 42; rz += 9.5) {
-    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(4.4, 0), riprapMat);
-    r.scale.set(1.3, 0.72, 1.25);
-    r.position.set(-bSign * 52.0, 0.8, rz);
-    r.rotation.set(rz * 0.2, rz * 0.4, 0);
-    root.add(r);
-  }
+  // Crisp Yellow Safety Curb Line along the Active Berth Quay
+  const berthEdgeX = berthSign * 38.4;
+  addM(g, UNIT_BOX, safetyYellowMat, [berthEdgeX, qH + 0.09, -6], [0.45, 0.05, 86], [0, 0, 0], false);
 
-  // Harbor Master VTS Control Tower on outer pierhead (positioned opposite the berth!)
-  addCapitainerieTower(root, whiteMat, ironMat, skyMatBlue, glowRed, -bSign * 43.5, 3.5, 31.0);
-
-  // 2) Berth Details along the Active Main Berth Quay (x = bSign * 38)
-  for (let bz = -40; bz <= 30; bz += 8) {
-    addM(root, UNIT_CYL, rubberMat, [bSign * 37.7, 1.3, bz], [0.55, 2.2, 0.55]);
-    addM(root, UNIT_CYL, ironMat, [bSign * 39.2, 3.9, bz], [0.34, 0.72, 0.34]);
-    addM(root, UNIT_CYL, ironMat, [bSign * 39.2, 4.28, bz], [0.44, 0.14, 0.44]);
-  }
-  for (const bz of [-30, 18]) {
-    addM(root, UNIT_CYL, ironMat, [bSign * 38.5, 4.8, bz], [0.22, 2.4, 0.22]);
-    addM(root, UNIT_SPH, glowGrn, [bSign * 38.5, 6.2, bz], [0.42, 0.42, 0.42], [0, 0, 0], false);
-    addHalo(root, 0x22ff78, [bSign * 38.5, 6.2, bz], 5.2, 0.92);
-  }
-
-  // Harbor Entrance Pierhead Beacons (Always IALA: Red Port left, Green Starboard right!)
-  addM(root, UNIT_CYL, whiteMat, [-22.5, 5.2, 41], [1.2, 4.0, 1.2]);
-  addM(root, UNIT_SPH, glowRed, [-22.5, 7.6, 41], [0.52, 0.52, 0.52], [0, 0, 0], false);
-  addHalo(root, 0xff2824, [-22.5, 7.6, 41], 6.0, 0.95);
-  addM(root, UNIT_CYL, whiteMat, [22.5, 5.2, 41], [1.2, 4.0, 1.2]);
-  addM(root, UNIT_SPH, glowGrn, [22.5, 7.6, 41], [0.52, 0.52, 0.52], [0, 0, 0], false);
-  addHalo(root, 0x22ff70, [22.5, 7.6, 41], 6.0, 0.95);
-
-  // 3) Terminal Equipment matching each port's real economic specialty!
-  const isBulkPort = ['santos', 'dakar', 'abidjan'].includes(portId);
-  const isOilPort = ['dubai', 'jeddah', 'suez'].includes(portId);
-  const craneRot = isEast ? Math.PI : 0; // Booms always overhang the water!
-
-  if (isBulkPort) {
-    // Bulk Grain/Coffee/Mineral Silos + 1 Crane
-    addBulkGrainSilos(root, whiteMat, craneMat, ironMat, bSign * 56, 3.5, -14, 5);
-    addSTSGantryCrane(root, craneMat, whiteMat, ironMat, glowRed, bSign * 46, 3.6, 18, craneRot);
-  } else if (isOilPort) {
-    // Massive White Oil/LNG Storage Tank Farm + Manifold Arms
-    for (let i = 0; i < 4; i++) {
-      addM(root, UNIT_CYL, whiteMat, [bSign * 62, 10.5, -36 + i * 22], [8.2, 14.0, 8.2]);
-      addM(root, UNIT_CYL, craneMat, [bSign * 62, 17.6, -36 + i * 22], [8.3, 0.8, 8.3]);
+  // Black Rubber Marine Fenders + Yellow Mooring Bollards along Both Inner Quays
+  for (let z = -44; z <= 32; z += 9.5) {
+    for (const s of [-1, 1]) {
+      addM(g, UNIT_BOX, rubberMat, [s * 37.65, 1.55, z], [0.75, 2.2, 1.55]);
+      addM(g, UNIT_CYL, bollardMat, [s * 39.2, qH + 0.42, z], [0.32, 0.85, 0.32]);
+      addM(g, UNIT_CYL, bollardMat, [s * 39.2, qH + 0.84, z], [0.44, 0.16, 0.44]);
     }
-    addSTSGantryCrane(root, craneMat, whiteMat, ironMat, glowRed, bSign * 46, 3.6, -12, craneRot);
-  } else {
-    addSTSGantryCrane(root, craneMat, whiteMat, ironMat, glowRed, bSign * 46, 3.6, -24, craneRot);
-    addSTSGantryCrane(root, craneMat, whiteMat, ironMat, glowRed, bSign * 46, 3.6,  10, craneRot);
+  }
+  for (let x = -30; x <= 30; x += 12) {
+    addM(g, UNIT_BOX, rubberMat, [x, 1.55, -50.65], [1.6, 2.2, 0.75]);
+    addM(g, UNIT_CYL, bollardMat, [x, qH + 0.42, -52.2], [0.32, 0.85, 0.32]);
   }
 
-  // Corrugated Shipping Container Stacks + Parked Semi-Trucks on Terminal Apron!
-  const cCount = getContainerLineCount();
+  // Pierhead Red (Port) & Green (Starboard) Entrance Navigation Beacons
+  addM(g, UNIT_CYL, whiteMat, [-22.5, qH + 2.2, 41], [0.42, 4.4, 0.42]);
+  addM(g, UNIT_SPH, glowRed, [-22.5, qH + 4.5, 41], [0.45, 0.45, 0.45], [0, 0, 0], false);
+  addHalo(g, 0xff2824, [-22.5, qH + 4.5, 41], 6.0, 0.9);
+
+  addM(g, UNIT_CYL, whiteMat, [22.5, qH + 2.2, 41], [0.42, 4.4, 0.42]);
+  addM(g, UNIT_SPH, glowGreen, [22.5, qH + 4.5, 41], [0.45, 0.45, 0.45], [0, 0, 0], false);
+  addHalo(g, 0x22ff78, [22.5, qH + 4.5, 41], 6.0, 0.9);
+
+  // Sleek Warm Sodium Quay Street Lamps (Low-profile, real port atmosphere!)
+  for (const lz of [-36, -12, 12, 30]) {
+    for (const s of [-1, 1]) {
+      const lx = s * 42.5;
+      addM(g, UNIT_CYL, darkMetal, [lx, qH + 4.8, lz], [0.14, 9.6, 0.14]);
+      addM(g, UNIT_BOX, darkMetal, [lx - s * 0.9, qH + 9.5, lz], [1.9, 0.18, 0.35]);
+      addM(g, UNIT_BOX, glowAmber, [lx - s * 1.5, qH + 9.35, lz], [0.55, 0.12, 0.28], [0, 0, 0], false);
+      addHalo(g, 0xffce73, [lx - s * 1.5, qH + 9.2, lz], 7.0, 0.72);
+    }
+  }
+
+  // 3) SIDE-MOUNTED STS GANTRY CRANES & CONTAINER STACKS (Center Panorama 100% Open!)
+  const craneRotY = isEast ? Math.PI : 0;
+  addSTSGantryCrane(g, craneMat, whiteMat, darkMetal, glowRed, berthSign * 47.0, qH, -24, craneRotY);
+  addSTSGantryCrane(g, craneMat, whiteMat, darkMetal, glowRed, berthSign * 47.0, qH,  14, craneRotY);
+
+  // Realistic 40ft Container Stacks tucked neatly along the outer apron edge
+  const lineCount = getContainerLineCount();
   const cMats = [];
-  for (let i = 0; i < cCount; i++) {
+  for (let i = 0; i < lineCount; i++) {
     const ct = getContainerTextures(i);
-    cMats.push(new THREE.MeshStandardMaterial({ map: ct.map, bumpMap: ct.bumpMap, bumpScale: 0.04, roughness: 0.55, metalness: 0.2 }));
+    cMats.push(new THREE.MeshStandardMaterial({ map: ct.map, bumpMap: ct.bumpMap, bumpScale: 0.04, roughness: 0.62, metalness: 0.28 }));
   }
-  if (!isOilPort) {
-    for (let row = 0; row < 2; row++) {
-      for (let col = 0; col < 4; col++) {
-        const tiers = 1 + ((row * 3 + col * 2) % 3);
-        for (let t = 0; t < tiers; t++) {
-          addM(root, UNIT_BOX, cMats[(row * 5 + col + t) % cCount], [bSign * (68 + row * 4.4), 4.9 + t * 2.6, -30 + col * 13.5], [3.0, 2.5, 11.2]);
-        }
-      }
+  const stackPositions = [
+    [oppSign * 47, -28], [oppSign * 47, -18], [oppSign * 47, -8], [oppSign * 47, 10], [oppSign * 47, 20],
+    [berthSign * 50.5, -42], [berthSign * 50.5, 28],
+  ];
+  stackPositions.forEach(([sx, sz], idx) => {
+    const tiers = 1 + ((idx + id.length) % 3);
+    for (let t = 0; t < tiers; t++) {
+      addM(g, UNIT_BOX, cMats[(idx * 3 + t) % cMats.length], [sx, qH + 1.3 + t * 2.6, sz], [2.45, 2.55, 6.2]);
     }
-  }
-  addPortTruck(root, whiteMat, cMats[0], ironMat, bSign * 54.5, 3.2, -14, 0);
-  addPortTruck(root, craneMat, cMats[2], ironMat, bSign * 54.5, 3.2,  16, Math.PI);
+  });
 
-  // REAL MOORED AI TRAFFIC VESSEL tailored to each port's fleet!
-  const aiPick = isOilPort ? { id: 'chem', name: 'GULF TANKER', hex: '#1c3352' }
-    : isBulkPort ? { id: 'bulker', name: 'ATLANTIC BULK', hex: '#7f1d1d' }
-    : ['alger', 'marseille', 'barcelona', 'genoa', 'piraeus'].includes(portId)
-      ? { id: 'coaster', name: portId === 'alger' ? 'TASSILI II' : 'MED EXPRESS', hex: '#1d4f7a' }
-      : { id: 'feeder', name: 'GLOBAL FEEDER', hex: '#1f2937' };
-  const aiClass = (window.CAP_DATA && window.CAP_DATA.getShipClass) ? window.CAP_DATA.getShipClass(aiPick.id) : { id: 'coaster', length: 18, beam: 5.2 };
-  const aiShip = createShip3D(aiClass, aiPick.hex, aiPick.name);
-  aiShip.position.set(-bSign * 10, 0.0, -45.5);
-  aiShip.rotation.y = bSign * Math.PI * 0.5;
-  root.add(aiShip);
-
-  // Terminal Halogen Floodlight Masts
-  const quayLights = [];
-  for (const [lx, lz] of [[bSign * 41, -44], [bSign * 41, 28], [-25, -55], [25, -55], [-bSign * 43, -20]]) {
-    addM(root, UNIT_CYL, ironMat, [lx, 11.5, lz], [0.22, 16.5, 0.22]);
-    addM(root, UNIT_BOX, glowWarm, [lx, 20.0, lz], [1.4, 0.45, 0.55], [0, 0, 0], false);
-    addHalo(root, 0xffd888, [lx, 20.0, lz], 6.0, 0.78);
-    quayLights.push({ x: hx + lx, z: hz + lz });
+  // Subtle spinning offshore wind turbines on the outer left flank for Rotterdam & Le Havre!
+  if (cfg.hasWind) {
+    addWindTurbine(g, whiteMat, rotors, -92, 0, -24);
+    addWindTurbine(g, whiteMat, rotors, -118, 0, -48);
   }
 
-  // ==========================================================================
-  // 6. UNIQUE BESPOKE ARCHITECTURE & LANDMARKS FOR ALL 28 WORLD PORTS!
-  // ==========================================================================
-  if (portId === 'alger') {
-    // ALGER LA BLANCHE: Front de Mer arcades, palms, terraced Casbah, Makam Echahid & Djamaa El Djazaïr!
-    for (let px = -92; px <= 92; px += 14) addPalmTree(root, trunkMat, frondMat, px, 3.0, -68, 1.05);
-    for (const fb of [
-      { x: -78, z: -86, w: 34, h: 20, d: 16, rot: 0.14 }, { x: -42, z: -82, w: 38, h: 22, d: 16, rot: 0.05 },
-      { x: -2, z: -80, w: 40, h: 23, d: 16, rot: 0 }, { x: 38, z: -82, w: 36, h: 21, d: 16, rot: -0.06 },
-      { x: 74, z: -87, w: 34, h: 19, d: 16, rot: -0.14 },
-    ]) {
-      addM(root, UNIT_BOX, haussMat, [fb.x, 3.0 + fb.h * 0.5, fb.z], [fb.w, fb.h, fb.d], [0, fb.rot, 0]);
-      addM(root, UNIT_BOX, whiteMat, [fb.x, 3.0 + fb.h + 0.6, fb.z], [fb.w + 1.0, 1.2, fb.d + 1.0], [0, fb.rot, 0]);
-      addM(root, UNIT_BOX, terracottaMat, [fb.x, 3.0 + fb.h + 2.4, fb.z], [fb.w - 2.0, 2.4, fb.d - 2.0], [0, fb.rot, 0]);
-    }
-    const ter = createCoastalTerrain('med', 74, 0.2); ter.position.set(0, 0, -182); root.add(ter);
-    for (let tier = 0; tier < 4; tier++) {
-      for (let i = 0; i < 9 - tier; i++) {
-        const cx = -96 + i * 19 + tier * 7 + ((i % 2) * 3), cz = -104 - tier * 15;
-        const cy = 15 + tier * 9.5 + ((i * 3) % 4), cw = 13 + ((i * 5) % 6), ch = 9 + ((i * 7) % 5);
-        addM(root, UNIT_BOX, casbahMat, [cx, cy, cz], [cw, ch, 11]);
-        addM(root, UNIT_BOX, whiteMat, [cx, cy + ch * 0.5 + 0.4, cz], [cw + 0.5, 0.8, 11.5]);
-      }
-    }
-    const makam = new THREE.Group(); makam.position.set(-22, 56, -152);
-    addM(makam, UNIT_CYL, whiteMat, [0, -1.5, 0], [16, 4.0, 16]);
-    for (let k = 0; k < 3; k++) {
-      const ang = (k / 3) * Math.PI * 2 + 0.3, ca = Math.cos(ang), sa = Math.sin(ang);
-      const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(ca * 13, 0, sa * 13), new THREE.Vector3(ca * 10.5, 14, sa * 10.5), new THREE.Vector3(ca * 4.8, 28, sa * 4.8), new THREE.Vector3(ca * 1.6, 38, sa * 1.6)]);
-      makam.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 1.55, 8, false), whiteMat));
-    }
-    addM(makam, UNIT_CYL, whiteMat, [0, 39.5, 0], [3.2, 6.5, 3.2]);
-    addM(makam, UNIT_SPH, goldMat, [0, 44.2, 0], [2.4, 3.2, 2.4]);
-    addHalo(makam, 0xffe292, [0, 44.5, 0], 11.0, 0.82);
-    root.add(makam);
-    const mosq = new THREE.Group(); mosq.position.set(106, 3.0, -112);
-    addM(mosq, UNIT_BOX, whiteMat, [-24, 9.0, 0], [38, 18, 34]);
-    const gDome = new THREE.Mesh(new THREE.SphereGeometry(14.5, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52), whiteMat);
-    gDome.position.set(-24, 17.5, 0); mosq.add(gDome);
-    addM(mosq, UNIT_CYL, goldMat, [-24, 34.5, 0], [0.55, 4.5, 0.55]);
-    addM(mosq, UNIT_BOX, minaretMat, [12, 34, 0], [9.5, 68, 9.5]);
-    addM(mosq, UNIT_BOX, whiteMat, [12, 70, 0], [10.6, 2.4, 10.6]);
-    addM(mosq, UNIT_BOX, minaretMat, [12, 76, 0], [7.4, 10.0, 7.4]);
-    addM(mosq, UNIT_SPH, goldMat, [12, 83.2, 0], [2.6, 3.4, 2.6]);
-    addHalo(mosq, 0x58ffd0, [12, 82.0, 0], 13.0, 0.85);
-    root.add(mosq);
+  // 4) LIVE MOORED AI SHIP AT THE OPPOSITE QUAY (Makes the harbor feel genuinely alive!)
+  const aiVesselClass = {
+    ferry:     { id: 'ferry',     length: 23.0, beam: 5.6 },
+    container: { id: 'container', length: 26.0, beam: 6.2 },
+    bulker:    { id: 'bulker',    length: 23.5, beam: 5.6 },
+    tanker:    { id: 'tanker',    length: 27.0, beam: 6.4 },
+    feeder:    { id: 'feeder',    length: 21.5, beam: 5.4 },
+    lng:       { id: 'lng',       length: 27.0, beam: 6.4 },
+    psv:       { id: 'psv',       length: 19.0, beam: 4.8 },
+  }[cfg.aiShip] || { id: 'feeder', length: 21.5, beam: 5.4 };
 
-  } else if (portId === 'marseille') {
-    // MARSEILLE: Joliette, La Major Striped Cathedral, CMA CGM Tower, MuCEM & Notre-Dame de la Garde!
-    for (const wx of [-74, -36, 4]) {
-      addM(root, UNIT_BOX, haussMat, [wx, 12.5, -82], [34, 19, 16]);
-      addM(root, UNIT_BOX, terracottaMat, [wx, 23.0, -82], [33, 2.2, 15]);
-    }
-    const cathMat = new THREE.MeshStandardMaterial({ map: getCathedralStripedTextures(), roughness: 0.65 });
-    const maj = new THREE.Group(); maj.position.set(42, 3.0, -86);
-    addM(maj, UNIT_BOX, cathMat, [0, 10, 0], [24, 20, 18]);
-    const mainD = new THREE.Mesh(new THREE.SphereGeometry(8.5, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), cathMat);
-    mainD.position.set(0, 20, 0); maj.add(mainD);
-    for (const sx of [-10, 10]) {
-      addM(maj, UNIT_CYL, cathMat, [sx, 16, 6], [3.2, 24, 3.2]);
-      const td = new THREE.Mesh(new THREE.SphereGeometry(3.3, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), cathMat);
-      td.position.set(sx, 28, 6); maj.add(td);
-    }
-    root.add(maj);
-    addM(root, UNIT_BOX, skyMatBlue, [-62, 36, -112], [15, 66, 13], [0, 0.18, 0.04]);
-    addHalo(root, 0x70c8ff, [-62, 70, -112], 10.0, 0.8);
-    // MuCEM dark lattice cube on J4 waterfront
-    addM(root, UNIT_BOX, ironMat, [78, 9.5, -72], [18, 13, 18]);
-    const ter = createCoastalTerrain('limestone', 64, 1.4); ter.position.set(0, 0, -182); root.add(ter);
-    addM(root, UNIT_BOX, cathMat, [66, 48, -158], [16, 8, 10]);
-    addM(root, UNIT_BOX, cathMat, [66, 58, -158], [6.2, 13, 6.2]);
-    addM(root, UNIT_CYL, goldMat, [66, 67.5, -158], [1.3, 5.2, 1.3]);
-    addHalo(root, 0xffdc70, [66, 69, -158], 13.0, 0.88);
+  const AI_LIVERY_HEX = {
+    navy: '#1e3a5f',
+    crimson: '#991b1b',
+    obsidian: '#18212f',
+    emerald: '#065f46',
+    amber: '#b45309',
+    white: '#dce4ec',
+  };
+  const aiMesh = createShip3D(aiVesselClass, AI_LIVERY_HEX[cfg.aiLiv] || '#1e3a5f', cfg.aiName);
+  aiMesh.position.set(oppSign * (37.5 - aiVesselClass.beam * 0.5 - 1.2), 0.0, -8);
+  aiMesh.rotation.y = Math.PI;
+  g.add(aiMesh);
 
-  } else if (portId === 'lehavre') {
-    // LE HAVRE (PORT 2000, NORMANDIE): White Chalk Cliffs of Cap de la Hève + Perret Concrete UNESCO City + Église Saint-Joseph 107m Lantern Tower!
-    const ter = createCoastalTerrain('chalk', 62, 2.6); ter.position.set(-20, 0, -176); root.add(ter);
-    // Auguste Perret UNESCO modernist concrete blocks along waterfront
-    for (let i = -3; i <= 2; i++) {
-      const h = 16 + ((Math.abs(i * 5) + 3) % 10);
-      addM(root, UNIT_BOX, concreteLightMat, [i * 28 - 10, 3.0 + h * 0.5, -86], [22, h, 14]);
-      addM(root, UNIT_BOX, skyMatBlue, [i * 28 - 10, 3.0 + h * 0.5, -78.8], [19, h * 0.72, 0.4]);
-    }
-    // Iconic Église Saint-Joseph du Havre (107m Octagonal Concrete Lantern Spire!)
-    const stJo = new THREE.Group(); stJo.position.set(-34, 3.0, -108);
-    addM(stJo, UNIT_BOX, concreteLightMat, [0, 8, 0], [22, 16, 22]);
-    const oct1 = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 8.6, 36, 8), concreteLightMat);
-    oct1.position.y = 34; stJo.add(oct1);
-    const oct2 = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 6.2, 28, 8), skyMatTeal);
-    oct2.position.y = 66; stJo.add(oct2);
-    addHalo(stJo, 0xffe4a0, [0, 74, 0], 12.0, 0.85);
-    root.add(stJo);
-    // Offshore wind turbines along Normandy seawall!
-    addWindTurbine(root, whiteMat, rotors, -64, 3.5, -18);
-    addWindTurbine(root, whiteMat, rotors, -64, 3.5,  14);
-
-  } else if (portId === 'brest') {
-    // BREST (BRETAGNE): Granite Cliffs + Medieval Château de Brest Fortress + Breton Slate Waterfront!
-    const ter = createCoastalTerrain('granite', 56, 3.8); ter.position.set(0, 0, -180); root.add(ter);
-    // Medieval Stone Château de Brest overlooking the Penfeld & harbor!
-    const fort = new THREE.Group(); fort.position.set(-38, 12, -98);
-    addM(fort, UNIT_BOX, concreteLightMat, [0, 8, 0], [42, 16, 20]);
-    for (const tx of [-20, -6, 8, 20]) {
-      addM(fort, UNIT_CYL, concreteLightMat, [tx, 12, 9], [4.2, 22, 4.2]);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(4.6, 5.5, 12), slateRoofMat);
-      cap.position.set(tx, 25.5, 9); fort.add(cap);
-    }
-    root.add(fort);
-    // Breton slate-roofed waterfront buildings
-    for (const wx of [14, 46, 76]) {
-      addM(root, UNIT_BOX, haussMat, [wx, 10, -84], [26, 14, 14]);
-      const rf = new THREE.Mesh(new THREE.ConeGeometry(18, 6, 4), slateRoofMat);
-      rf.position.set(wx, 20, -84); rf.rotation.y = Math.PI * 0.25; root.add(rf);
-    }
-
-  } else if (portId === 'santos') {
-    // SANTOS / SÃO PAULO (BRÉSIL): Lush Serra do Mar Rainforest Mountains + Golden Gonzaga Beach + White Brazilian Beachfront Towers + Palms!
-    const ter = createCoastalTerrain('tropical', 82, 4.2); ter.position.set(0, 0, -178); root.add(ter);
-    // Golden sandy beach strip & palm promenade along waterfront!
-    addM(root, UNIT_BOX, sandMat, [-30, 2.2, -72], [170, 2.2, 24]);
-    for (let px = -98; px <= 46; px += 12) addPalmTree(root, trunkMat, frondMat, px, 3.2, -66, 1.15);
-    // Iconic White Curved Brazilian Beachfront High-Rises (Orla de Santos!)
-    for (let i = 0; i < 6; i++) {
-      const bx = -92 + i * 24;
-      const bh = 26 + ((i * 7 + 3) % 18);
-      addM(root, UNIT_BOX, whiteMat, [bx, 3.0 + bh * 0.5, -96], [16, bh, 14]);
-      addM(root, UNIT_BOX, skyMatTeal, [bx, 3.0 + bh * 0.5, -88.8], [13.5, bh * 0.85, 0.4]);
-    }
-
-  } else if (portId === 'rotterdam') {
-    // ROTTERDAM EUROPORT: Iconic White Asymmetric Erasmus Bridge (The Swan!) + Spinning Wind Turbines + Sleek Maasvlakte Skyline!
-    addM(root, UNIT_BOX, wareMat, [-24, 8.5, -78], [38, 10, 16]);
-    // Iconic Erasmus Bridge asymmetric angled white pylon!
-    const erasmus = new THREE.Group(); erasmus.position.set(16, 3.0, -124);
-    addM(erasmus, UNIT_BOX, ironMat, [0, 18, 0], [180, 2.2, 6.5]);
-    addBeamStrut(erasmus, whiteMat, [-34, 0, 0], [-14, 72, 0], 2.2);
-    addBeamStrut(erasmus, whiteMat, [-14, 72, 0], [-24, 78, 0], 1.8);
-    for (let s = 1; s <= 7; s++) {
-      addBeamStrut(erasmus, whiteMat, [-14, 70, 0], [-14 + s * 14, 19, 0], 0.14);
-    }
-    root.add(erasmus);
-    for (const [tx, th] of [[-58, 54], [-34, 68], [58, 52], [84, 44]]) {
-      addM(root, UNIT_BOX, skyMatTeal, [tx, th * 0.5, -138], [14, th, 14]);
-    }
-    // 3 Spinning Offshore North Sea Wind Turbines along East Breakwater!
-    for (const wz of [-28, 0, 28]) addWindTurbine(root, whiteMat, rotors, 48, 3.5, wz);
-
-  } else if (portId === 'hamburg') {
-    // HAMBOURG (ELBE): Iconic Elbphilharmonie (Glass Wave Concert Hall atop Red-Brick Speicherstadt!) + Hanseatic Brick Warehouses!
-    // Historic Red-Brick Speicherstadt Harbor Warehouses
-    for (const wx of [-74, -36, 4]) {
-      addM(root, UNIT_BOX, brickMat, [wx, 11.0, -82], [32, 16, 15]);
-      addM(root, UNIT_BOX, copperMat, [wx, 20.0, -82], [31, 2.2, 14]);
-    }
-    // Iconic Elbphilharmonie (Red brick plinth + glowing crystalline curved glass wave crown!)
-    const elphi = new THREE.Group(); elphi.position.set(-22, 3.0, -108);
-    addM(elphi, UNIT_BOX, brickMat, [0, 12, 0], [36, 24, 24]);
-    addM(elphi, UNIT_BOX, skyMatTeal, [0, 34, 0], [35, 22, 23]);
-    // Swooping wave roof peaks
-    addM(elphi, UNIT_BOX, whiteMat, [-11, 47, 0], [14, 5, 23], [0, 0, 0.24]);
-    addM(elphi, UNIT_BOX, whiteMat, [ 11, 48, 0], [14, 6, 23], [0, 0, -0.26]);
-    addHalo(elphi, 0x90e4ff, [0, 46, 0], 14.0, 0.78);
-    root.add(elphi);
-
-  } else if (portId === 'barcelona') {
-    // BARCELONE: Iconic Silver Sail W Hotel on Breakwater + Montjuïc Hill + Sagrada Família Spires!
-    const ter = createCoastalTerrain('med', 58, 5.1); ter.position.set(-30, 0, -180); root.add(ter);
-    for (let px = -80; px <= 30; px += 14) addPalmTree(root, trunkMat, frondMat, px, 3.0, -68, 1.0);
-    for (const wx of [-68, -32, 4]) {
-      addM(root, UNIT_BOX, haussMat, [wx, 11, -84], [30, 16, 15]);
-      addM(root, UNIT_BOX, terracottaMat, [wx, 20, -84], [29, 2, 14]);
-    }
-    // Iconic Sail-Shaped W Barcelona Hotel right at the harbor entrance!
-    const wHotel = new THREE.Group(); wHotel.position.set(-54, 3.5, -18);
-    addM(wHotel, UNIT_BOX, skyMatTeal, [0, 24, 0], [7, 48, 26], [0, 0.15, 0]);
-    addM(wHotel, UNIT_BOX, whiteMat, [0, 49, 0], [7.5, 2.5, 18], [0, 0.15, 0]);
-    root.add(wHotel);
-    // Sagrada Família iconic sandstone spires in background!
-    for (const sx of [16, 22, 28, 34]) {
-      const sp = new THREE.Mesh(new THREE.ConeGeometry(2.6, 52, 8), sandstoneMat);
-      sp.position.set(sx, 36, -142); root.add(sp);
-    }
-
-  } else if (portId === 'genoa') {
-    // GÊNES (PORTO ANTICO): Steep Pastel Ligurian Hillside + Tall Historic Lanterna di Genova!
-    const ter = createCoastalTerrain('med', 72, 6.2); ter.position.set(0, 0, -176); root.add(ter);
-    const ligColors = [0xe8a87c, 0xe8c47c, 0xd97d68, 0xf0e4d0];
-    for (let tier = 0; tier < 3; tier++) {
-      for (let i = 0; i < 8; i++) {
-        const m = new THREE.MeshStandardMaterial({ color: ligColors[(i + tier) % 4], roughness: 0.72 });
-        addM(root, UNIT_BOX, m, [-84 + i * 24, 10 + tier * 11, -86 - tier * 18], [18, 13, 12]);
-        addM(root, UNIT_BOX, terracottaMat, [-84 + i * 24, 17 + tier * 11, -86 - tier * 18], [18.5, 1.8, 12.5]);
-      }
-    }
-    // Historic Lanterna di Genova (Two-tier square medieval stone tower!)
-    addM(root, UNIT_BOX, sandstoneMat, [-68, 22, -62], [8.5, 38, 8.5]);
-    addM(root, UNIT_BOX, sandstoneMat, [-68, 48, -62], [6.0, 22, 6.0]);
-    addHalo(root, 0xffe088, [-68, 61, -62], 12.0, 0.9);
-
-  } else if (portId === 'piraeus') {
-    // LE PIRÉE / ATHÈNES: White Aegean Waterfront + Acropolis & Colonnaded Parthenon on Limestone Rock!
-    const ter = createCoastalTerrain('limestone', 68, 7.1); ter.position.set(0, 0, -182); root.add(ter);
-    for (const wx of [-80, -48, -16, 16]) addM(root, UNIT_BOX, casbahMat, [wx, 10.5, -84], [26, 15, 14]);
-    // Iconic Acropolis Plateau & Parthenon Temple glowing on the summit!
-    const acrop = new THREE.Group(); acrop.position.set(-14, 46, -148);
-    addM(acrop, UNIT_BOX, sandstoneMat, [0, 0, 0], [42, 4, 24]);
-    for (let cx = -16; cx <= 16; cx += 4) {
-      addM(acrop, UNIT_CYL, whiteMat, [cx, 7.5, 8], [0.75, 11, 0.75]);
-      addM(acrop, UNIT_CYL, whiteMat, [cx, 7.5, -8], [0.75, 11, 0.75]);
-    }
-    addM(acrop, UNIT_BOX, whiteMat, [0, 14.0, 0], [36, 2.4, 18]);
-    addHalo(acrop, 0xffe29c, [0, 15, 0], 16.0, 0.8);
-    root.add(acrop);
-
-  } else if (portId === 'tangier' || portId === 'gibraltar') {
-    // TANGER-MED & GIBRALTAR: Dramatic Steep Rock Monolith + Rif Mountains + White Moroccan Waterfront!
-    const ter = createCoastalTerrain('limestone', 86, portId === 'gibraltar' ? 8.0 : 8.9);
-    ter.position.set(0, 0, -178); root.add(ter);
-    for (const wx of [-62, -26, 10, 46]) addM(root, UNIT_BOX, haussMat, [wx, 11, -84], [30, 16, 14]);
-    if (portId === 'gibraltar') {
-      const monolith = new THREE.Mesh(new THREE.ConeGeometry(72, 92, 6), new THREE.MeshStandardMaterial({ color: 0x9b9282, roughness: 0.9, flatShading: true }));
-      monolith.scale.set(1.35, 1.0, 0.7); monolith.position.set(38, 42, -158); root.add(monolith);
-    } else {
-      addSTSGantryCrane(root, craneMat, whiteMat, ironMat, glowRed, -46, 3.6, -42, 0);
-      addSTSGantryCrane(root, craneMat, whiteMat, ironMat, glowRed, 14, 3.6, -58, -Math.PI * 0.5);
-    }
-
-  } else if (portId === 'suez' || portId === 'jeddah' || portId === 'dubai') {
-    // MIDDLE EAST & RED SEA: Golden Desert Sand Dunes + Iconic Landmarks per City!
-    const ter = createCoastalTerrain('desert', 54, portId === 'dubai' ? 9.1 : 9.8);
-    ter.position.set(0, 0, -182); root.add(ter);
-    for (let px = -76; px <= 76; px += 18) addPalmTree(root, trunkMat, frondMat, px, 3.0, -70, 1.0);
-
-    if (portId === 'dubai') {
-      // Burj Khalifa Stepped Mega-Spire + Burj Al Arab Sail!
-      addM(root, UNIT_CYL, skyMatTeal, [-22, 32, -138], [13, 64, 13]);
-      addM(root, UNIT_CYL, skyMatTeal, [-22, 74, -138], [8, 44, 8]);
-      addM(root, UNIT_CYL, whiteMat,   [-22, 108, -138], [2.6, 36, 2.6]);
-      addHalo(root, 0x96e4ff, [-22, 126, -138], 16.0, 0.9);
-      // Burj Al Arab curved white sail on horizon!
-      addM(root, UNIT_BOX, whiteMat, [-78, 24, -124], [6, 46, 22], [0, 0.4, 0.14]);
-      for (const tx of [-52, 8, 34]) addM(root, UNIT_BOX, skyMatBlue, [tx, 30, -134], [14, 58, 14]);
-    } else if (portId === 'suez') {
-      // Iconic Al Salam Cable-Stayed Suez Canal Bridge spanning behind the port!
-      addSuspensionBridge(root, whiteMat, ironMat, 0, 3.0, -122, 230, 62, 0);
-      for (const wx of [-48, 0, 48]) addM(root, UNIT_BOX, casbahMat, [wx, 10, -84], [32, 14, 14]);
-    } else {
-      // Jeddah Corniche Spire + King Fahd Towering Fountain + Arabian Arches!
-      for (const wx of [-64, -28, 8]) addM(root, UNIT_BOX, haussMat, [wx, 11, -84], [30, 16, 14]);
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(8.5, 96, 4), skyMatTeal);
-      spire.position.set(-40, 51, -136); root.add(spire);
-      // King Fahd Fountain white water plume!
-      addM(root, UNIT_CYL, whiteMat, [-82, 24, -92], [1.4, 48, 1.4], [0, 0, 0], false);
-      addHalo(root, 0xbceeff, [-82, 48, -92], 14.0, 0.78);
-    }
-
-  } else if (portId === 'dakar' || portId === 'abidjan') {
-    // WEST AFRICA: Dakar Ochre Volcanic Hills & Renaissance Monument OR Abidjan Tropical Lagoon Plateau!
-    const ter = createCoastalTerrain(portId === 'dakar' ? 'ochre' : 'tropical', 62, 10.4);
-    ter.position.set(0, 0, -178); root.add(ter);
-    for (let px = -86; px <= 46; px += 14) addPalmTree(root, trunkMat, frondMat, px, 3.0, -68, 1.15);
-    if (portId === 'dakar') {
-      for (const wx of [-74, -38, -2]) addM(root, UNIT_BOX, sandstoneMat, [wx, 10, -84], [28, 14, 14]);
-      // African Renaissance Monument bronze-gold spire atop Les Mamelles hill!
-      const mon = new THREE.Group(); mon.position.set(-34, 46, -152);
-      addM(mon, UNIT_CYL, sandstoneMat, [0, 0, 0], [10, 6, 10]);
-      const statue = new THREE.Mesh(new THREE.ConeGeometry(5.5, 34, 6), goldMat);
-      statue.position.y = 19; mon.add(statue);
-      addHalo(mon, 0xffd670, [0, 35, 0], 11.0, 0.85);
-      root.add(mon);
-    } else {
-      // Abidjan Plateau modern towers overlooking the palm-fringed Ébrié Lagoon!
-      for (const [tx, th] of [[-62, 44], [-36, 58], [-8, 48], [22, 62], [50, 40]]) {
-        addM(root, UNIT_BOX, skyMatTeal, [tx, th * 0.5, -124], [14, th, 14]);
-      }
-    }
-
-  } else if (portId === 'capetown') {
-    // CAPE TOWN: Dramatic Flat-Topped Table Mountain + V&A Waterfront!
-    for (const wx of [-64, -26, 12]) addM(root, UNIT_BOX, haussMat, [wx, 11, -84], [30, 16, 14]);
-    const table = new THREE.Mesh(new THREE.CylinderGeometry(86, 122, 62, 7), new THREE.MeshStandardMaterial({ color: 0x7b756a, roughness: 0.92, flatShading: true }));
-    table.position.set(-12, 28, -172); root.add(table);
-    const lionsHead = new THREE.Mesh(new THREE.ConeGeometry(38, 52, 7), new THREE.MeshStandardMaterial({ color: 0x626b4c, roughness: 0.9, flatShading: true }));
-    lionsHead.position.set(-112, 24, -155); root.add(lionsHead);
-
-  } else if (portId === 'mumbai') {
-    // MUMBAI: Sandstone Gateway of India Triumphal Arch + Taj Mahal Palace Red Dome + Palms!
-    const ter = createCoastalTerrain('tropical', 52, 11.2); ter.position.set(0, 0, -184); root.add(ter);
-    for (let px = -80; px <= 40; px += 14) addPalmTree(root, trunkMat, frondMat, px, 3.0, -68, 1.1);
-    // Gateway of India Monument right on waterfront!
-    const gw = new THREE.Group(); gw.position.set(-22, 3.0, -82);
-    addM(gw, UNIT_BOX, sandstoneMat, [-9, 10, 0], [7, 20, 9]);
-    addM(gw, UNIT_BOX, sandstoneMat, [ 9, 10, 0], [7, 20, 9]);
-    addM(gw, UNIT_BOX, sandstoneMat, [ 0, 18, 0], [26, 7, 9]);
-    for (const sx of [-11, 11]) addM(gw, UNIT_SPH, sandstoneMat, [sx, 23, 0], [2.4, 3.0, 2.4]);
-    root.add(gw);
-    // Taj Palace hotel & red central dome
-    addM(root, UNIT_BOX, sandstoneMat, [-68, 14, -98], [42, 22, 18]);
-    const tDome = new THREE.Mesh(new THREE.SphereGeometry(9, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), terracottaMat);
-    tDome.position.set(-68, 25, -98); root.add(tDome);
-
-  } else if (portId === 'singapore') {
-    // SINGAPORE: Marina Bay Sands 3-Tower SkyPark + Glowing Supertrees + Palms!
-    for (let px = -76; px <= 40; px += 16) addPalmTree(root, trunkMat, frondMat, px, 3.0, -70, 1.05);
-    for (const tx of [-44, -20, 4]) addM(root, UNIT_BOX, skyMatTeal, [tx, 34, -124], [11, 64, 13]);
-    addM(root, UNIT_BOX, whiteMat, [-20, 67, -124], [78, 4.4, 17]);
-    addHalo(root, 0xffd27a, [-20, 70, -124], 16.0, 0.8);
-    // Glowing Purple-Cyan Gardens by the Bay Supertrees!
-    const treeMat = new THREE.MeshStandardMaterial({ color: 0x8b46d4, emissive: 0x6b28b8, emissiveIntensity: 0.9, roughness: 0.4 });
-    for (const sx of [-82, -68, -56]) {
-      addM(root, UNIT_CYL, treeMat, [sx, 14, -92], [1.4, 24, 1.4]);
-      addM(root, UNIT_CYL, treeMat, [sx, 26, -92], [6.5, 1.4, 6.5]);
-      addHalo(root, 0xc070ff, [sx, 27, -92], 8.0, 0.72);
-    }
-
-  } else if (portId === 'shanghai') {
-    // SHANGHAI: Iconic Oriental Pearl TV Tower (Stacked Pink-Silver Spheres!) + Pudong Super-Skyscrapers!
-    const pearl = new THREE.Group(); pearl.position.set(16, 3.0, -128);
-    const pinkMat = new THREE.MeshPhysicalMaterial({ color: 0xd9487a, emissive: 0x99204e, emissiveIntensity: 0.6, roughness: 0.25, clearcoat: 0.8 });
-    addM(pearl, UNIT_CYL, whiteMat, [0, 44, 0], [2.2, 88, 2.2]);
-    addM(pearl, UNIT_SPH, pinkMat, [0, 26, 0], [9.5, 9.5, 9.5]);
-    addM(pearl, UNIT_SPH, pinkMat, [0, 62, 0], [7.2, 7.2, 7.2]);
-    addM(pearl, UNIT_SPH, pinkMat, [0, 82, 0], [3.5, 3.5, 3.5]);
-    addHalo(pearl, 0xff70b0, [0, 62, 0], 16.0, 0.82);
-    root.add(pearl);
-    for (const [tx, th] of [[-56, 62], [-28, 86], [52, 98], [82, 68]]) {
-      addM(root, UNIT_BOX, skyMatBlue, [tx, th * 0.5, -138], [15, th, 15]);
-    }
-
-  } else if (portId === 'hongkong') {
-    // HONG KONG: Dramatic Steep Emerald Victoria Peak directly behind Sleek Glass Skyline!
-    const ter = createCoastalTerrain('tropical', 96, 12.1); ter.position.set(0, 0, -172); root.add(ter);
-    for (const [tx, th] of [[-78, 58], [-54, 78], [-28, 92], [0, 68], [28, 84], [54, 62], [78, 50]]) {
-      addM(root, UNIT_BOX, tx % 2 === 0 ? skyMatTeal : skyMatBlue, [tx, th * 0.5, -118], [14, th, 14]);
-      addHalo(root, 0x70d4ff, [tx, th + 2, -118], 7.0, 0.72);
-    }
-
-  } else if (portId === 'tokyo') {
-    // TOKYO BAY: Iconic Snow-Capped Mount Fuji + Red-and-White Tokyo Tower + Rainbow Bridge!
-    const fuji = new THREE.Mesh(new THREE.ConeGeometry(95, 78, 24), new THREE.MeshStandardMaterial({ color: 0x3f4e60, roughness: 0.9 }));
-    fuji.position.set(-48, 36, -210); root.add(fuji);
-    const snowCap = new THREE.Mesh(new THREE.ConeGeometry(34, 28, 24), whiteMat);
-    snowCap.position.set(-48, 62, -210); root.add(snowCap);
-    // Red-and-white Tokyo Tower spire!
-    const tt = new THREE.Mesh(new THREE.ConeGeometry(9.5, 74, 4), new THREE.MeshStandardMaterial({ color: 0xd9382c, roughness: 0.45 }));
-    tt.position.set(22, 40, -136); root.add(tt);
-    addHalo(root, 0xff8050, [22, 77, -136], 11.0, 0.85);
-    addSuspensionBridge(root, whiteMat, ironMat, -18, 3.0, -114, 190, 48, 0);
-
-  } else if (portId === 'sydney') {
-    // SYDNEY: Iconic White Opera House Shells + Giant Steel Arch Harbour Bridge + CBD!
-    for (const wx of [-55, -20, 15]) addM(root, UNIT_BOX, skyMatBlue, [wx, 28 + Math.abs(wx) * 0.25, -130], [16, 52 + Math.abs(wx) * 0.4, 16]);
-    for (let i = 0; i < 4; i++) {
-      const sail = new THREE.Mesh(new THREE.ConeGeometry(12 - i * 1.4, 24 - i * 2.4, 4), whiteMat);
-      sail.position.set(48 + i * 11, 13, -104); sail.rotation.z = -0.22; root.add(sail);
-    }
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(66, 2.8, 10, 32, Math.PI), ironMat);
-    arch.position.set(-18, 4, -142); root.add(arch);
-
-  } else if (portId === 'newyork') {
-    // NEW YORK: Copper-Green Statue of Liberty + One World Trade Center & Empire State Spires!
-    const lib = new THREE.Group(); lib.position.set(66, 3.0, -82);
-    addM(lib, UNIT_BOX, concreteLightMat, [0, 8, 0], [10, 16, 10]);
-    addM(lib, UNIT_CYL, copperMat, [0, 24, 0], [2.8, 18, 2.8]);
-    addM(lib, UNIT_CYL, copperMat, [2.2, 34, 0], [0.65, 8, 0.65], [0, 0, -0.2]);
-    addHalo(lib, 0xffd260, [3.2, 38.5, 0], 9.0, 0.92);
-    root.add(lib);
-    for (const [tx, th] of [[-76, 68], [-50, 88], [-24, 62], [4, 104], [32, 76], [62, 64]]) {
-      addM(root, UNIT_BOX, skyMatBlue, [tx, th * 0.5, -134], [15, th, 15]);
-      addM(root, UNIT_CYL, whiteMat, [tx, th + 8, -134], [0.45, 16, 0.45]);
-      addHalo(root, 0xffd890, [tx, th + 16, -134], 6.5, 0.8);
-    }
-
-  } else if (portId === 'miami') {
-    // MIAMI: Golden Palm-Lined Beach + Pastel Art Deco Pink/Turquoise/White Miami Beach Skyline!
-    addM(root, UNIT_BOX, sandMat, [-28, 2.2, -72], [175, 2.2, 24]);
-    for (let px = -92; px <= 38; px += 12) addPalmTree(root, trunkMat, frondMat, px, 3.2, -66, 1.15);
-    const decoCols = [0xf7b7c6, 0x9ce2e8, 0xf8f4ee, 0xf9d8a6];
-    for (let i = 0; i < 7; i++) {
-      const m = new THREE.MeshStandardMaterial({ color: decoCols[i % 4], roughness: 0.42 });
-      const bh = 28 + ((i * 11) % 28);
-      addM(root, UNIT_BOX, m, [-88 + i * 22, 3.0 + bh * 0.5, -104], [15, bh, 14]);
-      addM(root, UNIT_BOX, skyMatTeal, [-88 + i * 22, 3.0 + bh * 0.5, -96.8], [12, bh * 0.82, 0.4]);
-    }
-
-  } else if (portId === 'panama') {
-    // PANAMA (BALBOA): Lush Tropical Jungle Hills + Bridge of the Americas Silver Arch + Canal Lock Gates!
-    const ter = createCoastalTerrain('tropical', 74, 13.5); ter.position.set(0, 0, -180); root.add(ter);
-    for (let px = -80; px <= 80; px += 18) addPalmTree(root, trunkMat, frondMat, px, 3.0, -70, 1.15);
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(74, 2.8, 10, 32, Math.PI), whiteMat);
-    arch.position.set(0, 6, -124); root.add(arch);
-    addM(root, UNIT_BOX, ironMat, [0, 32, -124], [190, 2.2, 6.5]);
-
-  } else {
-    // LOS ANGELES (SAN PEDRO): Iconic Emerald-Green Vincent Thomas Suspension Bridge + Golden California Hills & Palms!
-    const ter = createCoastalTerrain('california', 64, 14.2); ter.position.set(0, 0, -180); root.add(ter);
-    for (let px = -86; px <= 40; px += 14) addPalmTree(root, trunkMat, frondMat, px, 3.0, -68, 1.15);
-    const greenBridgeMat = new THREE.MeshStandardMaterial({ color: 0x26825c, roughness: 0.45, metalness: 0.4 });
-    addSuspensionBridge(root, greenBridgeMat, ironMat, -12, 3.0, -120, 210, 56, 0);
-  }
-
-  root.userData = {
-    quayLights,
+  g.userData = {
     rotors,
+    panoMat: panoMesh.userData.panoMat,
     updateLighting(mode) {
-      const em = mode === 2 ? 1.30 : mode === 0 ? 0.55 : 0.06;
-      wareMat.emissiveIntensity = 0.85 * em;
-      haussMat.emissiveIntensity = 0.72 * em;
-      casbahMat.emissiveIntensity = 0.65 * em;
-      minaretMat.emissiveIntensity = 0.88 * em;
-      skyMatBlue.emissiveIntensity = 0.75 * em;
-      skyMatTeal.emissiveIntensity = 0.75 * em;
-      if (aiShip && aiShip.userData && aiShip.userData.updateLighting) {
-        aiShip.userData.updateLighting(mode);
+      if (panoMesh.userData.panoMat) {
+        panoMesh.userData.panoMat.uniforms.uMood.value = mode;
       }
-      root.traverse((obj) => {
-        if (obj.isSprite && obj.userData.isLightHalo) {
-          obj.material.opacity = obj.userData.baseOpacity * (mode === 1 ? 0.20 : mode === 2 ? 1.05 : 0.68);
+      if (aiMesh && aiMesh.userData && aiMesh.userData.updateLighting) {
+        aiMesh.userData.updateLighting(mode);
+      }
+      g.traverse((obj) => {
+        if (obj.isSprite && obj.userData && obj.userData.isLightHalo) {
+          const mult = mode === 2 ? 1.15 : mode === 0 ? 0.65 : 0.14;
+          obj.material.opacity = (obj.userData.baseOpacity || 0.8) * mult;
         }
       });
     },
   };
 
-  return root;
+  return g;
 }

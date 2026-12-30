@@ -659,20 +659,21 @@
         display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
       }
       .con-left {
-        pointer-events: auto; width: 168px; flex-shrink: 0;
+        pointer-events: auto; width: 204px; flex-shrink: 0;
         background: rgba(6, 16, 26, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(110, 210, 225, 0.22); border-radius: 15px; padding: 8px 9px; gap: 5px;
+        border: 1px solid rgba(255, 214, 118, 0.28); border-radius: 15px; padding: 8px 10px; gap: 6px;
         box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
       }
-      .spd-big { font-size: 24px; }
+      .spd-big { font-size: 22px; }
       .con-center {
-        pointer-events: auto; width: 224px; flex-shrink: 0;
+        pointer-events: auto; width: 284px; flex-shrink: 0;
         background: rgba(6, 16, 26, 0.76); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 214, 118, 0.24); border-radius: 15px; padding: 7px 10px; gap: 5px;
+        border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 15px; padding: 7px 10px; gap: 6px;
         box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
       }
-      .rudder-slider { height: 28px; }
-      .rudder-knob { width: 20px; height: 24px; }
+      .thruster-grid-center { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+      .rudder-slider { height: 34px; }
+      .rudder-knob { width: 22px; height: 28px; }
       .con-right {
         pointer-events: auto; width: 122px; flex-shrink: 0;
         background: rgba(6, 16, 26, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
@@ -684,6 +685,26 @@
       /* Compact modals in landscape height */
       .modal-box { max-width: 440px; max-height: 92vh; overflow-y: auto; padding: 14px 16px; gap: 9px; }
       .modal-title { font-size: 18px; }
+    }
+
+    /* Real Port Photograph Banner in Contracts & Arrival Modal */
+    .port-photo-banner {
+      position: relative; flex-shrink: 0; width: 100%; height: 92px; border-radius: 13px; overflow: hidden;
+      border: 1px solid rgba(255, 214, 118, 0.30); background: #081726;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+    }
+    .port-photo-banner img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+    .port-photo-overlay {
+      position: absolute; inset: 0;
+      background: linear-gradient(180deg, rgba(4, 12, 22, 0.12) 0%, rgba(4, 12, 22, 0.84) 100%);
+      display: flex; flex-direction: column; justify-content: flex-end; padding: 8px 10px;
+    }
+    .port-photo-title { font-size: 13.5px; font-weight: 900; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,0.9); }
+    .port-photo-sub { font-size: 10px; font-weight: 700; color: #ffe399; text-shadow: 0 1px 6px rgba(0,0,0,0.9); }
+    @media (orientation: portrait) {
+      .thruster-grid-center { display: flex; flex-direction: column; gap: 5px; width: 100%; }
     }
   </style>
 </head>
@@ -827,7 +848,7 @@
       </div>
 
       <div class="title-bottom">
-        <span>CAP NOIR v13 · MOTEUR 3D WEBGL2 · MODE PAYSAGE</span>
+        <span>CAP NOIR v14 · PANORAMAS RÉELS &amp; PASSERELLE PAYSAGE</span>
         <span style="opacity:0.85;">👆 Glissez l’océan pour tourner autour du navire</span>
       </div>
     </div>
@@ -880,36 +901,18 @@
         <button id="btn-moor" type="button">⚓ LANCER LES AMARRES</button>
       </div>
 
-      <!-- PRO SHIP-HANDLING BRIDGE CONSOLE -->
+      <!-- PRO SHIP-HANDLING BRIDGE CONSOLE (LEFT: BARRE | CENTER: PROPULSEURS | RIGHT: MOTEURS) -->
       <div class="bridge-console">
-        <!-- Left: Speed & Bow/Stern Thrusters -->
+        <!-- Left Wing (Pouce Gauche): Speed + BARRE DE GOUVERNAIL (Gauche ◄ ► Droite) -->
         <div class="con-left">
-          <div>
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:6px;">
             <div class="speed-read">
               <span id="spd-big" class="spd-big">0.0</span>
               <span class="spd-unit">nds</span>
             </div>
             <div id="sway-lbl" class="sway-lbl">DÉRIVE 0.0 nds</div>
           </div>
-          <div class="thruster-block">
-            <div class="thruster-lbl"><span>PROP. ÉTRAVE</span><span id="bow-th-tag">AV</span></div>
-            <div class="thruster-btns">
-              <button id="th-bow-l" class="th-btn" type="button">◄ BÂB</button>
-              <button id="th-bow-r" class="th-btn" type="button">TRIB ►</button>
-            </div>
-          </div>
-          <div class="thruster-block">
-            <div class="thruster-lbl"><span>PROP. POUPE</span><span id="stern-th-tag">AR</span></div>
-            <div class="thruster-btns">
-              <button id="th-stern-l" class="th-btn" type="button">◄ BÂB</button>
-              <button id="th-stern-r" class="th-btn" type="button">TRIB ►</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Center: Rudder Wheel & Horn -->
-        <div class="con-center">
-          <div class="rudder-head"><span>BARRE</span><span id="rudder-deg">0°</span></div>
+          <div class="rudder-head"><span>◄ BARRE ►</span><span id="rudder-deg">0°</span></div>
           <div id="rudder-slider" class="rudder-slider" role="slider" aria-label="Barre de gouvernail">
             <div class="rudder-mid"></div>
             <div id="rudder-knob" class="rudder-knob"></div>
@@ -918,12 +921,32 @@
             <button id="btn-rudder-zero" class="mini-ctrl" type="button">ZÉRO 0°</button>
             <button id="btn-horn" class="mini-ctrl" type="button">CORNE</button>
           </div>
-          <div style="font-size:9px;color:rgba(203,222,236,0.62);text-align:center;">
-            Bâb AV + Trib AR = pivot sur place
+        </div>
+
+        <!-- Center Pod (Centre Bas): PROPULSEURS D'ÉTRAVE (AV) & DE POUPE (AR) -->
+        <div class="con-center">
+          <div class="thruster-grid-center">
+            <div class="thruster-block">
+              <div class="thruster-lbl"><span>PROP. ÉTRAVE</span><span id="bow-th-tag">AV</span></div>
+              <div class="thruster-btns">
+                <button id="th-bow-l" class="th-btn" type="button">◄ BÂB</button>
+                <button id="th-bow-r" class="th-btn" type="button">TRIB ►</button>
+              </div>
+            </div>
+            <div class="thruster-block">
+              <div class="thruster-lbl"><span>PROP. POUPE</span><span id="stern-th-tag">AR</span></div>
+              <div class="thruster-btns">
+                <button id="th-stern-l" class="th-btn" type="button">◄ BÂB</button>
+                <button id="th-stern-r" class="th-btn" type="button">TRIB ►</button>
+              </div>
+            </div>
+          </div>
+          <div style="font-size:9px;color:rgba(203,222,236,0.68);text-align:center;">
+            Propulseurs latéraux · Bâb AV + Trib AR = pivot sur place
           </div>
         </div>
 
-        <!-- Right: Twin Independent Engine Telegraphs (BÂB & TRIB) -->
+        <!-- Right Wing (Pouce Droit): Twin Independent Engine Telegraphs (BÂB & TRIB) -->
         <div class="con-right">
           <div class="eng-head">
             <button id="btn-sync" class="sync-btn" type="button">SYNC ON</button>
@@ -1005,10 +1028,13 @@
   <!-- ======================== ARRIVAL CHOICE MODAL ======================== -->
   <div id="arrival-modal" class="modal-backdrop">
     <div class="modal-box">
-      <div>
-        <div class="hq-kicker">⚓ ARRIVÉE DEVANT LE PORT</div>
-        <h2 id="arr-port-title" class="modal-title">Rotterdam</h2>
-        <div id="arr-ship-sub" class="card-sub" style="margin-top:3px;">CAP NOIR · Fret Général</div>
+      <div class="port-photo-banner" style="height:106px;">
+        <img id="arr-port-photo" src="./assets/ports/marseille_card.webp" alt="Port d'arrivée" />
+        <div class="port-photo-overlay">
+          <div class="hq-kicker" style="margin:0;">⚓ ARRIVÉE DEVANT LE PORT</div>
+          <h2 id="arr-port-title" class="modal-title" style="margin:0;">Marseille</h2>
+          <div id="arr-ship-sub" class="card-sub" style="color:#e2ecf4;">CAP NOIR · Fret Général</div>
+        </div>
       </div>
       <div class="modal-grid">
         <div class="m-stat"><div class="m-stat-lbl">Contrat</div><div id="arr-reward" class="m-stat-val">+1 450 €</div></div>
@@ -1070,9 +1096,9 @@
     </div>
   </div>
 
-  <script src="./js/data.js?v=13"></script>
-  <script src="./js/audio.js?v=13"></script>
-  <script src="./js/worldmap.js?v=13"></script>
-  <script type="module" src="./js/main.js?v=13"></script>
+  <script src="./js/data.js?v=14"></script>
+  <script src="./js/audio.js?v=14"></script>
+  <script src="./js/worldmap.js?v=14"></script>
+  <script type="module" src="./js/main.js?v=14"></script>
 </body>
 </html>
