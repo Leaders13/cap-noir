@@ -11,9 +11,9 @@ import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
 import { RGBELoader } from '../vendor/three/RGBELoader.js';
-import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=32';
-import { createShip3D } from './shipbuilder3d.js?v=32';
-import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=32';
+import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=33';
+import { createShip3D } from './shipbuilder3d.js?v=33';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=33';
 import {
   parseGLBArrayBuffer,
   loadBundledGLBScene,
@@ -24,7 +24,7 @@ import {
   loadCustomGLB,
   deleteCustomGLB,
   getBundledGLBEntry,
-} from './glbloader.js?v=32';
+} from './glbloader.js?v=33';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -1381,17 +1381,6 @@ class MaritimeEngine3D {
       const tugSpec = { id: 'tug', length: 10.5, beam: 4.4 };
       this.tugMesh = createShip3D(tugSpec, '#c2410c', 'REMORQUEUR', { isAI: true, isTowing: true });
       this.scene.add(this.tugMesh);
-      loadBundledGLBScene('./assets/models/tug.glb').then((raw) => {
-        const glbTug = normalizeExternalShipModel(raw, tugSpec, { rotY: Math.PI, draftFrac: 0.19, aspectScale: [0.76, 0.72, 1.0], flagId: 'fr' });
-        if (this.tugMesh) {
-          glbTug.position.copy(this.tugMesh.position);
-          glbTug.rotation.copy(this.tugMesh.rotation);
-          glbTug.visible = this.tugMesh.visible;
-          this.scene.remove(this.tugMesh);
-        }
-        this.tugMesh = glbTug;
-        this.scene.add(this.tugMesh);
-      }).catch(() => {});
     }
     this.tugAssistActive = true;
     this.tugOrder = 'auto';

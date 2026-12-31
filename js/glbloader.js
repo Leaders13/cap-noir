@@ -6,7 +6,7 @@
 // ============================================================================
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
-import { getFlagTexture } from './textures3d.js?v=32';
+import { getFlagTexture } from './textures3d.js?v=33';
 
 const gltfLoader = new GLTFLoader();
 const templateCache = new Map(); // url -> Promise<THREE.Group>
@@ -379,7 +379,7 @@ let bundledManifest = null;
 export async function getBundledGLBEntry(classId) {
   if (!bundledManifest) {
     try {
-      const r = await fetch('./assets/models/manifest.json?v=32');
+      const r = await fetch('./assets/models/manifest.json?v=33');
       bundledManifest = r.ok ? await r.json() : {};
     } catch {
       bundledManifest = {};

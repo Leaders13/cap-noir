@@ -57,26 +57,26 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Package CAP-NOIR-v32.apk
+      - name: Package CAP-NOIR-v33.apk
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk CAP-NOIR-v32.apk
-          ls -lh CAP-NOIR-v32.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk CAP-NOIR-v33.apk
+          ls -lh CAP-NOIR-v33.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CAP-NOIR-v32-APK
-          path: CAP-NOIR-v32.apk
+          name: CAP-NOIR-v33-APK
+          path: CAP-NOIR-v33.apk
           retention-days: 90
 
-      - name: Publish CAP-NOIR-v32.apk to GitHub Releases
+      - name: Publish CAP-NOIR-v33.apk to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v32 >/dev/null 2>&1; then
-            gh release upload v32 CAP-NOIR-v32.apk --clobber
+          if gh release view v33 >/dev/null 2>&1; then
+            gh release upload v33 CAP-NOIR-v33.apk --clobber
           else
-            gh release create v32 CAP-NOIR-v32.apk \
-              --title "CAP NOIR v32 — Android APK (22 Vrais Modèles 3D .GLB Navires & Ports + HDRI Calibré)" \
-              --notes "Téléchargez CAP-NOIR-v32.apk directement sur Android : 22 vrais modèles 3D .glb sculptés (~20 000 triangles chacun) pour TOUS les navires ET les décors portuaires (phares, récifs granitiques, bouées, vedette pilote, grues portuaires, hangars, bollards, navires IA), exposition HDRI recalibrée sans surexposition blanche, MSAA 4x et plein écran paysage natif hors-ligne."
+            gh release create v33 CAP-NOIR-v33.apk \
+              --title "CAP NOIR v33 — Android APK (18 Navires Architecture Navale CAD + Ports .GLB + HDRI 32-bit)" \
+              --notes "Téléchargez CAP-NOIR-v33.apk directement sur Android : suppression totale des modèles IA déformés, 18 navires reconstruits en vraie architecture navale dure (arêtes nettes, acier vieilli, rambardes, vitres réfléchissantes, nom et couleurs de compagnie dynamiques), 7 vrais décors portuaires .glb (phare, récifs, bouées, grues, hangars, vedette), HDRI photo 32-bit, MSAA 4x et plein écran paysage natif hors-ligne."
           fi

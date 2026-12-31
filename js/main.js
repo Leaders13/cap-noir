@@ -1,7 +1,7 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
-import './engine3d.js?v=32';
+import './engine3d.js?v=33';
 
 (() => {
   'use strict';
@@ -3438,12 +3438,12 @@ import './engine3d.js?v=32';
   }
 
   const STORE_SHIP_ART = {
-    fast_ferry: './assets/store/ship_fastferry.webp?v=32',
-    icebreaker: './assets/store/ship_icebreaker.webp?v=32',
-    cable_layer: './assets/store/ship_cable.webp?v=32',
-    cruise: './assets/store/ship_cruise.webp?v=32',
-    superyacht: './assets/store/ship_superyacht.webp?v=32',
-    flagship_lng: './assets/store/ship_flagship.webp?v=32',
+    fast_ferry: './assets/store/ship_fastferry.webp?v=33',
+    icebreaker: './assets/store/ship_icebreaker.webp?v=33',
+    cable_layer: './assets/store/ship_cable.webp?v=33',
+    cruise: './assets/store/ship_cruise.webp?v=33',
+    superyacht: './assets/store/ship_superyacht.webp?v=33',
+    flagship_lng: './assets/store/ship_flagship.webp?v=33',
   };
   const STORE_SHIP_RARITY = {
     fast_ferry: { cls: 'epic', lbl: '⚡ ÉPIQUE' },
@@ -3455,10 +3455,10 @@ import './engine3d.js?v=32';
   };
   const STORE_BUNDLE_ART = {
     pack_starter: './assets/store/hero_starter.webp',
-    pass_vip_30d: './assets/store/ship_superyacht.webp?v=32',
-    pack_flash_polar: './assets/store/ship_icebreaker.webp?v=32',
-    pack_alliance_all: './assets/store/ship_flagship.webp?v=32',
-    pack_emperor: './assets/store/ship_cruise.webp?v=32',
+    pass_vip_30d: './assets/store/ship_superyacht.webp?v=33',
+    pack_flash_polar: './assets/store/ship_icebreaker.webp?v=33',
+    pack_alliance_all: './assets/store/ship_flagship.webp?v=33',
+    pack_emperor: './assets/store/ship_cruise.webp?v=33',
   };
 
   function closeStoreModal() {
