@@ -1,0 +1,13 @@
+{
+  "appId": "com.leaders13.capnoir",
+  "appName": "CAP NOIR",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#050d15",
+    "allowMixedContent": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

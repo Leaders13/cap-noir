@@ -22,8 +22,8 @@ import {
   createPortSignTexture,
   getTerminalGlassTextures,
   getBrickWarehouseTextures,
-} from './textures3d.js?v=27';
-import { createShip3D } from './shipbuilder3d.js?v=29';
+} from './textures3d.js?v=30';
+import { createShip3D } from './shipbuilder3d.js?v=30';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_CYL = new THREE.CylinderGeometry(1, 1, 1, 16);

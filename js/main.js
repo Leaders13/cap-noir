@@ -1,7 +1,7 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
-import './engine3d.js?v=29';
+import './engine3d.js?v=30';
 
 (() => {
   'use strict';
@@ -1655,6 +1655,43 @@ import './engine3d.js?v=29';
     }
 
     engine3d.setShowroomShip(sc, selectedLiveryId, $('sr-name-input').value || defaultName, selectedFlagId);
+    if ($('btn-sr-glb-reset')) {
+      $('btn-sr-glb-reset').style.display = 'none';
+      engine3d.hasCustomGLB(sc.id).then((has) => {
+        if (D.SHIP_CLASSES[showroomIndex] && D.SHIP_CLASSES[showroomIndex].id === sc.id && $('btn-sr-glb-reset')) {
+          $('btn-sr-glb-reset').style.display = has ? '' : 'none';
+        }
+      });
+    }
+  }
+
+  if ($('btn-sr-glb') && $('sr-glb-input')) {
+    $('btn-sr-glb').onclick = () => $('sr-glb-input').click();
+    $('sr-glb-input').onchange = async (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (!file) return;
+      const sc = D.SHIP_CLASSES[showroomIndex];
+      if (!sc) return;
+      try {
+        showGameToast(`📦 Chargement du modèle 3D ${file.name}...`, 'blue');
+        const buf = await file.arrayBuffer();
+        await engine3d.importCustomGLB(sc, buf);
+        if ($('btn-sr-glb-reset')) $('btn-sr-glb-reset').style.display = '';
+        showGameToast(`✅ Modèle 3D .GLB appliqué sur ${sc.name} !`, 'green');
+      } catch (err) {
+        showGameToast(`⚠️ Erreur .GLB : ${err && err.message ? err.message : 'fichier invalide'}`, 'red');
+      }
+    };
+  }
+  if ($('btn-sr-glb-reset')) {
+    $('btn-sr-glb-reset').onclick = async () => {
+      const sc = D.SHIP_CLASSES[showroomIndex];
+      if (!sc) return;
+      await engine3d.resetCustomGLB(sc);
+      $('btn-sr-glb-reset').style.display = 'none';
+      showGameToast(`↺ Modèle 3D intégré restauré pour ${sc.name}.`, 'blue');
+    };
   }
 
   function open3DShowroom(classIdx) {
@@ -3401,12 +3438,12 @@ import './engine3d.js?v=29';
   }
 
   const STORE_SHIP_ART = {
-    fast_ferry: './assets/store/ship_fastferry.webp?v=29',
-    icebreaker: './assets/store/ship_icebreaker.webp?v=29',
-    cable_layer: './assets/store/ship_cable.webp?v=29',
-    cruise: './assets/store/ship_cruise.webp?v=29',
-    superyacht: './assets/store/ship_superyacht.webp?v=29',
-    flagship_lng: './assets/store/ship_flagship.webp?v=29',
+    fast_ferry: './assets/store/ship_fastferry.webp?v=30',
+    icebreaker: './assets/store/ship_icebreaker.webp?v=30',
+    cable_layer: './assets/store/ship_cable.webp?v=30',
+    cruise: './assets/store/ship_cruise.webp?v=30',
+    superyacht: './assets/store/ship_superyacht.webp?v=30',
+    flagship_lng: './assets/store/ship_flagship.webp?v=30',
   };
   const STORE_SHIP_RARITY = {
     fast_ferry: { cls: 'epic', lbl: '⚡ ÉPIQUE' },
@@ -3418,10 +3455,10 @@ import './engine3d.js?v=29';
   };
   const STORE_BUNDLE_ART = {
     pack_starter: './assets/store/hero_starter.webp',
-    pass_vip_30d: './assets/store/ship_superyacht.webp?v=29',
-    pack_flash_polar: './assets/store/ship_icebreaker.webp?v=29',
-    pack_alliance_all: './assets/store/ship_flagship.webp?v=29',
-    pack_emperor: './assets/store/ship_cruise.webp?v=29',
+    pass_vip_30d: './assets/store/ship_superyacht.webp?v=30',
+    pack_flash_polar: './assets/store/ship_icebreaker.webp?v=30',
+    pack_alliance_all: './assets/store/ship_flagship.webp?v=30',
+    pack_emperor: './assets/store/ship_cruise.webp?v=30',
   };
 
   function closeStoreModal() {

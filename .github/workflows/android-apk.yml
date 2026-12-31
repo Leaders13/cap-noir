@@ -1,0 +1,82 @@
+name: Build CAP NOIR Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Capacitor dependencies
+        run: npm install
+
+      - name: Prepare web bundle (www)
+        run: npm run prepare:www
+
+      - name: Generate Android project & sync Capacitor
+        run: |
+          npx cap add android
+          npx cap sync android
+          npm run configure:android
+
+      - name: Generate crisp CAP NOIR Android launcher icons
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin
+          for spec in "mipmap-mdpi:48" "mipmap-hdpi:72" "mipmap-xhdpi:96" "mipmap-xxhdpi:144" "mipmap-xxxhdpi:192"; do
+            dir="${spec%%:*}"
+            sz="${spec##*:}"
+            out="android/app/src/main/res/$dir"
+            mkdir -p "$out"
+            rsvg-convert -w "$sz" -h "$sz" icon.svg -o "$out/ic_launcher.png"
+            cp "$out/ic_launcher.png" "$out/ic_launcher_round.png"
+            cp "$out/ic_launcher.png" "$out/ic_launcher_foreground.png"
+          done
+
+      - name: Build installable Android APK (Gradle)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Package CAP-NOIR-v30.apk
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk CAP-NOIR-v30.apk
+          ls -lh CAP-NOIR-v30.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CAP-NOIR-v30-APK
+          path: CAP-NOIR-v30.apk
+          retention-days: 90
+
+      - name: Publish CAP-NOIR-v30.apk to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v30 >/dev/null 2>&1; then
+            gh release upload v30 CAP-NOIR-v30.apk --clobber
+          else
+            gh release create v30 CAP-NOIR-v30.apk \
+              --title "CAP NOIR v30 — Android APK (Océan & HDRI Next-Gen + .GLB)" \
+              --notes "Téléchargez CAP-NOIR-v30.apk directement sur votre téléphone Android (plein écran paysage natif, mode hors-ligne, moteur océan 5-octaves + HDRI 1024px, 18 navires PBR + import de modèles 3D .glb)."
+          fi

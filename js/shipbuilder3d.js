@@ -16,7 +16,7 @@ import {
   createNameplateTexture,
   getGlowSpriteTexture,
   getFlagTexture,
-} from './textures3d.js?v=27';
+} from './textures3d.js?v=30';
 
 // Shared reusable lightweight geometries
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -47,7 +47,7 @@ function buildLoftedHull({
   const group = new THREE.Group();
   const halfL = length * 0.5;
   const halfB = beam * 0.5;
-  const stations = 38; // high-precision curved hull lofting
+  const stations = 48; // ultra-smooth high-precision curved hull lofting
 
   // Half-breadth factor b(t) where t=0 (bow, -Z) to t=1 (stern, +Z)
   function halfWidthAt(t, yNorm) {
@@ -644,21 +644,23 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
   const hullMat = new THREE.MeshPhysicalMaterial({
     map: hullTex.map,
     bumpMap: hullTex.bumpMap,
-    bumpScale: 0.04,
+    bumpScale: 0.045,
     roughnessMap: hullTex.roughnessMap,
-    roughness: 0.44,
-    metalness: 0.26,
-    clearcoat: 0.34,
-    clearcoatRoughness: 0.30,
+    roughness: 0.48,
+    metalness: 0.24,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.26,
+    envMapIntensity: 1.30,
     side: THREE.DoubleSide,
   });
 
   const antiFoulMat = new THREE.MeshPhysicalMaterial({
     map: getAntiFoulingTextures(),
-    roughness: 0.26,
+    roughness: 0.22,
     metalness: 0.14,
-    clearcoat: 0.68, // Wet glossy submerged waterline paint!
-    clearcoatRoughness: 0.16,
+    clearcoat: 0.78, // Wet glossy submerged waterline paint!
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 1.25,
     side: THREE.DoubleSide,
   });
 
@@ -669,33 +671,33 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
   const mats = {
     hull: hullMat,
     antiFoul: antiFoulMat,
-    white: new THREE.MeshStandardMaterial({ color: 0xecf1f6, roughness: 0.36, metalness: 0.14 }),
-    cream: new THREE.MeshStandardMaterial({ color: 0xebe4d4, roughness: 0.42, metalness: 0.08 }),
-    woodRail: new THREE.MeshStandardMaterial({ color: 0x8f5b2e, roughness: 0.42, metalness: 0.05 }),
-    chrome: new THREE.MeshStandardMaterial({ color: 0xd0dce8, roughness: 0.18, metalness: 0.88 }),
-    darkMetal: new THREE.MeshStandardMaterial({ color: 0x24303d, roughness: 0.42, metalness: 0.74 }),
-    rubber: new THREE.MeshStandardMaterial({ color: 0x15191e, roughness: 0.88, metalness: 0.04 }),
-    orange: new THREE.MeshStandardMaterial({ color: 0xdc5816, roughness: 0.36, metalness: 0.18 }),
-    yellow: new THREE.MeshStandardMaterial({ color: 0xe6ad1f, roughness: 0.38, metalness: 0.16 }),
-    red: new THREE.MeshStandardMaterial({ color: 0xb62823, roughness: 0.38, metalness: 0.18 }),
+    white: new THREE.MeshPhysicalMaterial({ color: 0xf1f5f9, roughness: 0.28, metalness: 0.10, clearcoat: 0.42, clearcoatRoughness: 0.24, envMapIntensity: 1.18 }),
+    cream: new THREE.MeshPhysicalMaterial({ color: 0xede6d6, roughness: 0.36, metalness: 0.08, clearcoat: 0.28, clearcoatRoughness: 0.32, envMapIntensity: 1.08 }),
+    woodRail: new THREE.MeshStandardMaterial({ color: 0x8f5b2e, roughness: 0.38, metalness: 0.06, envMapIntensity: 1.05 }),
+    chrome: new THREE.MeshStandardMaterial({ color: 0xd8e4f0, roughness: 0.14, metalness: 0.92, envMapIntensity: 1.85 }),
+    darkMetal: new THREE.MeshStandardMaterial({ color: 0x222e3b, roughness: 0.38, metalness: 0.78, envMapIntensity: 1.35 }),
+    rubber: new THREE.MeshStandardMaterial({ color: 0x14181e, roughness: 0.86, metalness: 0.05 }),
+    orange: new THREE.MeshPhysicalMaterial({ color: 0xe05a14, roughness: 0.30, metalness: 0.18, clearcoat: 0.48, clearcoatRoughness: 0.22, envMapIntensity: 1.20 }),
+    yellow: new THREE.MeshPhysicalMaterial({ color: 0xeab11c, roughness: 0.32, metalness: 0.18, clearcoat: 0.45, clearcoatRoughness: 0.24, envMapIntensity: 1.20 }),
+    red: new THREE.MeshPhysicalMaterial({ color: 0xbc2620, roughness: 0.30, metalness: 0.18, clearcoat: 0.48, clearcoatRoughness: 0.22, envMapIntensity: 1.20 }),
     poolWater: new THREE.MeshPhysicalMaterial({
       color: 0x16c8e0, emissive: 0x0a6c88, emissiveIntensity: 0.85,
-      roughness: 0.08, metalness: 0.05, clearcoat: 1.0,
+      roughness: 0.05, metalness: 0.08, clearcoat: 1.0, envMapIntensity: 1.8,
     }),
     cabinWall: new THREE.MeshStandardMaterial({
-      map: cabinStdTex.map, bumpMap: cabinStdTex.bumpMap, bumpScale: 0.025,
-      emissive: new THREE.Color(0xffc86e), emissiveMap: cabinStdTex.emissiveMap, emissiveIntensity: 0.72,
-      roughness: 0.38, metalness: 0.14,
+      map: cabinStdTex.map, bumpMap: cabinStdTex.bumpMap, bumpScale: 0.03,
+      roughnessMap: cabinStdTex.roughnessMap, roughness: 0.95, metalness: 0.18, envMapIntensity: 1.55,
+      emissive: new THREE.Color(0xffc86e), emissiveMap: cabinStdTex.emissiveMap, emissiveIntensity: 0.76,
     }),
     cabinFerry: new THREE.MeshStandardMaterial({
-      map: cabinFerryTex.map, bumpMap: cabinFerryTex.bumpMap, bumpScale: 0.025,
-      emissive: new THREE.Color(0xffcc78), emissiveMap: cabinFerryTex.emissiveMap, emissiveIntensity: 0.95,
-      roughness: 0.32, metalness: 0.16,
+      map: cabinFerryTex.map, bumpMap: cabinFerryTex.bumpMap, bumpScale: 0.03,
+      roughnessMap: cabinFerryTex.roughnessMap, roughness: 0.92, metalness: 0.22, envMapIntensity: 1.75,
+      emissive: new THREE.Color(0xffcc78), emissiveMap: cabinFerryTex.emissiveMap, emissiveIntensity: 0.98,
     }),
     bridgeGlass: new THREE.MeshPhysicalMaterial({
       map: bridgeTex.map,
-      emissive: new THREE.Color(0xffbe5c), emissiveMap: bridgeTex.emissiveMap, emissiveIntensity: 0.65,
-      roughness: 0.04, metalness: 0.36, clearcoat: 1.0, clearcoatRoughness: 0.03,
+      emissive: new THREE.Color(0xffbe5c), emissiveMap: bridgeTex.emissiveMap, emissiveIntensity: 0.68,
+      roughness: 0.02, metalness: 0.44, clearcoat: 1.0, clearcoatRoughness: 0.02, envMapIntensity: 2.35,
     }),
     glowWarm: new THREE.MeshBasicMaterial({ color: 0xffe49c }),
     glowWhite: new THREE.MeshBasicMaterial({ color: 0xffffff }),
@@ -1783,6 +1785,23 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
         buoy.rotation.y = Math.PI * 0.5;
         root.add(buoy);
       }
+      // Twin-post steel mooring bollards (bitts) fore, midships & aft along both gunwales!
+      for (const tBol of [0.16, 0.50, 0.86]) {
+        const bx = side * (hull.halfWidthAt(tBol, 0.96) - 0.36);
+        const bz = hull.zAt(tBol, 0.96);
+        const by = hull.sheerAt(tBol) + 0.10;
+        addMesh(root, UNIT_BOX, mats.darkMetal, [bx, by, bz], [0.28, 0.10, 0.54], [0, 0, 0], false);
+        addMesh(root, UNIT_CYL, mats.darkMetal, [bx, by + 0.18, bz - 0.14], [0.08, 0.32, 0.08], [0, 0, 0], false);
+        addMesh(root, UNIT_CYL, mats.darkMetal, [bx, by + 0.18, bz + 0.14], [0.08, 0.32, 0.08], [0, 0, 0], false);
+      }
+    }
+    // Forecastle anchor windlass & chain drums on bow deck!
+    if (id !== 'cable_layer') {
+      const wZ = hull.zAt(0.11, 0.96);
+      const wY = hull.sheerAt(0.11) + 0.24;
+      addMesh(root, UNIT_CYL, mats.darkMetal, [0, wY + 0.14, wZ], [0.22, Math.min(2.2, B * 0.34), 0.22], [0, 0, Math.PI * 0.5], false);
+      addMesh(root, UNIT_BOX, mats.darkMetal, [-Math.min(0.65, B * 0.11), wY, wZ], [0.30, 0.42, 0.42], [0, 0, 0], false);
+      addMesh(root, UNIT_BOX, mats.darkMetal, [ Math.min(0.65, B * 0.11), wY, wZ], [0.30, 0.42, 0.42], [0, 0, 0], false);
     }
   }
 

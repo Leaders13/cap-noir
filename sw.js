@@ -1,5 +1,5 @@
 // CAP NOIR — Service Worker (Network-First pour recevoir les MAJ 3D AAA instantanément!)
-const CACHE = 'cap-noir-v29';
+const CACHE = 'cap-noir-v30';
 const ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const ASSETS = [
   './js/textures3d.js',
   './js/shipbuilder3d.js',
   './js/harborbuilder3d.js',
+  './js/glbloader.js',
   './js/engine3d.js',
   './js/main.js',
   './vendor/three/three.module.min.js',

@@ -10,9 +10,17 @@ import { EffectComposer } from '../vendor/three/EffectComposer.js';
 import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
-import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=27';
-import { createShip3D } from './shipbuilder3d.js?v=29';
-import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=25';
+import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=30';
+import { createShip3D } from './shipbuilder3d.js?v=30';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=30';
+import {
+  parseGLBArrayBuffer,
+  normalizeExternalShipModel,
+  saveCustomGLB,
+  loadCustomGLB,
+  deleteCustomGLB,
+  getBundledGLBUrl,
+} from './glbloader.js?v=30';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -58,49 +66,49 @@ function getLiveryHex(liveryId) {
 }
 
 // ============================================================================
-// LIGHTING MOOD PRESETS (0 = 🌅 SOIR Lumineux, 1 = ☀️ JOUR Grand Bleu, 2 = 🌙 NUIT!)
+// LIGHTING MOOD PRESETS (0 = 🌅 SOIR Doré, 1 = ☀️ JOUR Atlantique/Méd, 2 = 🌙 NUIT!)
 // ============================================================================
 const MOODS = [
   {
-    // 0: 🌅 SOIR — Luminous Golden Hour Illuminating Ship Hulls & Quays Clearly!
-    sunDir: new THREE.Vector3(-0.70, 0.39, 0.60).normalize(),
-    sunColor: new THREE.Color(0xffd8ae),
-    sunIntensity: 2.85,
-    hemiSky: new THREE.Color(0xaac6e8),
-    hemiGround: new THREE.Color(0x4c5d72),
-    hemiIntensity: 1.55,
-    fogColor: new THREE.Color(0xb29082),
-    fogDensity: 0.00080,
-    skyTop: new THREE.Color(0x1c4882),
-    skyMid: new THREE.Color(0x7c7e9c),
-    skyHoriz: new THREE.Color(0xf0b886),
-    waterDeep: new THREE.Color(0x0c3050),
-    waterShallow: new THREE.Color(0x206e8c),
-    bloomStrength: 0.16,
-    bloomRadius: 0.32,
+    // 0: 🌅 SOIR — Photographic Golden Hour w/ Atmospheric Sea Mist & Rich Contrast!
+    sunDir: new THREE.Vector3(-0.72, 0.34, 0.60).normalize(),
+    sunColor: new THREE.Color(0xffd4a2),
+    sunIntensity: 3.15,
+    hemiSky: new THREE.Color(0x9ab8df),
+    hemiGround: new THREE.Color(0x3a4d62),
+    hemiIntensity: 1.42,
+    fogColor: new THREE.Color(0xd2a58c),
+    fogDensity: 0.00118,
+    skyTop: new THREE.Color(0x133668),
+    skyMid: new THREE.Color(0x6c7596),
+    skyHoriz: new THREE.Color(0xf2ba88),
+    waterDeep: new THREE.Color(0x061f38),
+    waterShallow: new THREE.Color(0x12667e),
+    bloomStrength: 0.14,
+    bloomRadius: 0.30,
     bloomThreshold: 0.94,
-    exposure: 1.12,
+    exposure: 1.08,
     gradeTint: new THREE.Vector3(1.02, 1.00, 0.98),
   },
   {
-    // 1: ☀️ JOUR — Crystal-Clear Mediterranean Grand Bleu Daylight!
-    sunDir: new THREE.Vector3(-0.52, 0.66, 0.54).normalize(),
-    sunColor: new THREE.Color(0xfffaf0),
-    sunIntensity: 3.10,
-    hemiSky: new THREE.Color(0xb4dcff),
-    hemiGround: new THREE.Color(0x347696),
-    hemiIntensity: 1.60,
-    fogColor: new THREE.Color(0xbce0f6),
-    fogDensity: 0.00056,
-    skyTop: new THREE.Color(0x1668c0),
-    skyMid: new THREE.Color(0x58acee),
-    skyHoriz: new THREE.Color(0xd2eefc),
-    waterDeep: new THREE.Color(0x094270),
-    waterShallow: new THREE.Color(0x1298b8),
-    bloomStrength: 0.08,
-    bloomRadius: 0.25,
-    bloomThreshold: 0.99,
-    exposure: 1.08,
+    // 1: ☀️ JOUR — Photographic Crystal-Clear Oceanic Daylight w/ Deep Pelagic Blue & Haze!
+    sunDir: new THREE.Vector3(-0.56, 0.64, 0.52).normalize(),
+    sunColor: new THREE.Color(0xfff9ee),
+    sunIntensity: 3.35,
+    hemiSky: new THREE.Color(0xaed8fc),
+    hemiGround: new THREE.Color(0x286280),
+    hemiIntensity: 1.45,
+    fogColor: new THREE.Color(0xc2e2f6),
+    fogDensity: 0.00088,
+    skyTop: new THREE.Color(0x1256a8),
+    skyMid: new THREE.Color(0x52a0e6),
+    skyHoriz: new THREE.Color(0xcfe9fa),
+    waterDeep: new THREE.Color(0x05284c),
+    waterShallow: new THREE.Color(0x0c7f98),
+    bloomStrength: 0.06,
+    bloomRadius: 0.24,
+    bloomThreshold: 1.02,
+    exposure: 1.06,
     gradeTint: new THREE.Vector3(1.00, 1.01, 1.02),
   },
   {
@@ -374,40 +382,60 @@ class MaritimeEngine3D {
                      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
         }
         float fbm(vec2 p) {
+          mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
           float v = 0.0, a = 0.52;
-          for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.04; a *= 0.5; }
+          for (int i = 0; i < 5; i++) { v += a * noise(p); p = rot * p * 2.06 + vec2(13.7, -9.2); a *= 0.5; }
           return v;
         }
 
         void main() {
           vec3 d = normalize(vDir);
           float h = clamp(d.y, 0.0, 1.0);
-          // Smooth Rayleigh sky gradient with ZERO sharp horizon seam!
-          vec3 col = mix(uHorizCol, uMidCol, pow(h, 0.42));
-          col = mix(col, uTopCol, pow(h, 1.05));
+          // Physical Rayleigh sky gradient with warm/cool atmospheric horizon haze belt
+          vec3 col = mix(uHorizCol, uMidCol, pow(h, 0.36));
+          col = mix(col, uTopCol, pow(h, 0.96));
 
-          // Sun / Moon Disk & Atmospheric Mie Halo
-          float sDot = max(dot(d, normalize(uSunDir)), 0.0);
-          float mieHalo = pow(sDot, 8.0) * (0.48 - 0.30 * uNightFactor);
-          float sunGlow = pow(sDot, 64.0) * (0.95 - 0.45 * uNightFactor);
-          float sunDisk = smoothstep(0.9986, 0.9994, sDot) * (2.2 - 1.0 * uNightFactor);
+          // Sun / Moon Disk & Atmospheric Mie Forward-Scattering Halo
+          vec3 sunN = normalize(uSunDir);
+          float sDot = max(dot(d, sunN), 0.0);
+          float mieHalo = pow(sDot, 5.0) * (0.42 - 0.28 * uNightFactor) * (1.0 - h * 0.45);
+          float sunGlow = pow(sDot, 56.0) * (0.95 - 0.48 * uNightFactor);
+          float sunDisk = smoothstep(0.9985, 0.9994, sDot) * (2.6 - 1.3 * uNightFactor);
           col += uSunCol * (mieHalo + sunGlow + sunDisk);
 
-          // Soft Layered Volumetric Clouds drifting overhead
-          if (d.y > 0.015) {
-            vec2 cUv = d.xz / (d.y + 0.22) * 1.15 + vec2(uTime * 0.008, uTime * 0.004);
-            float n = fbm(cUv * 1.4);
-            float cMask = smoothstep(0.42, 0.78, n) * smoothstep(0.015, 0.22, d.y);
-            vec3 cloudLit = mix(uMidCol * 0.78, uSunCol * 1.15, 0.35 + 0.65 * pow(sDot, 2.5));
-            cloudLit = mix(cloudLit, vec3(0.09, 0.14, 0.20), uNightFactor * 0.85);
-            col = mix(col, cloudLit, cMask * 0.62);
+          // Dual-Layer Photorealistic Clouds: High Wispy Cirrus + Volumetric Self-Shadowed Cumulus!
+          if (d.y > 0.012) {
+            float invH = 1.0 / (d.y + 0.19);
+            // 1) High wispy cirrus veil
+            vec2 cirUv = d.xz * invH * 0.72 + vec2(uTime * 0.004, -uTime * 0.002);
+            float cir = smoothstep(0.54, 0.82, fbm(cirUv * 2.1 + vec2(fbm(cirUv), 0.0)));
+            vec3 cirCol = mix(uMidCol * 1.15, uSunCol * 1.12, 0.45 + 0.55 * pow(sDot, 2.0));
+            cirCol = mix(cirCol, vec3(0.08, 0.13, 0.20), uNightFactor * 0.88);
+            col = mix(col, cirCol, cir * 0.26 * smoothstep(0.015, 0.22, d.y));
+
+            // 2) Lower volumetric marine cumulus banks with directional solar self-shadowing!
+            vec2 cUv = d.xz * invH * 1.05 + vec2(uTime * 0.0085, uTime * 0.0042);
+            float dens = fbm(cUv * 1.35);
+            float densTowardSun = fbm(cUv * 1.35 + normalize(sunN.xz + vec2(0.001)) * 0.14);
+            float cMask = smoothstep(0.46, 0.78, dens) * smoothstep(0.015, 0.18, d.y);
+            float sunLit = clamp((dens - densTowardSun) * 2.8 + 0.58, 0.0, 1.0);
+            float silverLining = pow(sDot, 6.0) * (1.0 - cMask * 0.55) * 0.55;
+            vec3 cloudDark = mix(uMidCol * 0.62, uHorizCol * 0.68, 0.35);
+            vec3 cloudBright = mix(vec3(0.98, 0.99, 1.0), uSunCol * 1.18, 0.55);
+            vec3 cloudCol = mix(cloudDark, cloudBright, sunLit) + uSunCol * silverLining;
+            cloudCol = mix(cloudCol, vec3(0.07, 0.12, 0.19), uNightFactor * 0.88);
+            col = mix(col, cloudCol, cMask * 0.76);
           }
 
-          // Subtle stars on clear upper night sky
+          // Soft Marine Horizon Atmospheric Mist Belt (seamless sea-to-sky transition!)
+          float mistBelt = pow(1.0 - h, 9.0);
+          col = mix(col, uHorizCol * (1.0 - uNightFactor * 0.25), mistBelt * 0.52);
+
+          // Crisp stars on clear upper night sky
           if (uNightFactor > 0.5 && d.y > 0.15) {
-            vec2 sUv = floor(d.xz / (d.y + 0.05) * 160.0);
-            float st = step(0.9965, hash(sUv)) * smoothstep(0.15, 0.55, d.y);
-            col += vec3(0.75, 0.88, 1.0) * st * 0.65;
+            vec2 sUv = floor(d.xz / (d.y + 0.05) * 165.0);
+            float st = step(0.9962, hash(sUv)) * smoothstep(0.15, 0.55, d.y);
+            col += vec3(0.78, 0.90, 1.0) * st * 0.68;
           }
 
           // Storm lightning flash in night mode
@@ -545,64 +573,101 @@ class MaritimeEngine3D {
         varying float vCrest;
         varying float vCalm;
 
-        // Smooth organic non-orthogonal capillary water ripples (ZERO grid artifacts even from overhead!)
+        // 5-Octave Trochoidal Capillary Water Ripple Solver (crisp sunlit micro-facets, zero grid artifacts!)
         float waveNoise(vec2 p) {
           float a = sin(dot(p, vec2(0.84, 0.54))) * cos(dot(p, vec2(-0.48, 0.88)));
-          float b = 0.52 * sin(dot(p, vec2(1.42, -1.16)) + a * 0.7);
-          float c = 0.26 * cos(dot(p, vec2(-2.15, -1.63)) - b * 0.8);
+          float b = 0.54 * sin(dot(p, vec2(1.42, -1.16)) + a * 0.72);
+          float c = 0.28 * cos(dot(p, vec2(-2.15, -1.63)) - b * 0.82);
           return a + b + c;
         }
 
-        vec3 calcMicroNormal(vec2 p, float distFade, float gustBoost) {
-          vec2 p1 = p * 0.42 + vec2(uTime * 0.58, -uTime * 0.36);
-          vec2 p2 = p * 0.88 + vec2(-uTime * 0.72, uTime * 0.52);
-          vec2 p3 = p * 1.75 + vec2(uTime * 0.95, uTime * 0.68);
-          float e = 0.08;
-          float h0 = waveNoise(p1) * 0.55 + waveNoise(p2) * 0.30 + waveNoise(p3) * 0.14;
-          float hx = waveNoise(p1 + vec2(e, 0.0)) * 0.55 + waveNoise(p2 + vec2(e, 0.0)) * 0.30 + waveNoise(p3 + vec2(e, 0.0)) * 0.14;
-          float hz = waveNoise(p1 + vec2(0.0, e)) * 0.55 + waveNoise(p2 + vec2(0.0, e)) * 0.30 + waveNoise(p3 + vec2(0.0, e)) * 0.14;
-          float strength = (0.14 + gustBoost * 0.08) * distFade;
+        float microHeight(vec2 p, float detailFade) {
+          vec2 p1 = p * 0.44 + vec2(uTime * 0.62, -uTime * 0.38);
+          vec2 p2 = p * 1.06 + vec2(-uTime * 0.78, uTime * 0.56);
+          vec2 p3 = p * 2.38 + vec2(uTime * 1.08, uTime * 0.74);
+          float h = waveNoise(p1) * 0.48 + waveNoise(p2) * 0.28 + waveNoise(p3) * 0.16;
+          if (detailFade > 0.02) {
+            vec2 p4 = p * 5.20 + vec2(-uTime * 1.45, -uTime * 1.12);
+            vec2 p5 = p * 10.60 + vec2(uTime * 1.95, -uTime * 1.65);
+            h += (waveNoise(p4) * 0.085 + waveNoise(p5) * 0.042) * detailFade;
+          }
+          return h;
+        }
+
+        vec3 calcMicroNormal(vec2 p, float distFade, float detailFade, float gustBoost) {
+          float e = 0.065;
+          float h0 = microHeight(p, detailFade);
+          float hx = microHeight(p + vec2(e, 0.0), detailFade);
+          float hz = microHeight(p + vec2(0.0, e), detailFade);
+          float strength = (0.28 + gustBoost * 0.14) * distFade;
           return normalize(vec3((h0 - hx) * strength / e, 1.0, (h0 - hz) * strength / e));
         }
 
         void main() {
           vec3 V = normalize(cameraPosition - vWorldPos);
           float dist = length(cameraPosition - vWorldPos);
-          float distFade = clamp(1.0 - dist / 240.0, 0.12, 1.0);
+          float distFade = clamp(1.0 - dist / 260.0, 0.14, 1.0);
+          float detailFade = clamp(1.0 - dist / 95.0, 0.0, 1.0);
           // Visible moving wind gust patches ("risées") drifting across the water in real wind direction!
           vec2 gustUv = vWorldPos.xz * 0.042 - uWindDir * (uTime * (0.28 + uWindStrength * 0.45));
           float gustPatch = smoothstep(0.15, 0.92, waveNoise(gustUv)) * uWindStrength;
-          vec3 microN = calcMicroNormal(vWorldPos.xz, distFade, gustPatch);
+          vec3 microN = calcMicroNormal(vWorldPos.xz, distFade, detailFade, gustPatch);
           vec3 N = normalize(vec3(
-            vWaveNormal.x + microN.x * 0.85,
+            vWaveNormal.x + microN.x * 0.92,
             vWaveNormal.y,
-            vWaveNormal.z + microN.z * 0.85
+            vWaveNormal.z + microN.z * 0.92
           ));
 
-          // Physically-inspired Schlick Fresnel (grazing angles reflect mirror sky!)
+          // Physically-inspired Schlick Fresnel (grazing angles reflect mirror sky + clouds!)
           float NdotV = max(dot(N, V), 0.001);
-          float fresnel = 0.05 + 0.95 * pow(1.0 - NdotV, 4.0);
+          float fresnel = 0.04 + 0.96 * pow(1.0 - NdotV, 4.4);
 
-          // Reflected Sky Color
+          // Reflected Sky Color w/ Subtle Reflected Cloud Modulation!
           vec3 R = reflect(-V, N);
           float rY = clamp(R.y, 0.0, 1.0);
-          vec3 skyRefl = mix(uSkyHoriz, uSkyTop, pow(rY, 0.52));
+          vec3 skyRefl = mix(uSkyHoriz, uSkyTop, pow(rY, 0.48));
+          float rCloud = smoothstep(0.35, 0.85, waveNoise(R.xz / (rY + 0.25) * 1.6 + vec2(uTime * 0.015, 0.0)));
+          skyRefl = mix(skyRefl, mix(uSkyHoriz, uSunCol, 0.35), rCloud * 0.24 * (1.0 - rY * 0.5));
 
-          // Deep Ocean Body Color + Subsurface Turquoise Wave-Crest Scattering!
+          // Deep Pelagic Ocean Color + Rich Subsurface Emerald/Turquoise Crest Scattering!
           vec3 L = normalize(uSunDir);
-          float sss = pow(max(dot(V, -L + N * 0.65), 0.0), 3.0) * (0.38 + 0.68 * vCrest);
-          vec3 waterBody = mix(uWaterDeep, uWaterShallow, clamp(vCrest * 0.58 + 0.22, 0.0, 1.0));
-          waterBody += uWaterShallow * sss * 0.82;
-          // Subtle darker roughened sheen in wind-gust patches
+          float sss = pow(max(dot(V, -L + N * 0.72), 0.0), 3.2) * (0.34 + 0.82 * vCrest);
+          float sunFacing = clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0);
+          vec3 waterBody = mix(uWaterDeep, uWaterShallow, clamp(vCrest * 0.52 + sunFacing * 0.24, 0.0, 1.0));
+          waterBody += vec3(0.06, 0.48, 0.56) * sss * (0.65 + 0.35 * max(L.y, 0.1));
           waterBody *= (1.0 - gustPatch * 0.16);
 
-          vec3 col = mix(waterBody, skyRefl, clamp(fresnel * (0.94 - gustPatch * 0.14), 0.07, 0.94));
+          vec3 col = mix(waterBody, skyRefl, clamp(fresnel * (0.94 - gustPatch * 0.12), 0.06, 0.94));
 
-          // Crisp GGX-like Sun / Moon Shimmering Liquid Path!
+          // Vessel Local Coordinates (used for Waterline Reflection, Contact AO, Wake & Thruster Wash!)
+          vec2 rel = vWorldPos.xz - uBoatPos.xz;
+          vec2 fwd = normalize(uBoatForward);
+          vec2 right = vec2(-fwd.y, fwd.x);
+          float along = dot(rel, fwd); // + forward, - aft
+          float side = dot(rel, right);
+          float halfL = uBoatSize.x * 0.5;
+          float halfB = uBoatSize.y * 0.5;
+
+          // REAL-TIME SHIP WATERLINE CONTACT AO & ELONGATED HULL WATER REFLECTION!
+          float hullFoot = length(vec2(side / max(halfB * 1.42, 1.2), along / max(halfL * 1.06, 1.2)));
+          float hullAO = smoothstep(0.84, 1.38, hullFoot);
+          // Cast directional reflection/shadow silhouette along water surface away from sun & toward viewer!
+          vec2 reflShift = -normalize(L.xz + vec2(0.001)) * (halfB * 0.75) + normalize(V.xz + vec2(0.001)) * (halfB * 0.42);
+          vec2 relR = rel - reflShift;
+          float rAlong = dot(relR, fwd);
+          float rSide = dot(relR, right);
+          float reflFoot = length(vec2(rSide / max(halfB * 1.85, 1.5), rAlong / max(halfL * 1.04, 1.5)));
+          float reflRipple = 0.75 + 0.25 * waveNoise(vWorldPos.xz * 2.6 + vec2(uTime * 1.4, -uTime * 1.1));
+          float hullReflDark = smoothstep(1.32, 0.72, reflFoot) * 0.46 * reflRipple;
+          col *= mix(0.42, 1.0, hullAO) * (1.0 - hullReflDark);
+
+          // Crisp Dual-Lobe GGX Diamond Sun / Moon Shimmering Glitter Path!
           vec3 H = normalize(L + V);
-          float specTight = pow(max(dot(N, H), 0.0), 320.0) * 1.60;
-          float specBroad = pow(max(dot(N, H), 0.0), 44.0) * 0.26;
-          col += uSunCol * min(specTight + specBroad, 1.35);
+          float NdotH = max(dot(N, H), 0.0);
+          float specDiamond = pow(NdotH, 680.0) * 3.10;
+          float specLiquid  = pow(NdotH, 92.0) * 0.40;
+          float specWide    = pow(NdotH, 18.0) * 0.08;
+          col += uSunCol * min(specDiamond + specLiquid + specWide, 2.25) * mix(0.28, 1.0, hullAO);
 
           // DYNAMIC MULTI-LIGHT SHIMMERING STREAKS ON WAVES (Buoys, Lighthouse, Ship Deck Floodlights!)
           vec3 lightAccum = vec3(0.0);
@@ -613,49 +678,43 @@ class MaritimeEngine3D {
               float dL = length(toL);
               vec3 ld = toL / max(dL, 0.5);
               vec3 hL = normalize(ld + V);
-              float glint = pow(max(dot(N, hL), 0.0), 96.0) * 1.35 + pow(max(dot(N, hL), 0.0), 18.0) * 0.08;
+              float glint = pow(max(dot(N, hL), 0.0), 120.0) * 1.55 + pow(max(dot(N, hL), 0.0), 20.0) * 0.09;
               float att = inten / (1.0 + dL * dL * 0.012);
-              lightAccum += uLightCol[i] * min(glint * att, 0.95);
+              lightAccum += uLightCol[i] * min(glint * att, 0.98);
             }
           }
-          col += min(lightAccum, vec3(1.15));
+          col += min(lightAccum, vec3(1.20));
 
-          // REALISTIC BOW MOUSTACHE FOAM, KELVIN V-WAKE & SIDE THRUSTER WASH BOIL!
-          vec2 rel = vWorldPos.xz - uBoatPos.xz;
-          vec2 fwd = normalize(uBoatForward);
-          vec2 right = vec2(-fwd.y, fwd.x);
-          float along = dot(rel, fwd); // + forward, - aft
-          float side = dot(rel, right);
-          float halfL = uBoatSize.x * 0.5;
-          float halfB = uBoatSize.y * 0.5;
-
+          // LACY CELLULAR BOW MOUSTACHE FOAM, KELVIN V-WAKE & SIDE THRUSTER WASH BOIL!
           float foam = 0.0;
+          float foamCellA = waveNoise(vWorldPos.xz * 1.45 + vec2(uTime * 1.5, -uTime * 1.1));
+          float foamCellB = waveNoise(vWorldPos.xz * 4.20 + vec2(-uTime * 2.1, uTime * 1.7));
+          float lacyFoam = smoothstep(-0.22, 0.88, foamCellA * 0.62 + foamCellB * 0.42);
+
           // 1) Hull waterline splash collar
-          float hullDist = length(vec2(side / max(halfB * 1.08, 1.0), along / max(halfL * 1.04, 1.0)));
-          float hullRing = smoothstep(1.26, 1.02, hullDist) * smoothstep(0.72, 0.96, hullDist);
-          float rippleTex = 0.55 + 0.45 * waveNoise(vWorldPos.xz * 1.2 + vec2(uTime * 1.5, -uTime * 1.1));
-          foam += hullRing * (0.30 + 0.36 * clamp(uBoatSpeed * 0.25, 0.0, 1.0)) * rippleTex;
+          float hullDist = length(vec2(side / max(halfB * 1.06, 1.0), along / max(halfL * 1.04, 1.0)));
+          float hullRing = smoothstep(1.24, 1.01, hullDist) * smoothstep(0.74, 0.96, hullDist);
+          foam += hullRing * (0.28 + 0.42 * clamp(uBoatSpeed * 0.25, 0.0, 1.0)) * (0.35 + 0.65 * lacyFoam);
 
           // 1b) Dynamic White Bow-Wave Moustache Foam peeling off the stem at speed!
           if (uBoatSpeed > 0.35 && along < halfL * 1.15 && along > -halfL * 0.45) {
             float bowBack = max(0.0, halfL * 1.06 - along);
-            float bowArm = halfB * 0.16 + bowBack * 0.38;
-            float bowBand = smoothstep(halfB * 0.34 + bowBack * 0.09, 0.0, abs(abs(side) - bowArm));
-            float bowFade = smoothstep(halfL * 1.45, 0.0, bowBack) * smoothstep(-0.2, 0.6, bowBack);
-            float bowNoise = 0.50 + 0.50 * waveNoise(vec2(side * 1.4, bowBack * 1.1 - uTime * 4.5));
-            foam += bowBand * bowFade * clamp(uBoatSpeed * 0.36, 0.0, 1.0) * bowNoise * 0.85;
+            float bowArm = halfB * 0.14 + bowBack * 0.38;
+            float bowBand = smoothstep(halfB * 0.32 + bowBack * 0.09, 0.0, abs(abs(side) - bowArm));
+            float bowFade = smoothstep(halfL * 1.48, 0.0, bowBack) * smoothstep(-0.2, 0.55, bowBack);
+            float bowNoise = smoothstep(-0.15, 0.95, waveNoise(vec2(side * 1.6, bowBack * 1.2 - uTime * 4.8)) * 0.65 + foamCellB * 0.40);
+            foam += bowBand * bowFade * clamp(uBoatSpeed * 0.36, 0.0, 1.0) * (0.32 + 0.68 * bowNoise) * 0.92;
           }
 
           // 1c) Sideways Churning White-Turquoise Bow & Stern Thruster Wash Boil Jets!
           if (abs(uThrusters.x) > 0.05) {
-            // Bow thruster pushes bow right (+1) -> water jet blasts LEFT (-side) and vice versa
             float jetDir = -sign(uThrusters.x);
             float jDist = side * jetDir - halfB * 0.72;
             float jAlong = abs(along - halfL * 0.64);
             if (jDist > -0.5 && jDist < 12.0 && jAlong < 4.5) {
               float plume = smoothstep(11.5, 0.0, jDist) * smoothstep(1.3 + jDist * 0.22, 0.0, jAlong);
-              float boil = 0.55 + 0.45 * waveNoise(vec2(jDist * 1.6 - uTime * 7.5, jAlong * 1.8));
-              foam += plume * boil * abs(uThrusters.x) * 0.92;
+              float boil = 0.45 + 0.55 * waveNoise(vec2(jDist * 1.8 - uTime * 7.8, jAlong * 2.0));
+              foam += plume * boil * abs(uThrusters.x) * 0.94;
             }
           }
           if (abs(uThrusters.y) > 0.05) {
@@ -664,35 +723,39 @@ class MaritimeEngine3D {
             float jAlong = abs(along + halfL * 0.66);
             if (jDist > -0.5 && jDist < 12.0 && jAlong < 4.5) {
               float plume = smoothstep(11.5, 0.0, jDist) * smoothstep(1.3 + jDist * 0.22, 0.0, jAlong);
-              float boil = 0.55 + 0.45 * waveNoise(vec2(jDist * 1.6 - uTime * 7.5, jAlong * 1.8));
-              foam += plume * boil * abs(uThrusters.y) * 0.92;
+              float boil = 0.45 + 0.55 * waveNoise(vec2(jDist * 1.8 - uTime * 7.8, jAlong * 2.0));
+              foam += plume * boil * abs(uThrusters.y) * 0.94;
             }
           }
 
-          // 2) Churning White Propeller Wash & Kelvin V-Wake trailing astern!
+          // 2) Churning White-Turquoise Propeller Wash & Kelvin V-Wake trailing astern!
           if (along < -halfL * 0.65 && uBoatSpeed > 0.25) {
             float aftDist = -(along + halfL * 0.65);
-            float wakeLen = clamp(uBoatSpeed * 9.5 + halfL * 1.2, 8.0, 85.0);
+            float wakeLen = clamp(uBoatSpeed * 10.5 + halfL * 1.3, 9.0, 92.0);
             float fadeAft = smoothstep(wakeLen, 0.0, aftDist);
-            float propW = halfB * 0.52 + aftDist * 0.11;
-            float propRibbon = smoothstep(propW, propW * 0.12, abs(side)) * fadeAft;
+            float propW = halfB * 0.50 + aftDist * 0.11;
+            float propRibbon = smoothstep(propW, propW * 0.10, abs(side)) * fadeAft;
             float vArmX = halfB * 0.85 + aftDist * 0.34;
-            float vArms = smoothstep(halfB * 0.45 + aftDist * 0.08, 0.0, abs(abs(side) - vArmX)) * fadeAft;
-            float fNoise = smoothstep(-0.3, 0.95, waveNoise(vec2(side * 0.85, aftDist * 0.65 - uTime * 3.8)));
-            foam += (propRibbon * 0.72 + vArms * 0.58) * clamp(uBoatSpeed * 0.32, 0.0, 1.0) * (0.45 + 0.55 * fNoise);
+            float vArms = smoothstep(halfB * 0.42 + aftDist * 0.08, 0.0, abs(abs(side) - vArmX)) * fadeAft;
+            float fNoise = smoothstep(-0.22, 0.92, waveNoise(vec2(side * 1.0, aftDist * 0.75 - uTime * 4.0)) * 0.65 + foamCellB * 0.42);
+            // Aerated turquoise wake water beneath the white foam crest!
+            col = mix(col, mix(uWaterShallow, vec3(0.32, 0.82, 0.88), 0.55), propRibbon * clamp(uBoatSpeed * 0.24, 0.0, 0.55) * 0.55);
+            foam += (propRibbon * 0.78 + vArms * 0.62) * clamp(uBoatSpeed * 0.34, 0.0, 1.0) * (0.35 + 0.65 * fNoise);
           }
 
-          // 3) Subtle Open-Sea Whitecap Foam on Steep Wave Crests
-          foam += smoothstep(0.66, 0.96, vCrest * vCalm) * 0.30 * rippleTex;
+          // 3) Delicate Open-Sea Whitecap Foam Lace on Steep Wave Crests
+          foam += smoothstep(0.62, 0.95, vCrest * vCalm) * 0.38 * lacyFoam;
 
-          vec3 foamCol = mix(vec3(0.78, 0.90, 0.96), uSunCol * 0.65 + vec3(0.55), 0.42);
-          col = mix(col, foamCol, clamp(foam, 0.0, 0.90));
+          vec3 foamCol = mix(vec3(0.84, 0.93, 0.98), uSunCol * 0.62 + vec3(0.56), 0.44);
+          col = mix(col, foamCol, clamp(foam, 0.0, 0.92));
 
-          // Seamless Exponential Atmospheric Horizon Fog (Matches Sky Dome!)
-          float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 1.75));
-          col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+          // Seamless Exponential Atmospheric Mist + Soft Horizon Sky-Melt (ZERO razor horizon edge!)
+          float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 1.65));
+          float horizMelt = smoothstep(185.0, 620.0, dist);
+          vec3 horizCol = mix(uFogColor, uSkyHoriz, 0.55);
+          col = mix(col, horizCol, clamp(max(fogFactor, horizMelt * 0.92), 0.0, 1.0));
 
-          gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(2.5)), 1.0);
+          gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(2.8)), 1.0);
         }
       `,
     });
@@ -855,15 +918,16 @@ class MaritimeEngine3D {
   // ==========================================================================
   // REBUILD ACTIVE 3D SHIP MODEL (OR LIVE-UPDATE NAME!)
   // ==========================================================================
-  _mountShip(shipClass, liveryId, shipName, flagId = 'fr') {
+  _mountShip(shipClass, liveryId, shipName, flagId = 'fr', forceRebuild = false) {
     const liveryHex = getLiveryHex(liveryId);
     const fl = flagId || 'fr';
     if (
+      !forceRebuild &&
       this.currentShipMesh &&
       this.currentShipMesh.userData.shipClassId === shipClass.id &&
       this.currentShipMesh.userData.liveryHex === liveryHex
     ) {
-      this.currentShipMesh.userData.updateName(shipName);
+      if (this.currentShipMesh.userData.updateName) this.currentShipMesh.userData.updateName(shipName);
       if (this.currentShipMesh.userData.setFlag) this.currentShipMesh.userData.setFlag(fl);
       return;
     }
@@ -874,6 +938,60 @@ class MaritimeEngine3D {
     this.currentShipMesh = createShip3D(shipClass, liveryHex, shipName, { flagId: fl });
     this.currentShipMesh.userData.updateLighting(this.lightingMode);
     this.shipContainer.add(this.currentShipMesh);
+
+    // Check asynchronously for a custom user-imported .glb (IndexedDB) or bundled assets/models/<id>.glb!
+    const token = (this._mountToken = (this._mountToken || 0) + 1);
+    (async () => {
+      try {
+        let buf = await loadCustomGLB(shipClass.id);
+        if (!buf) {
+          const url = await getBundledGLBUrl(shipClass.id);
+          if (url) {
+            const resp = await fetch(url);
+            if (resp.ok) buf = await resp.arrayBuffer();
+          }
+        }
+        if (!buf || token !== this._mountToken) return;
+        const raw = await parseGLBArrayBuffer(buf);
+        if (token !== this._mountToken) return;
+        const extMesh = normalizeExternalShipModel(raw, shipClass);
+        extMesh.userData.shipClassId = shipClass.id;
+        extMesh.userData.liveryHex = liveryHex;
+        if (this.currentShipMesh) {
+          this.shipContainer.remove(this.currentShipMesh);
+          if (this.currentShipMesh.userData.dispose) this.currentShipMesh.userData.dispose();
+        }
+        this.currentShipMesh = extMesh;
+        this.shipContainer.add(this.currentShipMesh);
+        if (this.cb && typeof this.cb.onExternalModelState === 'function') {
+          this.cb.onExternalModelState(shipClass.id, true);
+        }
+      } catch (err) {
+        console.warn('GLB override fallback to built-in 3D:', err);
+      }
+    })();
+  }
+
+  async importCustomGLB(shipClass, arrayBuffer) {
+    // Validate parse first so corrupted files never get stored
+    await parseGLBArrayBuffer(arrayBuffer.slice(0));
+    await saveCustomGLB(shipClass.id, arrayBuffer);
+    this._mountShip(shipClass, this.showroomLiveryId, this.showroomShipName, this.showroomFlagId, true);
+    return true;
+  }
+
+  async resetCustomGLB(shipClass) {
+    await deleteCustomGLB(shipClass.id);
+    this._mountShip(shipClass, this.showroomLiveryId, this.showroomShipName, this.showroomFlagId, true);
+    if (this.cb && typeof this.cb.onExternalModelState === 'function') {
+      this.cb.onExternalModelState(shipClass.id, false);
+    }
+    return true;
+  }
+
+  async hasCustomGLB(classId) {
+    const buf = await loadCustomGLB(classId);
+    return !!buf;
   }
 
   // ==========================================================================
