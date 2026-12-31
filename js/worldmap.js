@@ -348,8 +348,8 @@ window.CAP_WORLDMAP = (() => {
       if (layer === 'satellite') {
         img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${wx}`;
       } else {
-        const sub = ['a', 'b', 'c', 'd'][(wx + y) & 3];
-        img.src = `https://${sub}.basemaps.cartocdn.com/dark_all/${z}/${wx}/${y}.png`;
+        // Real Ocean Bathymetry & Marine Chart (Esri World Ocean Base — 100% free, zero API key watermark!)
+        img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/${z}/${y}/${wx}`;
       }
       return entry;
     }
@@ -361,7 +361,7 @@ window.CAP_WORLDMAP = (() => {
       const tilePx = wp / n;
 
       // Deep ocean base color while tiles stream in
-      ctx.fillStyle = this.layer === 'satellite' ? '#081b2c' : '#091521';
+      ctx.fillStyle = this.layer === 'satellite' ? '#081b2c' : '#0b2238';
       ctx.fillRect(0, 0, W, H);
 
       const [ax, ay] = this._anchor(W, H);
@@ -396,11 +396,9 @@ window.CAP_WORLDMAP = (() => {
         }
       }
 
-      // Subtle maritime contrast veil over Satellite Earth so ships & sea lanes stay razor-sharp!
-      if (this.layer === 'satellite') {
-        ctx.fillStyle = 'rgba(4, 15, 26, 0.24)';
-        ctx.fillRect(0, 0, W, H);
-      }
+      // Subtle maritime contrast veil so ships, sea lanes & port labels stay razor-sharp!
+      ctx.fillStyle = this.layer === 'satellite' ? 'rgba(4, 15, 26, 0.24)' : 'rgba(5, 20, 36, 0.34)';
+      ctx.fillRect(0, 0, W, H);
     }
 
     _bindInteractions() {
