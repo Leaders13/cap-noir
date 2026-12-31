@@ -204,6 +204,75 @@ window.CAP_WORLDMAP = (() => {
       ctx.fillRect(-hL * 0.62, -B * 0.05, L * 0.64, B * 0.10);
       ctx.fillStyle = '#f8fafc';
       ctx.fillRect(-hL * 0.88, -hB * 0.94, L * 0.16, B * 0.94);
+    } else if (classId === 'fast_ferry') {
+      // Sleek high-speed hydrojet ferry with racing red stripe & dark panoramic bridge!
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-hL * 0.82, -hB * 0.72, L * 0.74, B * 0.72);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-hL * 0.74, -hB * 0.16, L * 0.62, B * 0.16);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(hL * 0.22, -hB * 0.62, L * 0.12, B * 0.62);
+    } else if (classId === 'icebreaker') {
+      // Polar red/orange icebreaker with white bridge, dark nuclear stacks & aft yellow H helipad!
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-hL * 0.26, -hB * 0.76, L * 0.42, B * 0.76);
+      ctx.fillStyle = '#ea580c';
+      ctx.fillRect(-hL * 0.18, -hB * 0.42, L * 0.12, B * 0.20);
+      ctx.fillRect(-hL * 0.18,  hB * 0.22, L * 0.12, B * 0.20);
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath(); ctx.arc(-hL * 0.66, 0, B * 0.34, 0, PI * 2); ctx.fill();
+      ctx.strokeStyle = '#facc15'; ctx.lineWidth = Math.max(1, L * 0.03);
+      ctx.beginPath(); ctx.arc(-hL * 0.66, 0, B * 0.26, 0, PI * 2); ctx.stroke();
+    } else if (classId === 'cable_layer') {
+      // Orange offshore cable layer with forward helipad, giant yellow cable carousel & aft A-Frame!
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(hL * 0.18, -hB * 0.72, L * 0.26, B * 0.72);
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath(); ctx.arc(-hL * 0.16, 0, B * 0.34, 0, PI * 2); ctx.fill();
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath(); ctx.arc(-hL * 0.16, 0, B * 0.22, 0, PI * 2); ctx.fill();
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(-hL * 0.88, -hB * 0.66, L * 0.10, B * 0.66);
+    } else if (classId === 'cruise') {
+      // Massive white multi-deck cruise ship with twin glowing cyan pools & twin funnels!
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-hL * 0.88, -hB * 0.86, L * 0.82, B * 0.86);
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(hL * 0.02, -hB * 0.38, L * 0.16, B * 0.38);
+      ctx.fillRect(-hL * 0.42, -hB * 0.34, L * 0.14, B * 0.34);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-hL * 0.16, -hB * 0.26, L * 0.12, B * 0.26);
+      ctx.fillRect(-hL * 0.62, -hB * 0.26, L * 0.12, B * 0.26);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(hL * 0.48, -hB * 0.82, L * 0.08, B * 0.82);
+    } else if (classId === 'superyacht') {
+      // Sleek pearl-white & gold mega-yacht with forward helipad & turquoise infinity pool!
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-hL * 0.68, -hB * 0.68, L * 0.56, B * 0.68);
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(-hL * 0.62, -hB * 0.72, L * 0.46, B * 0.06);
+      ctx.fillRect(-hL * 0.62,  hB * 0.66, L * 0.46, B * 0.06);
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(-hL * 0.88, -hB * 0.42, L * 0.16, B * 0.42);
+      ctx.strokeStyle = '#facc15'; ctx.lineWidth = Math.max(1, L * 0.03);
+      ctx.beginPath(); ctx.arc(hL * 0.56, 0, B * 0.24, 0, PI * 2); ctx.stroke();
+    } else if (classId === 'flagship_lng') {
+      // Colossal 400m ULCS LNG Container Flagship with twin islands & cyan GNL bunker!
+      const cols = ['#0b2559', '#dc2626', '#0ea5e9', '#eab308', '#e2e8f0'];
+      const bays = 8;
+      const startX = hL * 0.70, bayLen = (L * 0.76) / bays;
+      for (let i = 0; i < bays; i++) {
+        if (i === 2 || i === 6) continue;
+        const bx = startX - (i + 1) * bayLen;
+        for (let r = -1; r <= 1; r++) {
+          ctx.fillStyle = cols[(i * 2 + r + 5) % cols.length];
+          ctx.fillRect(bx + 0.5, r * (B * 0.28) - B * 0.12, bayLen - 1.0, B * 0.24);
+        }
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(startX - 3 * bayLen, -hB * 0.98, bayLen * 0.85, B * 0.98);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(startX - 7 * bayLen, -hB * 0.56, bayLen * 0.85, B * 0.56);
     }
 
     ctx.restore();

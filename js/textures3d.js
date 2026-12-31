@@ -1306,6 +1306,82 @@ export function getFlagTexture(flagId = 'fr') {
     ctx.beginPath();
     ctx.arc(W * 0.5, 96, 26, 0.25, Math.PI - 0.25);
     ctx.stroke();
+  } else if (flagId === 'lic_cmacgm') {
+    ctx.fillStyle = '#0b2559';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#e11d48';
+    ctx.fillRect(0, H - 26, W, 16);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 44px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('CMA CGM', W * 0.5, H * 0.44);
+  } else if (flagId === 'lic_corsicalinea') {
+    ctx.fillStyle = '#c81e2b';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, H * 0.68, W, 18);
+    ctx.font = '900 34px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('CORSICA', W * 0.5, H * 0.36);
+    ctx.font = '800 22px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('LINEA', W * 0.5, H * 0.56);
+  } else if (flagId === 'lic_algerieferries') {
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#059669';
+    ctx.fillRect(0, 0, W, 24);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(0, H - 24, W, 24);
+    ctx.fillStyle = '#065f46';
+    ctx.font = '900 30px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('ALGÉRIE', W * 0.5, H * 0.40);
+    ctx.fillStyle = '#b91c1c';
+    ctx.font = '800 24px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('FERRIES', W * 0.5, H * 0.62);
+  } else if (flagId === 'lic_maersk') {
+    ctx.fillStyle = '#42b0d5';
+    ctx.fillRect(0, 0, W, H);
+    // Iconic 7-pointed white star!
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    for (let i = 0; i < 14; i++) {
+      const r = i % 2 === 0 ? 48 : 19;
+      const a = -Math.PI * 0.5 + (i * Math.PI) / 7;
+      const px = W * 0.5 + Math.cos(a) * r;
+      const py = H * 0.5 + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.fill();
+  } else if (flagId === 'lic_msc') {
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#eab308';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(12, 12, W - 24, H - 24);
+    ctx.fillStyle = '#facc15';
+    ctx.font = '900 66px Georgia, serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('MSC', W * 0.5, H * 0.52);
+  } else if (flagId === 'lic_hapag') {
+    ctx.fillStyle = '#ea580c';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(0, H * 0.72, W, H * 0.28);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 32px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('HAPAG-LLOYD', W * 0.5, H * 0.42);
+  } else if (flagId === 'lic_bourbon') {
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, W, 28);
+    ctx.fillRect(0, H - 28, W, 28);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 38px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('BOURBON', W * 0.5, H * 0.52);
   } else {
     // France Tricolore
     ctx.fillStyle = '#002395';

@@ -10,8 +10,8 @@ import { EffectComposer } from '../vendor/three/EffectComposer.js';
 import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
-import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=23';
-import { createShip3D } from './shipbuilder3d.js?v=23';
+import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=27';
+import { createShip3D } from './shipbuilder3d.js?v=27';
 import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=25';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)

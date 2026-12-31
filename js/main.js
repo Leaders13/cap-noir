@@ -1,7 +1,7 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
-import './engine3d.js?v=25';
+import './engine3d.js?v=27';
 
 (() => {
   'use strict';
@@ -17,6 +17,8 @@ import './engine3d.js?v=25';
   let activeScreen = 'title'; // 'title' | 'hq' | 'sim' | 'showroom'
   let activeTab = company.fleet.length === 0 ? 'shipyard' : 'fleet';
   let activeWorkshopTab = 'auctions'; // 'auctions' | 'shop'
+  let activeStoreTab = 'featured'; // 'featured' | 'ships' | 'companies' | 'gold' | 'boosts'
+  let pendingIapPurchase = null;
   let selectedPortId = company.homePortId || 'marseille';
   let selectedRegion = 'Tous';
   let pendingArrivalShipUid = null;
@@ -26,6 +28,13 @@ import './engine3d.js?v=25';
   let auctionRefreshDelay = 0;
   let titleShowcaseIdx = 6; // Default hero flagship: Grand Ferry / Car-Ferry (EL DJAZAÏR II)
   let gameToastTimer = null;
+
+  const fmtRealPrice = (eur) => `${Number(eur || 0).toFixed(2).replace('.', ',')} €`;
+  const fmtTimerMMSS = (sec) => {
+    const s = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(s / 60);
+    return `${m}:${String(s % 60).padStart(2, '0')}`;
+  };
 
   const REGIONS = ['Tous', 'Méditerranée', 'Europe', 'Amériques', 'Asie', 'Afrique', 'Moyen-Orient', 'Océanie'];
 
@@ -188,12 +197,15 @@ import './engine3d.js?v=25';
 
   function recordVoyageStats(ship, c, net, pilotPaid = 0, isSRank = false) {
     if (ship) {
+      const sc = D.getShipClass(ship.classId);
       ship.totalProfit = (ship.totalProfit || 0) + net;
-      if (c && c.stormWear > 0) {
-        ship.hull = Math.max(20, Math.round((ship.hull ?? 100) - c.stormWear));
+      if (c && c.stormWear > 0 && !sc.stormImmune) {
+        const meteoCut = (company.hqUpgrades && company.hqUpgrades.meteo_sat) ? 0.50 : 1.0;
+        const wear = Math.max(1, Math.round(c.stormWear * meteoCut));
+        ship.hull = Math.max(20, Math.round((ship.hull ?? 100) - wear));
       }
       // Subtle, realistic mechanical wear on engines & thrusters (never punishing!)
-      const engWear = (c && c.stormBonus) ? 4 : (2 + Math.floor(Math.random() * 2));
+      const engWear = (c && c.stormBonus && !sc.stormImmune) ? 4 : (2 + Math.floor(Math.random() * 2));
       const thrWear = 1 + Math.floor(Math.random() * 2);
       ship.engineHealth = Math.max(25, Math.round((ship.engineHealth ?? 100) - engWear));
       ship.thrusterHealth = Math.max(25, Math.round((ship.thrusterHealth ?? 100) - thrWear));
@@ -235,7 +247,7 @@ import './engine3d.js?v=25';
       pilotFee: Math.round(dest.pilotFee * (0.75 + cMeta.baseRate * 0.26)),
       isRegularLine: true,
     };
-    const calc = D.computeContractForShip(rawC, ship);
+    const calc = D.computeContractForShip(rawC, ship, company);
     if (company.cash < calc.fuelCost) return false;
 
     company.cash -= calc.fuelCost;
@@ -340,8 +352,9 @@ import './engine3d.js?v=25';
         const hullSpeed = hull < 85 ? (0.70 + 0.30 * (hull / 85)) : 1.0;
         const engMult = (ship.upgrades && ship.upgrades.engine) ? 1.18 : 1.0;
         const dur = Math.max(6, ship.contract.transitSec || 14);
-        // Real speed factor already embedded in transitSec, apply live hull wear & small speed feel
-        const speedFactor = ship.contract.isScaled ? hullSpeed : ((0.75 + sc.maxKnots / 22) * engMult * hullSpeed);
+        // Real speed factor already embedded in transitSec, apply live hull wear + Turbo ×2 booster!
+        const turboMult = D.isBoosterActive(company, 'turbo2x') ? 2.0 : 1.0;
+        const speedFactor = (ship.contract.isScaled ? hullSpeed : ((0.75 + sc.maxKnots / 22) * engMult * hullSpeed)) * turboMult;
         ship.progress += (scaledDt * speedFactor) / dur;
         if (ship.progress >= 1) {
           ship.progress = 1;
@@ -426,13 +439,13 @@ import './engine3d.js?v=25';
           // Auto-refresh port contracts if this ship has 0 matching offers (ZERO deadlocks!)
           ensurePortContracts(idleShip.portId, idleShip);
           let list = (company.contractsByPort[idleShip.portId] || [])
-            .map((c) => ({ c, calc: D.computeContractForShip(c, idleShip) }))
+            .map((c) => ({ c, calc: D.computeContractForShip(c, idleShip, company) }))
             .filter((x) => x.calc.eligible);
           if (list.length === 0) {
             const isc = D.getShipClass(idleShip.classId);
             company.contractsByPort[idleShip.portId] = D.generateContractsForPort(idleShip.portId, 8, company.marketEvent, isc ? isc.cargos : null);
             list = (company.contractsByPort[idleShip.portId] || [])
-              .map((c) => ({ c, calc: D.computeContractForShip(c, idleShip) }))
+              .map((c) => ({ c, calc: D.computeContractForShip(c, idleShip, company) }))
               .filter((x) => x.calc.eligible);
           }
           if (list.length === 0) continue;
@@ -603,8 +616,10 @@ import './engine3d.js?v=25';
       }
     }
 
-    // 2) Advance 6 Competing AI Shipping Corporations live across 28 ports!
+    // 2) Advance 6 Competing AI Shipping Corporations live across 28 ports + OPA Subsidiary Dividends!
+    const acqSet = new Set(company.acquiredRivals || []);
     for (const rival of (company.rivals || [])) {
+      if (acqSet.has(rival.id)) rival.color = '#fbbf24';
       for (const rs of rival.ships) {
         rs.progress += scaledDt * rs.speed;
         if (rs.progress >= 1) {
@@ -613,10 +628,28 @@ import './engine3d.js?v=25';
           rs.from = prevTo;
           const others = D.PORTS.filter((p) => p.id !== prevTo);
           rs.to = others[Math.floor(Math.random() * others.length)].id;
-          rival.cash += Math.round(3500 + Math.random() * 8500);
-          if (rival.cash > rival.fleetCount * 240000 && rival.fleetCount < 20) {
-            rival.fleetCount += 1;
+          if (!acqSet.has(rival.id)) {
+            rival.cash += Math.round(3500 + Math.random() * 8500);
+            if (rival.cash > rival.fleetCount * 240000 && rival.fleetCount < 20) {
+              rival.fleetCount += 1;
+            }
           }
+        }
+      }
+    }
+    if (acqSet.size > 0) {
+      company.rivalDividendTimer = (company.rivalDividendTimer || 0) + scaledDt;
+      if (company.rivalDividendTimer >= 65) {
+        company.rivalDividendTimer = 0;
+        let divTotal = 0;
+        for (const r of (company.rivals || [])) {
+          if (acqSet.has(r.id)) divTotal += Math.round(12000 + (r.fleetCount || 3) * 4200);
+        }
+        if (divTotal > 0) {
+          company.cash += divTotal;
+          company.totalEarnings += divTotal;
+          if (activeScreen === 'hq') showGameToast(`👑 Dividendes filiales OPA (${acqSet.size}) : +${fmtEuro(divTotal)} !`, 'green');
+          stateChanged = true;
         }
       }
     }
@@ -626,6 +659,7 @@ import './engine3d.js?v=25';
       renderHQTop();
       renderDrawer();
       if ($('workshop-modal') && $('workshop-modal').classList.contains('open')) renderWorkshopModal();
+      if ($('store-modal') && $('store-modal').classList.contains('open')) renderStoreModal();
     }
   }
 
@@ -633,6 +667,7 @@ import './engine3d.js?v=25';
   // 3. HQ RENDERING (Top Bar, Arrival Strip, Fleet / Contracts / Shipyard / Rivals)
   // =========================================================================
   function getRankings() {
+    const acqSet = new Set(company.acquiredRivals || []);
     const entries = [
       {
         isPlayer: true,
@@ -644,6 +679,8 @@ import './engine3d.js?v=25';
       },
       ...(company.rivals || []).map((r) => ({
         isPlayer: false,
+        id: r.id,
+        acquired: acqSet.has(r.id),
         name: r.name,
         specialty: r.specialty,
         color: r.color,
@@ -656,8 +693,15 @@ import './engine3d.js?v=25';
   }
 
   function renderHQTop() {
+    const isVip = D.isVipActive(company);
     $('hq-company-name').textContent = company.companyName || 'MA COMPAGNIE MARITIME';
+    if ($('hq-vip-tag')) $('hq-vip-tag').style.display = isVip ? 'inline-flex' : 'none';
     $('hq-cash').textContent = fmtEuro(company.cash);
+    if ($('hq-gold-val')) $('hq-gold-val').textContent = Math.round(company.goldCoins || 0).toLocaleString('fr-FR');
+    if ($('store-promo-dot')) {
+      const hasStarter = (company.purchasedPacks || []).includes('pack_starter');
+      $('store-promo-dot').textContent = hasStarter ? 'VIP' : '-80%';
+    }
     const ranks = getRankings();
     const myRank = ranks.findIndex((e) => e.isPlayer) + 1;
     $('hq-rank').textContent = `#${myRank} / ${ranks.length}`;
@@ -668,6 +712,36 @@ import './engine3d.js?v=25';
       const claimed = company.claimedGoals || [];
       const readyGoals = D.CAREER_GOALS.filter((g) => !claimed.includes(g.id) && g.check(company)).length;
       empLbl.textContent = readyGoals > 0 ? `Empire 🎁${readyGoals}` : 'Empire';
+    }
+
+    // Live Active Boosters & VIP Strip
+    const bStrip = $('booster-strip');
+    if (bStrip) {
+      const now = Date.now();
+      const chips = [];
+      if (isVip) {
+        const days = Math.max(1, Math.ceil((company.vipPassUntil - now) / 86400000));
+        chips.push(`<span class="booster-chip">👑 PASS VIP (${days}j · +25% Fret)</span>`);
+      }
+      if (D.isBoosterActive(company, 'turbo2x')) {
+        chips.push(`<span class="booster-chip">⚡ TURBO ×2 · ${fmtTimerMMSS((company.activeBoosters.turbo2xUntil - now) / 1000)}</span>`);
+      }
+      if (D.isBoosterActive(company, 'fret2x')) {
+        chips.push(`<span class="booster-chip">💰 FRET ×2 · ${fmtTimerMMSS((company.activeBoosters.fret2xUntil - now) / 1000)}</span>`);
+      }
+      bStrip.innerHTML = chips.join('');
+      bStrip.classList.toggle('show', chips.length > 0);
+    }
+
+    // Live Flash Offer Countdown inside Store Modal if open
+    const ft = $('store-flash-timer');
+    if (ft) {
+      const d = new Date();
+      const secLeft = (23 - d.getHours()) * 3600 + (59 - d.getMinutes()) * 60 + (59 - d.getSeconds());
+      const hh = String(Math.floor(secLeft / 3600)).padStart(2, '0');
+      const mm = String(Math.floor((secLeft % 3600) / 60)).padStart(2, '0');
+      const ss = String(secLeft % 60).padStart(2, '0');
+      ft.textContent = `⏱️ ${hh}:${mm}:${ss}`;
     }
 
     const arrived = company.fleet.find((s) => s.status === 'arrived');
@@ -685,7 +759,7 @@ import './engine3d.js?v=25';
     }
 
     const sailingCount = company.fleet.filter((s) => s.status === 'sailing').length;
-    const rivalCount = (company.rivals || []).length;
+    const rivalCount = (company.rivals || []).filter((r) => !(company.acquiredRivals || []).includes(r.id)).length;
     $('market-pill').textContent = sailingCount > 0
       ? `🌍 ${sailingCount} navire${sailingCount > 1 ? 's' : ''} en transit · 28 ports · ${rivalCount} concurrents`
       : `${company.marketEvent ? company.marketEvent.title : '🌍 28 grands ports mondiaux actifs'}`;
@@ -920,7 +994,12 @@ import './engine3d.js?v=25';
           <div class="card-sub">🧭 ${D.getPort(ship.contract.from).name.split('·')[0]} → <strong>${dest.name}</strong> · +${fmtEuro(ship.contract.reward)}${ship.contract.stormBonus ? ' ⛈️' : ''}</div>
           <div class="prog-bar"><div class="prog-fill" style="width:${pct}%"></div></div>
         `;
-        actionsHtml = `<div class="card-actions"><button class="btn-secondary" data-act="focus" type="button">Suivre sur la carte</button></div>`;
+        actionsHtml = `
+          <div class="card-actions">
+            <button class="btn-secondary" data-act="focus" type="button">Suivre sur la carte</button>
+            <button class="btn-gold-pay" data-act="rush" type="button" style="flex:1.1;padding:7px 8px;font-size:10.5px;">⚡ Arrivée immédiate (40 🪙)</button>
+          </div>
+        `;
       } else if (ship.status === 'arrived' && ship.contract) {
         const dest = D.getPort(ship.contract.to);
         statusBadge = '<span class="badge green">ARRIVÉ !</span>';
@@ -951,6 +1030,26 @@ import './engine3d.js?v=25';
       }
 
       const liv = D.getLivery(ship.liveryId);
+      const unlockedLics = company.unlockedLicenses || [];
+      let companyLivHtml = '';
+      if (unlockedLics.length > 0) {
+        const licOpts = [
+          `<option value="navy" ${!liv.licenseId ? 'selected' : ''}>Peinture standard</option>`,
+          ...unlockedLics.map((lid) => {
+            const lic = D.getCompanyLicense(lid);
+            if (!lic) return '';
+            const val = 'lic_' + lic.id;
+            return `<option value="${val}" ${ship.liveryId === val ? 'selected' : ''}>${lic.flagEmoji} ${lic.name} (+${lic.freightBonusPct}% fret)</option>`;
+          }),
+        ].join('');
+        companyLivHtml = `
+          <div style="display:flex;align-items:center;gap:5px;background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.26);border-radius:9px;padding:3px 6px;">
+            <span style="font-size:10px;font-weight:800;color:#fde68a;white-space:nowrap;">🏢 Livrée :</span>
+            <select data-act="livery-select" style="flex:1;min-width:0;background:#081726;color:#fef3c7;border:1px solid rgba(251,191,36,0.3);border-radius:6px;padding:3px 6px;font-size:10px;font-weight:800;">${licOpts}</select>
+          </div>
+        `;
+      }
+      const licBadge = liv.freightBonusPct ? ` · <span style="color:#6ee7b7;font-weight:800;">🏢 ${liv.name} +${liv.freightBonusPct}%</span>` : '';
       card.innerHTML = `
         <div class="card-row">
           <div style="display:flex;align-items:center;gap:9px;min-width:0;">
@@ -960,7 +1059,7 @@ import './engine3d.js?v=25';
                 <div class="card-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${ship.name}</div>
                 <button class="rename-mini" data-act="rename" type="button" title="Renommer ce navire">✏️</button>
               </div>
-              <div class="card-sub">${sc.name} · ${sc.capacityLabel} · <strong style="color:#ffe399;">×${(sc.capacityMult || 1).toFixed(1)} fret</strong></div>
+              <div class="card-sub">${sc.name} · ${sc.capacityLabel} · <strong style="color:#ffe399;">×${(sc.capacityMult || 1).toFixed(1)} fret</strong>${licBadge}</div>
             </div>
           </div>
           ${statusBadge}
@@ -968,6 +1067,7 @@ import './engine3d.js?v=25';
         ${bodyExtra}
         ${sysBarsHtml}
         ${kitRowHtml}
+        ${companyLivHtml}
         ${lineHtml}
         ${upgradesHtml}
         ${actionsHtml}
@@ -978,6 +1078,31 @@ import './engine3d.js?v=25';
       const bind = (sel, fn) => { const el = card.querySelector(sel); if (el) el.onclick = fn; };
       card.querySelectorAll('[data-kit]').forEach((btn) => {
         btn.onclick = () => applyPortableKitToShip(ship, btn.dataset.kit);
+      });
+      const livSel = card.querySelector('[data-act="livery-select"]');
+      if (livSel) {
+        livSel.onchange = () => {
+          ship.liveryId = livSel.value;
+          if (livSel.value.startsWith('lic_')) ship.flagId = livSel.value;
+          D.saveCompany(company);
+          showGameToast(`🎨 Livrée appliquée sur ${ship.name} !`, 'green');
+          renderDrawer();
+        };
+      }
+      bind('[data-act="rush"]', () => {
+        if ((company.goldCoins || 0) < 40) {
+          showGameToast('🪙 Il faut 40 Crédits Or — Ouverture de la Boutique !', 'blue');
+          openStoreModal('gold');
+          return;
+        }
+        company.goldCoins -= 40;
+        ship.progress = 0.995;
+        Audio.init();
+        Audio.playBell();
+        showGameToast(`⚡ ${ship.name} arrive immédiatement au port (-40 🪙) !`, 'green');
+        D.saveCompany(company);
+        renderHQTop();
+        renderDrawer();
       });
       bind('[data-act="rename"]', () => {
         const next = prompt('Nouveau nom pour ce navire :', ship.name);
@@ -1186,8 +1311,8 @@ import './engine3d.js?v=25';
       const dest = D.getPort(c.to);
       const cm = D.CARGO_TYPES[c.cargoType];
       // Quote using the selected idle ship (or any eligible idle ship, or baseline trawler preview)
-      const quoteShip = activeShip || idleHere.find((s) => D.computeContractForShip(c, s).eligible) || null;
-      const baseCalc = D.computeContractForShip(c, quoteShip);
+      const quoteShip = activeShip || idleHere.find((s) => D.computeContractForShip(c, s, company).eligible) || null;
+      const baseCalc = D.computeContractForShip(c, quoteShip, company);
       const rewardFinal = ownsOriginTerminal ? Math.round((baseCalc.reward * 1.15) / 10) * 10 : baseCalc.reward;
       const calc = { ...baseCalc, reward: rewardFinal, netProfit: Math.max(0, rewardFinal - baseCalc.fuelCost) };
       const canSign = !!(quoteShip && calc.eligible && company.cash >= calc.fuelCost);
@@ -1432,19 +1557,22 @@ import './engine3d.js?v=25';
   function renderShowroomPanel() {
     const sc = D.SHIP_CLASSES[showroomIndex] || D.SHIP_CLASSES[0];
     const port = D.getPort(selectedPortId);
-    const canBuy = company.cash >= sc.price;
+    const isSpecialLocked = !!(sc.isSpecial && !D.isSpecialShipUnlocked(company, sc.id));
+    const canBuy = !isSpecialLocked && company.cash >= sc.price;
     const sameCount = company.fleet.filter((s) => s.classId === sc.id).length;
     const defaultName = sameCount === 0 ? sc.defaultShipName : `${sc.defaultShipName} ${sameCount + 1}`;
 
-    $('sr-cash-pill').textContent = fmtEuro(company.cash);
-    $('sr-title').textContent = sc.name;
-    $('sr-sub').textContent = `${showroomIndex + 1} / ${D.SHIP_CLASSES.length} · ${fmtEuro(sc.price)} · ${sc.capacityLabel} · ${sc.realLengthM || sc.length} m × ${sc.realBeamM || sc.beam} m`;
-    $('sr-desc').textContent = sc.desc;
+    $('sr-cash-pill').textContent = `${fmtEuro(company.cash)} · 🪙 ${Math.round(company.goldCoins || 0)}`;
+    $('sr-title').textContent = sc.isSpecial ? `${sc.badge || '👑'} ${sc.name}` : sc.name;
+    $('sr-sub').textContent = isSpecialLocked
+      ? `${showroomIndex + 1} / ${D.SHIP_CLASSES.length} · VIP ${fmtRealPrice(sc.realPriceEur)} / ${sc.goldPrice} 🪙 · ${sc.capacityLabel} · ${sc.realLengthM || sc.length} m`
+      : `${showroomIndex + 1} / ${D.SHIP_CLASSES.length} · ${fmtEuro(sc.price)} · ${sc.capacityLabel} · ${sc.realLengthM || sc.length} m × ${sc.realBeamM || sc.beam} m`;
+    $('sr-desc').textContent = sc.specialPerk ? `${sc.specialPerk} — ${sc.desc}` : sc.desc;
     $('sr-port-badge').textContent = `📍 ${port.name.split('·')[0].trim()}`;
     $('sr-name-input').value = defaultName;
 
     // AAA Visual Performance Stat Bars
-    const spdPct = Math.min(100, Math.round((sc.maxKnots / 25) * 100));
+    const spdPct = Math.min(100, Math.round((sc.maxKnots / 38) * 100));
     const lenPct = Math.min(100, Math.round(((sc.realLengthM || 80) / 400) * 100));
     const manPct = Math.min(100, Math.max(24, Math.round((sc.rudderTurn / 1.55) * 72 + (sc.hasSternThruster ? 28 : 0))));
     const powPct = Math.min(100, Math.round((sc.twinScrew ? 72 : 42) + (sc.accel / 4.2) * 28));
@@ -1459,6 +1587,7 @@ import './engine3d.js?v=25';
 
     const cargosTxt = sc.cargos.map((k) => `${D.CARGO_TYPES[k].icon} ${D.CARGO_TYPES[k].label.split(' ')[0]}`).join(' · ');
     $('sr-specs').innerHTML = `
+      ${sc.isSpecial ? `<span class="badge gold">${sc.badge || '👑 HORS-SÉRIE'}</span>` : ''}
       <span class="badge blue">${sc.twinScrew ? '⚙️ Bimoteur' : '⚙️ Monomoteur'}</span>
       <span class="badge">${sc.hasSternThruster ? '💨 Prop. AV+AR' : '💨 Prop. AV'}</span>
       <span class="badge">${cargosTxt}</span>
@@ -1467,13 +1596,20 @@ import './engine3d.js?v=25';
     const livRow = $('sr-liveries');
     livRow.innerHTML = '';
     for (const liv of D.SHIP_LIVERIES) {
+      const locked = !!(liv.licenseId && !D.hasCompanyLicense(company, liv.licenseId));
       const sw = document.createElement('button');
       sw.type = 'button';
-      sw.className = 'livery-swatch' + (liv.id === selectedLiveryId ? ' active' : '');
+      sw.className = 'livery-swatch' + (liv.id === selectedLiveryId ? ' active' : '') + (locked ? ' locked' : '');
       sw.style.background = liv.hex;
-      sw.title = liv.name;
+      sw.title = locked ? `🔒 ${liv.name} — Débloquer en Boutique` : liv.name;
       sw.onclick = () => {
+        if (locked) {
+          showGameToast(`🔒 Licence ${liv.name} (+${liv.freightBonusPct}% fret) — Ouverture Boutique !`, 'blue');
+          openStoreModal('companies');
+          return;
+        }
         selectedLiveryId = liv.id;
+        if (liv.licenseId) selectedFlagId = 'lic_' + liv.licenseId;
         livRow.querySelectorAll('.livery-swatch').forEach((el, i) => el.classList.toggle('active', D.SHIP_LIVERIES[i].id === selectedLiveryId));
         engine3d.setShowroomShip(sc, selectedLiveryId, $('sr-name-input').value || defaultName, selectedFlagId);
       };
@@ -1483,7 +1619,8 @@ import './engine3d.js?v=25';
     const flagRow = $('sr-flags');
     if (flagRow && D.SHIP_FLAGS) {
       flagRow.innerHTML = '';
-      for (const fl of D.SHIP_FLAGS) {
+      const visibleFlags = D.SHIP_FLAGS.filter((fl) => !fl.licenseId || D.hasCompanyLicense(company, fl.licenseId));
+      for (const fl of visibleFlags) {
         const fb = document.createElement('button');
         fb.type = 'button';
         fb.className = 'flag-chip' + (fl.id === selectedFlagId ? ' active' : '');
@@ -1492,7 +1629,7 @@ import './engine3d.js?v=25';
         fb.onclick = () => {
           selectedFlagId = fl.id;
           company.defaultFlagId = fl.id;
-          flagRow.querySelectorAll('.flag-chip').forEach((el, i) => el.classList.toggle('active', D.SHIP_FLAGS[i].id === selectedFlagId));
+          flagRow.querySelectorAll('.flag-chip').forEach((el, i) => el.classList.toggle('active', visibleFlags[i].id === selectedFlagId));
           engine3d.setShowroomFlag(selectedFlagId);
           D.saveCompany(company);
         };
@@ -1505,10 +1642,15 @@ import './engine3d.js?v=25';
     };
 
     const buyBtn = $('btn-sr-buy');
-    buyBtn.disabled = !canBuy;
-    buyBtn.textContent = canBuy
-      ? `⚓ BAPTISER (${fmtEuro(sc.price)})`
-      : `Manque ${fmtEuro(sc.price - company.cash)}`;
+    if (isSpecialLocked) {
+      buyBtn.disabled = false;
+      buyBtn.textContent = `🛍️ DÉBLOQUER (${fmtRealPrice(sc.realPriceEur)} · TEST 0 €)`;
+    } else {
+      buyBtn.disabled = !canBuy;
+      buyBtn.textContent = canBuy
+        ? `⚓ BAPTISER (${fmtEuro(sc.price)})`
+        : `Manque ${fmtEuro(sc.price - company.cash)}`;
+    }
 
     engine3d.setShowroomShip(sc, selectedLiveryId, $('sr-name-input').value || defaultName, selectedFlagId);
   }
@@ -1516,7 +1658,10 @@ import './engine3d.js?v=25';
   function open3DShowroom(classIdx) {
     showroomIndex = ((classIdx % D.SHIP_CLASSES.length) + D.SHIP_CLASSES.length) % D.SHIP_CLASSES.length;
     const sc = D.SHIP_CLASSES[showroomIndex];
-    selectedLiveryId = sc.id === 'tanker' ? 'obsidian' : (sc.id === 'bulker' ? 'crimson' : 'navy');
+    selectedLiveryId = sc.id === 'tanker' ? 'obsidian'
+      : (sc.id === 'bulker' || sc.id === 'icebreaker' ? 'crimson'
+      : (sc.id === 'cruise' || sc.id === 'superyacht' ? 'white'
+      : (sc.id === 'cable_layer' ? 'amber' : 'navy')));
 
     activeScreen = 'showroom';
     $('hq-screen').classList.remove('active');
@@ -1562,7 +1707,12 @@ import './engine3d.js?v=25';
   };
   $('btn-sr-buy').onclick = () => {
     const sc = D.SHIP_CLASSES[showroomIndex];
-    if (!sc || company.cash < sc.price) return;
+    if (!sc) return;
+    if (sc.isSpecial && !D.isSpecialShipUnlocked(company, sc.id)) {
+      openStoreModal('ships');
+      return;
+    }
+    if (company.cash < sc.price) return;
     const customName = ($('sr-name-input').value || sc.defaultShipName).trim().toUpperCase().slice(0, 24) || sc.defaultShipName;
     Audio.init();
     Audio.playBell();
@@ -1781,11 +1931,26 @@ import './engine3d.js?v=25';
   function renderShipyardTab(body) {
     buildRegionAndPortStrips(body, false);
 
+    // Prominent Boutique VIP Promo Card in Shipyard!
+    const vipPromo = document.createElement('div');
+    vipPromo.className = 'hq-card highlight';
+    vipPromo.innerHTML = `
+      <div class="card-row">
+        <div>
+          <div class="card-title">🛍️ Boutique VIP · 6 Navires Hors-Série &amp; 7 Compagnies</div>
+          <div class="card-sub">Paquebot 362 m, Flagship GNL 400 m, Brise-Glace Nucléaire, CMA CGM, Maersk, MSC… <strong>Mode Test Sandbox 0,00 € !</strong></div>
+        </div>
+        <button id="btn-sy-open-store" class="btn-gold-pay" style="flex:0 0 auto;padding:7px 10px;font-size:10.5px;" type="button">🛍️ Ouvrir</button>
+      </div>
+    `;
+    body.appendChild(vipPromo);
+    vipPromo.querySelector('#btn-sy-open-store').onclick = () => openStoreModal('ships');
+
     if (company.fleet.length === 0) {
       const intro = document.createElement('div');
       intro.className = 'hq-card starter';
       intro.innerHTML = `
-        <div class="card-title">⚓ Chantier Naval · 12 Maquettes 3D !</div>
+        <div class="card-title">⚓ Chantier Naval · 18 Maquettes 3D !</div>
         <div class="card-sub">Vous démarrez avec <strong>${fmtEuro(company.cash)}</strong>. <strong>Cliquez sur n’importe quel navire</strong> pour l’inspecter en <strong>Showroom 3D à 360°</strong>, choisir sa couleur, son nom et décider si vous l’achetez !</div>
       `;
       body.appendChild(intro);
@@ -1793,23 +1958,29 @@ import './engine3d.js?v=25';
 
     const selPortShort = D.getPort(selectedPortId).name.split('·')[0].trim();
     D.SHIP_CLASSES.forEach((sc, idx) => {
-      const canBuy = company.cash >= sc.price;
+      const isSpecialLocked = !!(sc.isSpecial && !D.isSpecialShipUnlocked(company, sc.id));
+      const canBuy = !isSpecialLocked && company.cash >= sc.price;
       const cargosTxt = sc.cargos.map((k) => `${D.CARGO_TYPES[k].icon} ${D.CARGO_TYPES[k].label.split(' ')[0]}`).join(' · ');
-      const defaultLiv = sc.id === 'tanker' ? '#1e293b' : (sc.id === 'bulker' ? '#b91c1c' : '#1e40af');
+      const defaultLiv = sc.id === 'tanker' ? '#1e293b'
+        : (sc.id === 'bulker' || sc.id === 'icebreaker' ? '#b91c1c'
+        : (sc.id === 'cruise' || sc.id === 'superyacht' ? '#e2e8f0'
+        : (sc.id === 'cable_layer' ? '#ea580c' : '#1e40af')));
       const card = document.createElement('div');
-      card.className = 'hq-card clickable';
+      card.className = 'hq-card clickable' + (sc.isSpecial ? ' starter' : '');
       card.innerHTML = `
         <div class="card-row">
           <div style="display:flex;align-items:center;gap:9px;">
             <canvas class="ship-mini-canvas" width="82" height="38" style="width:82px;height:38px;"></canvas>
             <div>
-              <div class="card-title">${sc.name}</div>
+              <div class="card-title">${sc.isSpecial ? `${sc.badge || '👑'} ` : ''}${sc.name}</div>
               <div class="card-sub">${sc.role} · ${sc.capacityLabel} · ${sc.realLengthM || sc.length} m</div>
             </div>
           </div>
-          <span class="badge ${canBuy ? 'gold' : ''}">${fmtEuro(sc.price)}</span>
+          ${isSpecialLocked
+            ? `<span class="badge gold">🛍️ ${fmtRealPrice(sc.realPriceEur)}</span>`
+            : `<span class="badge ${canBuy ? 'gold' : ''}">${fmtEuro(sc.price)}</span>`}
         </div>
-        <div class="card-sub">${sc.desc}</div>
+        <div class="card-sub">${sc.specialPerk ? `<strong style="color:#fde68a;">${sc.specialPerk}</strong>` : sc.desc}</div>
         <div class="card-row" style="flex-wrap:wrap;gap:4px;">
           <span class="badge gold">💰 ×${(sc.capacityMult || 1).toFixed(1)} fret</span>
           <span class="badge blue">${sc.twinScrew ? '⚙️ Bimoteur' : '⚙️ Monomoteur'}</span>
@@ -1818,8 +1989,10 @@ import './engine3d.js?v=25';
         </div>
         <div class="card-sub" style="font-size:10.5px;">Cargaisons : ${cargosTxt}</div>
         <div class="card-actions">
-          <button class="${canBuy ? 'btn-primary' : 'btn-secondary'}" data-inspect="${sc.id}" type="button">
-            ${canBuy ? `👁️ Inspecter en 3D & Commander (${selPortShort})` : `👁️ Inspecter la maquette 3D (${fmtEuro(sc.price)})`}
+          <button class="${isSpecialLocked ? 'btn-gold-pay' : (canBuy ? 'btn-primary' : 'btn-secondary')}" data-inspect="${sc.id}" type="button">
+            ${isSpecialLocked
+              ? `👁️ Voir en 3D · Débloquer (${fmtRealPrice(sc.realPriceEur)} / ${sc.goldPrice} 🪙)`
+              : (canBuy ? `👁️ Inspecter en 3D & Commander (${selPortShort})` : `👁️ Inspecter la maquette 3D (${fmtEuro(sc.price)})`)}
           </button>
         </div>
       `;
@@ -1861,7 +2034,7 @@ import './engine3d.js?v=25';
         </div>
       </div>
       ${starShip && (starShip.totalProfit || 0) > 0
-        ? `<div class="card-sub">🏆 Navire star : <strong>${starShip.name}</strong> (<span style="color:#6ee7b7;">+${fmtEuro(starShip.totalProfit)}</span>) · Équipage : <strong>${fmtEuro(company.totalUpkeepSpent || 0)}</strong></div>`
+        ? `<div class="card-sub">🏆 Navire star : <strong>${starShip.name}</strong> (<span style="color:#6ee7b7;">+${fmtEuro(starShip.totalProfit)}</span>) · Filiales OPA : <strong>${(company.acquiredRivals || []).length} / ${(company.rivals || []).length}</strong></div>`
         : `<div class="card-sub">Contrats livrés : <strong>${company.completedContracts || 0}</strong> · Frais équipage &amp; RH : <strong>${fmtEuro((company.totalUpkeepSpent || 0) + (company.totalPayrollSpent || 0))}</strong></div>`}
     `;
     body.appendChild(finCard);
@@ -1980,30 +2153,84 @@ import './engine3d.js?v=25';
       };
     });
 
-    // 4) Live World Leaderboard vs 6 Competing AI Shipping Corporations!
+    // 4) Live World Leaderboard vs 6 Competing AI Shipping Corporations + OPA Buyouts!
     const lbTitle = document.createElement('div');
     lbTitle.className = 'card-sub';
     lbTitle.style.cssText = 'font-weight:800;color:#7dd3fc;text-transform:uppercase;letter-spacing:0.4px;margin:4px 2px 0;';
-    lbTitle.textContent = '🌍 Classement Mondial des Armateurs';
+    lbTitle.textContent = '🌍 Classement Mondial & Rachats OPA (Filiales)';
     body.appendChild(lbTitle);
 
     const ranks = getRankings();
     ranks.forEach((r, idx) => {
       const card = document.createElement('div');
-      card.className = 'hq-card' + (r.isPlayer ? ' highlight' : '');
+      card.className = 'hq-card' + (r.isPlayer || r.acquired ? ' highlight' : '');
+      const opaCash = Math.round((r.val * 1.15) / 5000) * 5000;
+      const opaGold = Math.max(350, Math.min(2200, Math.round(opaCash / 2400)));
+      const divCycle = Math.round(12000 + (r.fleetCount || 3) * 4200);
+      let opaHtml = '';
+      if (!r.isPlayer) {
+        if (r.acquired) {
+          opaHtml = `<div class="card-sub" style="color:#6ee7b7;font-weight:800;">👑 Filiale rachetée · Verse +${fmtEuro(divCycle)} de dividendes automatiques par cycle !</div>`;
+        } else {
+          const canCash = company.cash >= opaCash;
+          opaHtml = `
+            <div class="card-sub">Rachat OPA → Dividende passif <strong>+${fmtEuro(divCycle)}/cycle</strong> à vie !</div>
+            <div class="card-actions">
+              <button class="${canCash ? 'btn-emerald' : 'btn-secondary'}" data-opa-cash="${r.id}" ${canCash ? '' : 'disabled'} type="button">🤝 OPA (${fmtEuro(opaCash)})</button>
+              <button class="btn-gold-pay" data-opa-gold="${r.id}" type="button">⚡ OPA Express (${opaGold} 🪙)</button>
+            </div>
+          `;
+        }
+      }
       card.innerHTML = `
         <div class="card-row">
           <div style="display:flex;align-items:center;gap:8px;">
             <span class="badge ${idx === 0 ? 'gold' : ''}">#${idx + 1}</span>
             <div>
-              <div class="card-title" style="color:${r.isPlayer ? '#6ee7b7' : '#fff'}">${r.name}</div>
+              <div class="card-title" style="color:${r.isPlayer ? '#6ee7b7' : (r.acquired ? '#fde68a' : '#fff')}">${r.acquired ? '👑 ' : ''}${r.name}</div>
               <div class="card-sub"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${r.color};margin-right:5px;"></span>${r.specialty} · ${r.fleetCount} navires</div>
             </div>
           </div>
-          <span class="badge ${r.isPlayer ? 'green' : 'blue'}">${fmtEuro(r.val)}</span>
+          <span class="badge ${r.isPlayer || r.acquired ? 'green' : 'blue'}">${r.acquired ? 'FILIALE' : fmtEuro(r.val)}</span>
         </div>
+        ${opaHtml}
       `;
       body.appendChild(card);
+
+      const cBtn = card.querySelector(`[data-opa-cash="${r.id}"]`);
+      if (cBtn) {
+        cBtn.onclick = () => {
+          if (company.cash < opaCash) return;
+          company.cash -= opaCash;
+          if (!company.acquiredRivals) company.acquiredRivals = [];
+          if (!company.acquiredRivals.includes(r.id)) company.acquiredRivals.push(r.id);
+          Audio.init();
+          Audio.playBell();
+          showGameToast(`👑 OPA RÉUSSIE ! ${r.name} devient votre filiale (+${fmtEuro(divCycle)}/cycle) !`, 'green');
+          D.saveCompany(company);
+          renderHQTop();
+          renderDrawer();
+        };
+      }
+      const gBtn = card.querySelector(`[data-opa-gold="${r.id}"]`);
+      if (gBtn) {
+        gBtn.onclick = () => {
+          if ((company.goldCoins || 0) < opaGold) {
+            showGameToast(`🪙 Il faut ${opaGold} Crédits Or — Ouverture Boutique !`, 'blue');
+            openStoreModal('gold');
+            return;
+          }
+          company.goldCoins -= opaGold;
+          if (!company.acquiredRivals) company.acquiredRivals = [];
+          if (!company.acquiredRivals.includes(r.id)) company.acquiredRivals.push(r.id);
+          Audio.init();
+          Audio.playBell();
+          showGameToast(`👑 OPA EXPRESS ! ${r.name} rachetée (-${opaGold} 🪙 · +${fmtEuro(divCycle)}/cycle) !`, 'green');
+          D.saveCompany(company);
+          renderHQTop();
+          renderDrawer();
+        };
+      }
     });
 
     const resetRow = document.createElement('div');
@@ -2161,7 +2388,8 @@ import './engine3d.js?v=25';
       350,
       Math.round((((port.pilotFee || 320) * 0.95 + (sc.tugsNeeded || 1) * 260) * Math.max(1, (sc.pilotMult || 1) * 0.72)) / 10) * 10
     );
-    const tugFee = freePractice ? 0 : (hasTerminal(port.id) ? Math.round((baseTugFee * 0.55) / 10) * 10 : baseTugFee);
+    const vipFreeTug = D.isVipActive(company) || !!(company.hqUpgrades && company.hqUpgrades.private_tugs);
+    const tugFee = (freePractice || vipFreeTug) ? 0 : (hasTerminal(port.id) ? Math.round((baseTugFee * 0.55) / 10) * 10 : baseTugFee);
     activeSimMission = { shipUid: ship.uid, contract, port, freePractice, tugFee };
     activeScreen = 'sim';
     $('hq-screen').classList.remove('active');
@@ -2460,7 +2688,8 @@ import './engine3d.js?v=25';
       const sc = ship ? D.getShipClass(ship.classId) : D.SHIP_CLASSES[0];
       const c = m.contract;
       const portBonusPct = (engine3d.harbor && engine3d.harbor.bonusPct) || 0;
-      const bonusRate = (grade === 'S' ? 0.25 : (grade === 'A' ? 0.15 : 0.08)) + portBonusPct;
+      const academyBonusPct = (company.hqUpgrades && company.hqUpgrades.academy) ? 0.15 : 0;
+      const bonusRate = (grade === 'S' ? 0.25 : (grade === 'A' ? 0.15 : 0.08)) + portBonusPct + academyBonusPct;
       const captainBonus = Math.round(c.reward * bonusRate);
       const dmgCost = Math.round(dmg * (48 + (sc.capacityMult || 1) * 32));
       const net = Math.max(0, c.reward + captainBonus - dmgCost);
@@ -3004,8 +3233,683 @@ import './engine3d.js?v=25';
   if ($('btn-sim-home')) $('btn-sim-home').onclick = openTitleScreen;
   if ($('btn-sr-home')) $('btn-sr-home').onclick = openTitleScreen;
 
+  // =========================================================================
+  // 5B. BOUTIQUE VIP AMIRAL · MODE TEST SANDBOX (0,00 €), COFFRES & COMPAGNIES
+  // =========================================================================
+  function grantSpecialShip(classId, customLiveryId = null) {
+    const sc = D.getShipClass(classId);
+    if (!sc) return null;
+    if (!company.unlockedSpecialShips) company.unlockedSpecialShips = [];
+    if (!company.unlockedSpecialShips.includes(sc.id)) company.unlockedSpecialShips.push(sc.id);
+    const sameCount = company.fleet.filter((s) => s.classId === sc.id).length;
+    const shipName = sameCount === 0 ? sc.defaultShipName : `${sc.defaultShipName} ${sameCount + 1}`;
+    const desiredLiv = customLiveryId || sc.defaultLivery || 'white';
+    const livObj = D.getLivery(desiredLiv);
+    const livId = (livObj.licenseId && !D.hasCompanyLicense(company, livObj.licenseId)) ? 'white' : livObj.id;
+    const flagId = livId.startsWith('lic_') ? livId : (company.defaultFlagId || 'fr');
+    const newShip = {
+      uid: 'ship_vip_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+      classId: sc.id,
+      name: shipName,
+      liveryId: livId,
+      flagId,
+      portId: selectedPortId || 'marseille',
+      hull: 100,
+      engineHealth: 100,
+      thrusterHealth: 100,
+      status: 'idle',
+      contract: null,
+      progress: 0,
+      trips: 0,
+      totalProfit: 0,
+      upgrades: {},
+    };
+    company.fleet.push(newShip);
+    company.selectedShipUid = newShip.uid;
+    ensurePortContracts(newShip.portId, newShip);
+    return newShip;
+  }
+
+  function grantCompanyLicense(licId) {
+    if (!company.unlockedLicenses) company.unlockedLicenses = [];
+    if (!company.unlockedLicenses.includes(licId)) {
+      company.unlockedLicenses.push(licId);
+      return true;
+    }
+    return false;
+  }
+
+  function applyCompanyLicenseToWholeFleet(licId) {
+    const lic = D.getCompanyLicense(licId);
+    if (!lic || !D.hasCompanyLicense(company, licId)) return;
+    const livId = 'lic_' + lic.id;
+    for (const s of (company.fleet || [])) {
+      s.liveryId = livId;
+      s.flagId = livId;
+    }
+    company.defaultFlagId = livId;
+    Audio.init();
+    Audio.playBell();
+    showGameToast(`🎨 Flotte entière peinte aux couleurs ${lic.name} (+${lic.freightBonusPct}% fret) !`, 'green');
+    D.saveCompany(company);
+    renderHQTop();
+    renderDrawer();
+    renderStoreModal();
+  }
+
+  function openSandboxCheckout({ id, icon, title, sub, realPriceEur, items, onConfirm }) {
+    pendingIapPurchase = { id, title, realPriceEur, onConfirm };
+    $('iap-icon').textContent = icon || '👑';
+    $('iap-title').textContent = title || 'Achat Boutique';
+    $('iap-sub').textContent = sub || 'Livraison instantanée dans votre compagnie.';
+    $('iap-old-price').textContent = fmtRealPrice(realPriceEur);
+    $('iap-items').innerHTML = (items || []).map((txt) => `<div class="store-item-chip">✓ ${txt}</div>`).join('');
+    $('iap-modal').classList.add('open');
+  }
+
+  if ($('btn-iap-cancel')) {
+    $('btn-iap-cancel').onclick = () => {
+      pendingIapPurchase = null;
+      $('iap-modal').classList.remove('open');
+    };
+  }
+  if ($('btn-iap-confirm')) {
+    $('btn-iap-confirm').onclick = () => {
+      const p = pendingIapPurchase;
+      pendingIapPurchase = null;
+      $('iap-modal').classList.remove('open');
+      if (!p) return;
+      Audio.init();
+      Audio.playBell();
+      if (!company.purchaseHistory) company.purchaseHistory = [];
+      company.purchaseHistory.unshift({
+        id: p.id, title: p.title, realPriceEur: p.realPriceEur, sandboxFree: true, at: Date.now(),
+      });
+      company.purchaseHistory = company.purchaseHistory.slice(0, 40);
+      if (typeof p.onConfirm === 'function') p.onConfirm();
+      D.saveCompany(company);
+      renderHQTop();
+      renderDrawer();
+      if (activeScreen === 'showroom') renderShowroomPanel();
+      if ($('store-modal') && $('store-modal').classList.contains('open')) renderStoreModal();
+    };
+  }
+
+  function showCrateReveal(icon, title, desc) {
+    $('crate-ico').textContent = icon;
+    $('crate-title').textContent = title;
+    $('crate-desc').textContent = desc;
+    $('crate-modal').classList.add('open');
+  }
+  if ($('btn-crate-ok')) {
+    $('btn-crate-ok').onclick = () => $('crate-modal').classList.remove('open');
+  }
+
+  function openMysteryCrate(crate) {
+    if ((company.goldCoins || 0) < crate.goldPrice) {
+      showGameToast(`🪙 Il manque ${crate.goldPrice - Math.round(company.goldCoins || 0)} Crédits Or !`, 'red');
+      return;
+    }
+    company.goldCoins -= crate.goldPrice;
+    Audio.init();
+    Audio.playBell();
+    const r = Math.random();
+    const specialPool = D.SHIP_CLASSES.filter((s) => s.isSpecial);
+    const lockedSpecials = specialPool.filter((s) => !D.isSpecialShipUnlocked(company, s.id));
+    const lockedLics = D.COMPANY_LICENSES.filter((l) => !D.hasCompanyLicense(company, l.id));
+
+    if (crate.id === 'crate_admiral' && r < 0.55) {
+      const pick = (lockedSpecials.length ? lockedSpecials : specialPool)[Math.floor(Math.random() * (lockedSpecials.length || specialPool.length))];
+      const sh = grantSpecialShip(pick.id);
+      Audio.playHorn(pick.hornFreq || 62, 1.0);
+      showCrateReveal('🏆', `JACKPOT · ${pick.name} !`, `Navire Hors-Série 3D "${sh.name}" livré immédiatement à ${D.getPort(sh.portId).name.split('·')[0].trim()} ! ${pick.specialPerk}`);
+    } else if (crate.id === 'crate_captain' && r < 0.32) {
+      const pick = (lockedSpecials.length ? lockedSpecials : specialPool)[Math.floor(Math.random() * (lockedSpecials.length || specialPool.length))];
+      const sh = grantSpecialShip(pick.id);
+      Audio.playHorn(pick.hornFreq || 62, 1.0);
+      showCrateReveal('🛳️', `NAVIRE HORS-SÉRIE · ${pick.name} !`, `Incroyable tirage ! "${sh.name}" rejoint immédiatement votre flotte 3D !`);
+    } else if (crate.id !== 'crate_sailor' && lockedLics.length > 0 && r < 0.72) {
+      const lic = lockedLics[Math.floor(Math.random() * lockedLics.length)];
+      grantCompanyLicense(lic.id);
+      const bonusCash = crate.id === 'crate_admiral' ? 1200000 : 450000;
+      company.cash += bonusCash;
+      showCrateReveal('🏢', `LICENCE OFFICIELLE ${lic.name} !`, `${lic.perkText} + ${fmtEuro(bonusCash)} de trésorerie !`);
+    } else if (crate.id === 'crate_sailor' && r < 0.38) {
+      const now = Date.now();
+      company.activeBoosters.turbo2xUntil = Math.max(now, company.activeBoosters.turbo2xUntil || 0) + 900 * 1000;
+      ensureInventoryAndAuctions();
+      company.inventory.master_crate = (company.inventory.master_crate || 0) + 2;
+      showCrateReveal('⚡', 'Turbo Océan ×2 + 2× Caisses Atelier !', 'Vitesse de toute votre flotte doublée pendant 15 min + 2 Caisses Atelier Complètes.');
+    } else {
+      const cashGain = crate.id === 'crate_admiral'
+        ? (2500000 + Math.floor(Math.random() * 25) * 100000)
+        : (crate.id === 'crate_captain'
+          ? (600000 + Math.floor(Math.random() * 9) * 100000)
+          : (180000 + Math.floor(Math.random() * 14) * 20000));
+      company.cash += cashGain;
+      ensureInventoryAndAuctions();
+      company.inventory.master_crate = (company.inventory.master_crate || 0) + (crate.id === 'crate_admiral' ? 4 : 1);
+      showCrateReveal('💰', `+${fmtEuro(cashGain)} !`, `Trésorerie créditée immédiatement + Caisse(s) Atelier Naval en bonus !`);
+    }
+    D.saveCompany(company);
+    renderHQTop();
+    renderDrawer();
+    renderStoreModal();
+  }
+
+  function openStoreModal(tab = 'featured') {
+    activeStoreTab = tab || 'featured';
+    if ($('store-tabs')) {
+      $('store-tabs').querySelectorAll('.store-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.stab === activeStoreTab));
+    }
+    renderStoreModal();
+    $('store-modal').classList.add('open');
+  }
+
+  function renderStoreModal() {
+    if ($('store-gold-badge')) $('store-gold-badge').textContent = `🪙 ${Math.round(company.goldCoins || 0).toLocaleString('fr-FR')}`;
+    if ($('store-cash-badge')) $('store-cash-badge').textContent = fmtEuro(company.cash);
+    const body = $('store-body');
+    if (!body) return;
+    body.innerHTML = '';
+
+    if (activeStoreTab === 'featured') {
+      // Daily VIP Gold Claim Card when Pass Amiral VIP is active!
+      if (D.isVipActive(company)) {
+        const today = new Date().toISOString().slice(0, 10);
+        const canClaim = company.vipDailyClaimDay !== today;
+        const daysLeft = Math.max(1, Math.ceil((company.vipPassUntil - Date.now()) / 86400000));
+        const vipBox = document.createElement('div');
+        vipBox.className = 'store-card featured';
+        vipBox.innerHTML = `
+          <div class="card-row">
+            <div>
+              <div class="card-title" style="color:#fde68a;">👑 PASS AMIRAL VIP ACTIF (${daysLeft} jours restants)</div>
+              <div class="card-sub">+25 % Fret · Remorqueurs 3D Gratuits · -25 % Traversées · -50 % Pilote</div>
+            </div>
+            <button id="btn-vip-daily" class="${canClaim ? 'btn-gold-pay' : 'btn-secondary'}" ${canClaim ? '' : 'disabled'} style="flex:0 0 auto;padding:6px 10px;font-size:10.5px;" type="button">
+              ${canClaim ? '🎁 +50 🪙 Jour' : '✓ Réclamé'}
+            </button>
+          </div>
+        `;
+        body.appendChild(vipBox);
+        const dBtn = vipBox.querySelector('#btn-vip-daily');
+        if (dBtn && canClaim) {
+          dBtn.onclick = () => {
+            company.vipDailyClaimDay = today;
+            company.goldCoins = (company.goldCoins || 0) + 50;
+            Audio.init();
+            Audio.playBell();
+            showGameToast('👑 Cadeau quotidien VIP : +50 🪙 Crédits Or !', 'green');
+            D.saveCompany(company);
+            renderHQTop();
+            renderStoreModal();
+          };
+        }
+      }
+
+      for (const b of D.VIP_BUNDLES) {
+        const boughtOneTime = b.oneTime && (company.purchasedPacks || []).includes(b.id);
+        const card = document.createElement('div');
+        card.className = 'store-card' + (b.isVipPass || b.id === 'pack_starter' || b.id === 'pack_emperor' ? ' featured' : '');
+        card.style.borderLeft = `4px solid ${b.accent || '#fbbf24'}`;
+        card.innerHTML = `
+          <div class="card-row">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              <span style="font-size:24px;line-height:1;">${b.icon}</span>
+              <div style="min-width:0;">
+                <span class="store-badge">${b.badge}</span>
+                <div class="card-title" style="margin-top:2px;">${b.title}</div>
+              </div>
+            </div>
+          </div>
+          <div class="card-sub">${b.desc}</div>
+          <div class="store-items-list">${b.items.map((it) => `<div class="store-item-chip">✦ ${it}</div>`).join('')}</div>
+          <div class="card-actions" style="margin-top:2px;">
+            <button class="btn-real-pay" data-buy-bundle="${b.id}" ${boughtOneTime ? 'disabled' : ''} type="button">
+              ${boughtOneTime
+                ? '✓ DÉJÀ ACHETÉ'
+                : `<span class="old-price">${fmtRealPrice(b.oldPriceEur)}</span> <span>${fmtRealPrice(b.realPriceEur)}</span> <span class="free-test-tag">TEST 0 €</span>`}
+            </button>
+          </div>
+        `;
+        body.appendChild(card);
+        const btn = card.querySelector(`[data-buy-bundle="${b.id}"]`);
+        if (btn && !boughtOneTime) {
+          btn.onclick = () => {
+            openSandboxCheckout({
+              id: b.id,
+              icon: b.icon,
+              title: b.title,
+              sub: b.desc,
+              realPriceEur: b.realPriceEur,
+              items: b.items,
+              onConfirm: () => {
+                const rw = b.rewards || {};
+                if (rw.gold) company.goldCoins = (company.goldCoins || 0) + rw.gold;
+                if (rw.cash) company.cash += rw.cash;
+                if (rw.vipDays) {
+                  company.vipPassUntil = Math.max(Date.now(), company.vipPassUntil || 0) + rw.vipDays * 86400000;
+                }
+                if (rw.crates) {
+                  ensureInventoryAndAuctions();
+                  for (const [k, qty] of Object.entries(rw.crates)) {
+                    company.inventory[k] = (company.inventory[k] || 0) + qty;
+                  }
+                }
+                if (Array.isArray(rw.licenses)) rw.licenses.forEach((lid) => grantCompanyLicense(lid));
+                if (Array.isArray(rw.specialShips)) {
+                  rw.specialShips.forEach((sid) => grantSpecialShip(sid));
+                }
+                if (b.oneTime) {
+                  if (!company.purchasedPacks) company.purchasedPacks = [];
+                  if (!company.purchasedPacks.includes(b.id)) company.purchasedPacks.push(b.id);
+                }
+                showGameToast(`🎉 ${b.title} livré avec succès (Mode Test 0,00 €) !`, 'green');
+              },
+            });
+          };
+        }
+      }
+    } else if (activeStoreTab === 'ships') {
+      const specials = D.SHIP_CLASSES.filter((s) => s.isSpecial);
+      for (const sc of specials) {
+        const classIdx = D.SHIP_CLASSES.findIndex((x) => x.id === sc.id);
+        const ownedCount = company.fleet.filter((s) => s.classId === sc.id).length;
+        const defaultLiv = sc.id === 'icebreaker' ? '#b91c1c'
+          : (sc.id === 'cruise' || sc.id === 'superyacht' ? '#f1f5f9'
+          : (sc.id === 'cable_layer' ? '#ea580c' : '#0b2559'));
+        const card = document.createElement('div');
+        card.className = 'store-card featured';
+        card.innerHTML = `
+          <div class="card-row">
+            <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+              <canvas class="ship-mini-canvas" width="84" height="38" style="width:84px;height:38px;flex-shrink:0;"></canvas>
+              <div style="min-width:0;">
+                <span class="store-badge">${sc.badge || '👑 HORS-SÉRIE'} ${ownedCount > 0 ? `· ${ownedCount} en flotte` : ''}</span>
+                <div class="card-title" style="margin-top:2px;">${sc.name}</div>
+                <div class="card-sub">${sc.realLengthM} m · ${sc.capacityLabel} · ${sc.maxKnots} nds · <strong style="color:#fde68a;">×${sc.capacityMult.toFixed(0)} fret</strong></div>
+              </div>
+            </div>
+          </div>
+          <div class="card-sub" style="color:#a7f3d0;font-weight:800;">${sc.specialPerk}</div>
+          <div class="card-actions" style="gap:5px;">
+            <button class="btn-secondary" data-view3d="${classIdx}" style="flex:0.65;padding:7px 6px;font-size:10.5px;" type="button">👁️ 3D</button>
+            <button class="btn-real-pay" data-buy-ship-real="${sc.id}" style="flex:1.25;padding:7px 8px;font-size:10.5px;" type="button">
+              <span>${fmtRealPrice(sc.realPriceEur)}</span> <span class="free-test-tag">TEST 0 €</span>
+            </button>
+            <button class="btn-gold-pay" data-buy-ship-gold="${sc.id}" style="flex:0.95;padding:7px 6px;font-size:10.5px;" type="button">🪙 ${sc.goldPrice}</button>
+          </div>
+        `;
+        body.appendChild(card);
+        renderMiniShipCanvas(card.querySelector('.ship-mini-canvas'), sc.id, defaultLiv, 1.0);
+        card.querySelector(`[data-view3d="${classIdx}"]`).onclick = () => {
+          $('store-modal').classList.remove('open');
+          open3DShowroom(classIdx);
+        };
+        card.querySelector(`[data-buy-ship-real="${sc.id}"]`).onclick = () => {
+          openSandboxCheckout({
+            id: 'ship_' + sc.id,
+            icon: '🛳️',
+            title: sc.name,
+            sub: `${sc.realLengthM} m · ${sc.capacityLabel} · Livré immédiatement à ${D.getPort(selectedPortId).name.split('·')[0].trim()}`,
+            realPriceEur: sc.realPriceEur,
+            items: [`Navire 3D "${sc.defaultShipName}" livré au port`, sc.specialPerk, 'Déblocage permanent au Chantier Naval', 'Modèle 3D + manœuvre passerelle'],
+            onConfirm: () => {
+              const sh = grantSpecialShip(sc.id);
+              Audio.playHorn(sc.hornFreq || 60, 1.0);
+              showGameToast(`🛳️ ${sh.name} (${sc.name}) livré à ${D.getPort(sh.portId).name.split('·')[0].trim()} !`, 'green');
+            },
+          });
+        };
+        card.querySelector(`[data-buy-ship-gold="${sc.id}"]`).onclick = () => {
+          if ((company.goldCoins || 0) < sc.goldPrice) {
+            showGameToast(`🪙 Il manque ${sc.goldPrice - Math.round(company.goldCoins || 0)} Or — Direction onglet Or !`, 'blue');
+            openStoreModal('gold');
+            return;
+          }
+          company.goldCoins -= sc.goldPrice;
+          const sh = grantSpecialShip(sc.id);
+          Audio.init();
+          Audio.playBell();
+          Audio.playHorn(sc.hornFreq || 60, 1.0);
+          showGameToast(`🛳️ ${sh.name} livré immédiatement (-${sc.goldPrice} 🪙) !`, 'green');
+          D.saveCompany(company);
+          renderHQTop();
+          renderDrawer();
+          renderStoreModal();
+        };
+      }
+    } else if (activeStoreTab === 'companies') {
+      const allOwned = D.COMPANY_LICENSES.every((l) => D.hasCompanyLicense(company, l.id));
+      const allianceBundle = D.VIP_BUNDLES.find((b) => b.id === 'pack_alliance_all');
+      if (allianceBundle && !allOwned) {
+        const banner = document.createElement('div');
+        banner.className = 'store-card featured';
+        banner.innerHTML = `
+          <div class="card-row">
+            <div>
+              <span class="store-badge">${allianceBundle.badge}</span>
+              <div class="card-title" style="margin-top:2px;">🌍 Pack Alliance · Les 7 Compagnies + 400 🪙</div>
+              <div class="card-sub">CMA CGM, Corsica Linea, Algérie Ferries, Maersk, MSC, Hapag-Lloyd &amp; Bourbon Offshore !</div>
+            </div>
+            <button id="btn-buy-alliance-inline" class="btn-real-pay" style="flex:0 0 auto;padding:7px 10px;font-size:10.5px;" type="button">
+              <span>${fmtRealPrice(allianceBundle.realPriceEur)}</span> <span class="free-test-tag">TEST 0 €</span>
+            </button>
+          </div>
+        `;
+        body.appendChild(banner);
+        banner.querySelector('#btn-buy-alliance-inline').onclick = () => {
+          openSandboxCheckout({
+            id: allianceBundle.id,
+            icon: '🌍',
+            title: allianceBundle.title,
+            sub: allianceBundle.desc,
+            realPriceEur: allianceBundle.realPriceEur,
+            items: allianceBundle.items,
+            onConfirm: () => {
+              company.goldCoins = (company.goldCoins || 0) + 400;
+              D.COMPANY_LICENSES.forEach((l) => grantCompanyLicense(l.id));
+              if (!company.purchasedPacks) company.purchasedPacks = [];
+              if (!company.purchasedPacks.includes(allianceBundle.id)) company.purchasedPacks.push(allianceBundle.id);
+              showGameToast('🌍 Toutes les 7 Compagnies Officielles débloquées + 400 🪙 !', 'green');
+            },
+          });
+        };
+      }
+
+      for (const lic of D.COMPANY_LICENSES) {
+        const owned = D.hasCompanyLicense(company, lic.id);
+        const card = document.createElement('div');
+        card.className = 'store-card';
+        card.style.borderLeft = `5px solid ${lic.hex}`;
+        card.innerHTML = `
+          <div class="card-row">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              <span style="width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,${lic.hex} 60%,${lic.accentHex} 60%);border:1.5px solid rgba(255,255,255,0.45);display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;">${lic.flagEmoji}</span>
+              <div style="min-width:0;">
+                <div class="card-title">${lic.name}</div>
+                <div class="card-sub">${lic.tagline}</div>
+              </div>
+            </div>
+            <span class="badge ${owned ? 'green' : 'gold'}">${owned ? '✓ LICENCE ACTIVE' : `+${lic.freightBonusPct}% FRET`}</span>
+          </div>
+          <div class="card-sub" style="color:#a7f3d0;font-weight:700;">${lic.perkText}</div>
+          <div class="card-actions">
+            ${owned
+              ? `<button class="btn-emerald" data-apply-lic="${lic.id}" type="button">🎨 Appliquer à toute ma flotte (${company.fleet.length} navires)</button>`
+              : `<button class="btn-real-pay" data-buy-lic-real="${lic.id}" type="button"><span>${fmtRealPrice(lic.realPriceEur)}</span> <span class="free-test-tag">TEST 0 €</span></button>
+                 <button class="btn-gold-pay" data-buy-lic-gold="${lic.id}" type="button">🪙 ${lic.goldPrice} Or</button>`}
+          </div>
+        `;
+        body.appendChild(card);
+        if (owned) {
+          card.querySelector(`[data-apply-lic="${lic.id}"]`).onclick = () => applyCompanyLicenseToWholeFleet(lic.id);
+        } else {
+          card.querySelector(`[data-buy-lic-real="${lic.id}"]`).onclick = () => {
+            openSandboxCheckout({
+              id: 'lic_' + lic.id,
+              icon: lic.flagEmoji,
+              title: `Licence Officielle ${lic.name}`,
+              sub: lic.tagline,
+              realPriceEur: lic.realPriceEur,
+              items: [lic.perkText, 'Livrée 3D + Pavillon officiel de poupe', 'Applicable en 1 clic sur toute la flotte'],
+              onConfirm: () => {
+                grantCompanyLicense(lic.id);
+                showGameToast(`🏢 Licence officielle ${lic.name} débloquée (+${lic.freightBonusPct}% fret) !`, 'green');
+              },
+            });
+          };
+          card.querySelector(`[data-buy-lic-gold="${lic.id}"]`).onclick = () => {
+            if ((company.goldCoins || 0) < lic.goldPrice) {
+              showGameToast(`🪙 Il manque ${lic.goldPrice - Math.round(company.goldCoins || 0)} Or !`, 'blue');
+              openStoreModal('gold');
+              return;
+            }
+            company.goldCoins -= lic.goldPrice;
+            grantCompanyLicense(lic.id);
+            Audio.init();
+            Audio.playBell();
+            showGameToast(`🏢 Licence ${lic.name} débloquée (-${lic.goldPrice} 🪙) !`, 'green');
+            D.saveCompany(company);
+            renderHQTop();
+            renderDrawer();
+            renderStoreModal();
+          };
+        }
+      }
+    } else if (activeStoreTab === 'gold') {
+      // 1) Packs de Crédits Or (Argent Réel Sandbox!)
+      const gHead = document.createElement('div');
+      gHead.className = 'card-sub';
+      gHead.style.cssText = 'font-weight:900;color:#fde68a;text-transform:uppercase;letter-spacing:0.05em;';
+      gHead.textContent = '🪙 Coffre-Fort · Crédits Or Amiral (Mode Test 0,00 €)';
+      body.appendChild(gHead);
+
+      const grid = document.createElement('div');
+      grid.className = 'gold-grid';
+      for (const gp of D.GOLD_PACKS) {
+        const tile = document.createElement('div');
+        tile.className = 'gold-tile' + (gp.id === 'gold_7000' ? ' best' : '');
+        tile.innerHTML = `
+          ${gp.tag ? `<span class="store-badge">${gp.tag}</span>` : ''}
+          <div style="font-size:24px;line-height:1;">${gp.icon}</div>
+          <div style="font-size:14px;font-weight:900;color:#fef08a;">+${gp.gold.toLocaleString('fr-FR')} 🪙</div>
+          <div style="font-size:10px;color:#cbd5e1;font-weight:700;">${gp.title}</div>
+          <button class="btn-real-pay" data-buy-gold="${gp.id}" style="width:100%;padding:6px 8px;font-size:10.5px;" type="button">
+            <span>${fmtRealPrice(gp.realPriceEur)}</span> <span class="free-test-tag">0 €</span>
+          </button>
+        `;
+        grid.appendChild(tile);
+        tile.querySelector(`[data-buy-gold="${gp.id}"]`).onclick = () => {
+          openSandboxCheckout({
+            id: gp.id,
+            icon: gp.icon,
+            title: `${gp.title} (+${gp.gold.toLocaleString('fr-FR')} 🪙)`,
+            sub: 'Crédits Or immédiatement utilisables dans toute la Boutique.',
+            realPriceEur: gp.realPriceEur,
+            items: [`+${gp.gold.toLocaleString('fr-FR')} 🪙 Crédits Or`, gp.bonusPct > 0 ? `Bonus inclus : +${gp.bonusPct} %` : 'Livraison instantanée'],
+            onConfirm: () => {
+              company.goldCoins = (company.goldCoins || 0) + gp.gold;
+              showGameToast(`🪙 +${gp.gold.toLocaleString('fr-FR')} Crédits Or ajoutés !`, 'green');
+            },
+          });
+        };
+      }
+      body.appendChild(grid);
+
+      // 2) Caisses Mystères Maritimes (Loot Boxes!)
+      const cHead = document.createElement('div');
+      cHead.className = 'card-sub';
+      cHead.style.cssText = 'font-weight:900;color:#c084fc;text-transform:uppercase;letter-spacing:0.05em;margin-top:4px;';
+      cHead.textContent = '🎁 Caisses Mystères Maritimes (Gagnez des Navires 3D & Millions !)';
+      body.appendChild(cHead);
+
+      for (const cr of D.MYSTERY_CRATES) {
+        const card = document.createElement('div');
+        card.className = 'store-card';
+        card.style.borderLeft = `4px solid ${cr.accent}`;
+        card.innerHTML = `
+          <div class="card-row">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:24px;">${cr.icon}</span>
+              <div>
+                <div class="card-title">${cr.title}</div>
+                <div class="card-sub" style="color:#e9d5ff;">${cr.oddsText}</div>
+              </div>
+            </div>
+            <button class="btn-gold-pay" data-open-crate="${cr.id}" style="flex:0 0 auto;padding:7px 11px;font-size:11px;" type="button">🎁 ${cr.goldPrice} 🪙</button>
+          </div>
+        `;
+        body.appendChild(card);
+        card.querySelector(`[data-open-crate="${cr.id}"]`).onclick = () => openMysteryCrate(cr);
+      }
+
+      // 3) Injections de Trésorerie € contre Crédits Or
+      const eHead = document.createElement('div');
+      eHead.className = 'card-sub';
+      eHead.style.cssText = 'font-weight:900;color:#6ee7b7;text-transform:uppercase;letter-spacing:0.05em;margin-top:4px;';
+      eHead.textContent = '💶 Injections de Trésorerie Compagnie (Échange Or → €)';
+      body.appendChild(eHead);
+
+      for (const ci of D.CASH_INJECTIONS) {
+        const card = document.createElement('div');
+        card.className = 'store-card';
+        card.innerHTML = `
+          <div class="card-row">
+            <div>
+              <div class="card-title">${ci.icon} ${ci.title}</div>
+              <div class="card-sub">${ci.desc}</div>
+            </div>
+            <button class="btn-gold-pay" data-buy-cash="${ci.id}" style="flex:0 0 auto;padding:7px 11px;font-size:11px;" type="button">🪙 ${ci.goldPrice}</button>
+          </div>
+        `;
+        body.appendChild(card);
+        card.querySelector(`[data-buy-cash="${ci.id}"]`).onclick = () => {
+          if ((company.goldCoins || 0) < ci.goldPrice) {
+            showGameToast(`🪙 Il manque ${ci.goldPrice - Math.round(company.goldCoins || 0)} Or !`, 'red');
+            return;
+          }
+          company.goldCoins -= ci.goldPrice;
+          company.cash += ci.cash;
+          Audio.init();
+          Audio.playBell();
+          showGameToast(`💶 +${fmtEuro(ci.cash)} injectés dans votre trésorerie !`, 'green');
+          D.saveCompany(company);
+          renderHQTop();
+          renderDrawer();
+          renderStoreModal();
+        };
+      }
+    } else if (activeStoreTab === 'boosts') {
+      const bHead = document.createElement('div');
+      bHead.className = 'card-sub';
+      bHead.style.cssText = 'font-weight:900;color:#fde68a;text-transform:uppercase;letter-spacing:0.05em;';
+      bHead.textContent = '⚡ Boosters Express & Consommables';
+      body.appendChild(bHead);
+
+      for (const bo of D.BOOSTERS) {
+        const active = !bo.instant && D.isBoosterActive(company, bo.id);
+        const leftStr = active ? fmtTimerMMSS((company.activeBoosters[bo.id + 'Until'] - Date.now()) / 1000) : '';
+        const card = document.createElement('div');
+        card.className = 'store-card' + (active ? ' featured' : '');
+        card.innerHTML = `
+          <div class="card-row">
+            <div>
+              <div class="card-title">${bo.icon} ${bo.title} ${active ? `<span class="badge green">ACTIF ${leftStr}</span>` : ''}</div>
+              <div class="card-sub">${bo.desc}</div>
+            </div>
+            <button class="btn-gold-pay" data-buy-boost="${bo.id}" style="flex:0 0 auto;padding:7px 11px;font-size:11px;" type="button">🪙 ${bo.goldPrice}</button>
+          </div>
+        `;
+        body.appendChild(card);
+        card.querySelector(`[data-buy-boost="${bo.id}"]`).onclick = () => {
+          if ((company.goldCoins || 0) < bo.goldPrice) {
+            showGameToast(`🪙 Il manque ${bo.goldPrice - Math.round(company.goldCoins || 0)} Or !`, 'blue');
+            openStoreModal('gold');
+            return;
+          }
+          company.goldCoins -= bo.goldPrice;
+          Audio.init();
+          Audio.playBell();
+          if (bo.id === 'repairAll') {
+            for (const s of (company.fleet || [])) {
+              s.hull = 100; s.engineHealth = 100; s.thrusterHealth = 100;
+            }
+            showGameToast(`🔧 Toute votre flotte (${company.fleet.length} navires) réparée à 100 % !`, 'green');
+          } else {
+            if (!company.activeBoosters) company.activeBoosters = {};
+            const k = bo.id + 'Until';
+            company.activeBoosters[k] = Math.max(Date.now(), company.activeBoosters[k] || 0) + bo.durationSec * 1000;
+            showGameToast(`${bo.icon} ${bo.title} activé !`, 'green');
+          }
+          D.saveCompany(company);
+          renderHQTop();
+          renderDrawer();
+          renderStoreModal();
+        };
+      }
+
+      const hHead = document.createElement('div');
+      hHead.className = 'card-sub';
+      hHead.style.cssText = 'font-weight:900;color:#7dd3fc;text-transform:uppercase;letter-spacing:0.05em;margin-top:4px;';
+      hHead.textContent = '🏛️ Améliorations Permanentes du Siège Social (À Vie)';
+      body.appendChild(hHead);
+
+      for (const hq of D.HQ_UPGRADES) {
+        const owned = !!(company.hqUpgrades && company.hqUpgrades[hq.id]);
+        const canCash = !owned && company.cash >= hq.cashPrice;
+        const card = document.createElement('div');
+        card.className = 'store-card' + (owned ? ' featured' : '');
+        card.innerHTML = `
+          <div class="card-row">
+            <div>
+              <div class="card-title">${hq.icon} ${hq.title}</div>
+              <div class="card-sub">${hq.desc}</div>
+            </div>
+            ${owned ? '<span class="badge green">✓ INSTALLÉ</span>' : ''}
+          </div>
+          ${owned ? '' : `
+            <div class="card-actions">
+              <button class="${canCash ? 'btn-emerald' : 'btn-secondary'}" data-hq-cash="${hq.id}" ${canCash ? '' : 'disabled'} type="button">💶 ${fmtEuro(hq.cashPrice)}</button>
+              <button class="btn-gold-pay" data-hq-gold="${hq.id}" type="button">🪙 ${hq.goldPrice} Or</button>
+            </div>
+          `}
+        `;
+        body.appendChild(card);
+        if (!owned) {
+          card.querySelector(`[data-hq-cash="${hq.id}"]`).onclick = () => {
+            if (company.cash < hq.cashPrice) return;
+            company.cash -= hq.cashPrice;
+            if (!company.hqUpgrades) company.hqUpgrades = {};
+            company.hqUpgrades[hq.id] = true;
+            Audio.init(); Audio.playBell();
+            showGameToast(`🏛️ ${hq.title} installé au Siège Social !`, 'green');
+            D.saveCompany(company);
+            renderHQTop(); renderDrawer(); renderStoreModal();
+          };
+          card.querySelector(`[data-hq-gold="${hq.id}"]`).onclick = () => {
+            if ((company.goldCoins || 0) < hq.goldPrice) {
+              showGameToast(`🪙 Il manque ${hq.goldPrice - Math.round(company.goldCoins || 0)} Or !`, 'blue');
+              openStoreModal('gold');
+              return;
+            }
+            company.goldCoins -= hq.goldPrice;
+            if (!company.hqUpgrades) company.hqUpgrades = {};
+            company.hqUpgrades[hq.id] = true;
+            Audio.init(); Audio.playBell();
+            showGameToast(`🏛️ ${hq.title} installé (-${hq.goldPrice} 🪙) !`, 'green');
+            D.saveCompany(company);
+            renderHQTop(); renderDrawer(); renderStoreModal();
+          };
+        }
+      }
+    }
+  }
+
+  if ($('store-tabs')) {
+    $('store-tabs').querySelectorAll('.store-tab-btn').forEach((btn) => {
+      btn.onclick = () => {
+        activeStoreTab = btn.dataset.stab;
+        $('store-tabs').querySelectorAll('.store-tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        renderStoreModal();
+      };
+    });
+  }
+  if ($('btn-store-close')) $('btn-store-close').onclick = () => $('store-modal').classList.remove('open');
+  if ($('btn-hq-store')) $('btn-hq-store').onclick = () => openStoreModal('featured');
+  if ($('hq-gold-pill')) $('hq-gold-pill').onclick = () => openStoreModal('gold');
+  if ($('btn-title-store')) {
+    $('btn-title-store').onclick = () => {
+      Audio.init();
+      enterFullscreenLandscape(false);
+      exit3DToMap();
+      openStoreModal('featured');
+    };
+  }
+
   // Expose helper for debugging
-  window.__CAP_ARMATEUR__ = { company, engine3d, launch3DManoeuvre, openTitleScreen, open3DShowroom, openWorkshopModal, exit3DToMap, setTab };
+  window.__CAP_ARMATEUR__ = { company, engine3d, launch3DManoeuvre, openTitleScreen, open3DShowroom, openWorkshopModal, openStoreModal, exit3DToMap, setTab };
 
   // =========================================================================
   // 6. BOOT & MAIN ANIMATION LOOP

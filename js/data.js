@@ -23,7 +23,67 @@ window.CAP_DATA = (() => {
     lng:        { label: 'Gaz Liquéfié GNL', icon: '❄️', baseRate: 3.65, color: '#67e8f9' },
   };
 
-  // Custom Hull Liveries selectable during Ship Baptism!
+  // 7 Official Real-World Maritime Company Licenses (Unlockable in Boutique VIP!)
+  const COMPANY_LICENSES = [
+    {
+      id: 'cmacgm', name: 'CMA CGM', short: 'CMA', flagEmoji: '🇫🇷',
+      hex: '#0b2559', accentHex: '#e11d48', rgb: [0.45, 0.72, 1.35],
+      realPriceEur: 2.99, goldPrice: 350, freightBonusPct: 14,
+      cargoSpecialty: 'containers',
+      tagline: 'Géant français de Marseille · Bleu Impérial & bande rouge',
+      perkText: '+14 % revenus fret (toute la flotte équipée) + Pavillon officiel CMA CGM',
+    },
+    {
+      id: 'corsicalinea', name: 'Corsica Linea', short: 'CL', flagEmoji: '🏴',
+      hex: '#c81e2b', accentHex: '#f8fafc', rgb: [1.38, 0.42, 0.42],
+      realPriceEur: 2.49, goldPrice: 300, freightBonusPct: 12,
+      cargoSpecialty: 'general',
+      tagline: 'Compagnie corse · Coque Rouge Corse & blanc éclatant',
+      perkText: '+12 % revenus fret + Pavillon officiel Corsica Linea',
+    },
+    {
+      id: 'algerieferries', name: 'Algérie Ferries · CNAN', short: 'ENTMV', flagEmoji: '🇩🇿',
+      hex: '#e2e8f0', accentHex: '#059669', rgb: [1.28, 1.32, 1.28],
+      realPriceEur: 2.49, goldPrice: 300, freightBonusPct: 13,
+      cargoSpecialty: 'general',
+      tagline: 'Armement national algérien · Blanc, bande verte & rouge',
+      perkText: '+13 % revenus fret + Pavillon officiel Algérie Ferries',
+    },
+    {
+      id: 'maersk', name: 'MAERSK Line', short: 'MSK', flagEmoji: '🇩🇰',
+      hex: '#42b0d5', accentHex: '#ffffff', rgb: [0.55, 1.15, 1.40],
+      realPriceEur: 2.99, goldPrice: 350, freightBonusPct: 15,
+      cargoSpecialty: 'containers',
+      tagline: 'Icône mondiale danoise · Bleu Maersk & étoile à 7 branches',
+      perkText: '+15 % revenus fret mondial + Pavillon officiel Maersk',
+    },
+    {
+      id: 'msc', name: 'MSC Shipping & Cruises', short: 'MSC', flagEmoji: '🇨🇭',
+      hex: '#111827', accentHex: '#eab308', rgb: [0.46, 0.50, 0.58],
+      realPriceEur: 3.49, goldPrice: 400, freightBonusPct: 16,
+      cargoSpecialty: 'containers',
+      tagline: 'N°1 mondial · Coque Noir Obsidienne & liseré Or impérial',
+      perkText: '+16 % revenus fret & croisières + Pavillon officiel MSC',
+    },
+    {
+      id: 'hapag', name: 'Hapag-Lloyd', short: 'HL', flagEmoji: '🇩🇪',
+      hex: '#ea580c', accentHex: '#1d4ed8', rgb: [1.40, 0.78, 0.36],
+      realPriceEur: 2.49, goldPrice: 300, freightBonusPct: 13,
+      cargoSpecialty: 'bulk',
+      tagline: 'Armateur historique de Hambourg · Orange vif & bleu cobalt',
+      perkText: '+13 % revenus fret + Pavillon officiel Hapag-Lloyd',
+    },
+    {
+      id: 'bourbon', name: 'Bourbon Offshore', short: 'BRB', flagEmoji: '⚓',
+      hex: '#f97316', accentHex: '#0f172a', rgb: [1.42, 0.82, 0.38],
+      realPriceEur: 2.99, goldPrice: 350, freightBonusPct: 15,
+      cargoSpecialty: 'offshore',
+      tagline: 'Leader mondial de l’offshore · Orange haute visibilité & noir',
+      perkText: '+15 % revenus offshore & pétrole + Pavillon Bourbon',
+    },
+  ];
+
+  // Custom Hull Liveries selectable during Ship Baptism & Showroom (Base + Official Licensed!)
   const SHIP_LIVERIES = [
     { id: 'navy',     name: 'Bleu Marine',   hex: '#1e40af', rgb: [0.65, 0.88, 1.30] },
     { id: 'crimson',  name: 'Rouge Armateur',hex: '#b91c1c', rgb: [1.35, 0.60, 0.55] },
@@ -31,6 +91,15 @@ window.CAP_DATA = (() => {
     { id: 'emerald',  name: 'Vert Émeraude', hex: '#047857', rgb: [0.45, 1.25, 0.88] },
     { id: 'amber',    name: 'Or & Cuivre',   hex: '#b45309', rgb: [1.35, 0.95, 0.45] },
     { id: 'white',    name: 'Blanc Prestige',hex: '#cbd5e1', rgb: [1.30, 1.30, 1.30] },
+    ...COMPANY_LICENSES.map((lic) => ({
+      id: 'lic_' + lic.id,
+      licenseId: lic.id,
+      name: lic.name,
+      hex: lic.hex,
+      accentHex: lic.accentHex,
+      rgb: lic.rgb,
+      freightBonusPct: lic.freightBonusPct,
+    })),
   ];
 
   // Stern Maritime Ensigns / Company Flags selectable in Showroom & Baptism!
@@ -41,6 +110,12 @@ window.CAP_DATA = (() => {
     { id: 'tn',      label: '🇹🇳 Tunisie',  short: 'TN' },
     { id: 'eu',      label: '🇪🇺 Europe',   short: 'EU' },
     { id: 'capnoir', label: '⚓ Cap Noir',  short: 'CN' },
+    ...COMPANY_LICENSES.map((lic) => ({
+      id: 'lic_' + lic.id,
+      licenseId: lic.id,
+      label: `${lic.flagEmoji} ${lic.name}`,
+      short: lic.short,
+    })),
   ];
 
   // Dynamic Varied Port Weather System (Sunny calm days, breezy daylight, golden sunset, clear night, rare storms!)
@@ -796,6 +871,283 @@ window.CAP_DATA = (() => {
       hornFreq: 50, engineFreq: 21, camDist: 45.0, camHeight: 17.0,
       desc: 'Fleuron haute technologie à cuves sphériques Moss. Contrats records !',
     },
+    // ======================== 6 NAVIRES SPÉCIAUX HORS-SÉRIE (BOUTIQUE VIP 3D!) ========================
+    {
+      id: 'fast_ferry',
+      isSpecial: true,
+      badge: '⚡ ÉDITION NGV',
+      realPriceEur: 4.99,
+      goldPrice: 600,
+      defaultLivery: 'lic_corsicalinea',
+      name: 'NGV Ferry Rapide (38 nds)',
+      defaultShipName: 'CORSICA EXPRESS',
+      role: 'Navire à Grande Vitesse · Hydrojet',
+      price: 420000,
+      capacityLabel: '1 400 pass. · 38 nds',
+      capacityMult: 14.50, fuelMult: 5.20, pilotMult: 2.20, tugsNeeded: 1, upkeep: 950,
+      cargos: ['general', 'containers', 'offshore'],
+      length: 23.5, beam: 6.0, realLengthM: 120, realBeamM: 22, mapScale: 0.90,
+      maxKnots: 38.0, maxRevKnots: 12.0,
+      twinScrew: true,
+      hasBowThruster: true, hasSternThruster: true,
+      bowThrustPower: 4.5, sternThrustPower: 4.0,
+      mass: 2.4, inertia: 2.0, accel: 3.6, rudderTurn: 1.32, windage: 1.05,
+      hornFreq: 92, engineFreq: 35, camDist: 31.0, camHeight: 11.4,
+      speedBonusPct: 22,
+      specialPerk: '⚡ Vitesse record 38 nds (-22 % durée traversées) + Maniabilité hydrojet',
+      desc: 'Ferry rapide profilé à propulsion hydrojet : le plus rapide des mers !',
+    },
+    {
+      id: 'icebreaker',
+      isSpecial: true,
+      badge: '❄️ NUCLÉAIRE',
+      realPriceEur: 6.99,
+      goldPrice: 850,
+      defaultLivery: 'crimson',
+      name: 'Brise-Glace Nucléaire Arktika',
+      defaultShipName: 'ARKTIKA ATOM',
+      role: 'Expédition Polaire & Convoi Tempête',
+      price: 880000,
+      capacityLabel: '75 000 ch · 0% Usure',
+      capacityMult: 21.00, fuelMult: 2.50, pilotMult: 2.60, tugsNeeded: 1, upkeep: 1250,
+      cargos: ['offshore', 'general', 'bulk', 'oil'],
+      length: 26.0, beam: 7.0, realLengthM: 175, realBeamM: 34, mapScale: 1.02,
+      maxKnots: 22.0, maxRevKnots: 10.0,
+      twinScrew: true,
+      hasBowThruster: true, hasSternThruster: true,
+      bowThrustPower: 4.6, sternThrustPower: 4.2,
+      mass: 4.8, inertia: 4.0, accel: 2.6, rudderTurn: 1.12, windage: 0.72,
+      hornFreq: 66, engineFreq: 26, camDist: 35.0, camHeight: 13.0,
+      stormImmune: true,
+      fuelSavePct: 55,
+      specialPerk: '❄️ 0 % usure en tempête · -55 % carburant nucléaire · Hélipad 3D',
+      desc: 'Brise-glace nucléaire blindé avec hélipad arrière : invincible par gros temps !',
+    },
+    {
+      id: 'cable_layer',
+      isSpecial: true,
+      badge: '🔌 OFFSHORE PRO',
+      realPriceEur: 7.99,
+      goldPrice: 950,
+      defaultLivery: 'lic_bourbon',
+      name: 'Câblier & Offshore Bourbon Horizon',
+      defaultShipName: 'BOURBON HORIZON',
+      role: 'Câbles Sous-Marins & Éolien Offshore',
+      price: 1250000,
+      capacityLabel: '12 000 t câbles',
+      capacityMult: 27.50, fuelMult: 6.20, pilotMult: 3.10, tugsNeeded: 1, upkeep: 1650,
+      cargos: ['offshore', 'oil', 'general', 'containers'],
+      length: 25.5, beam: 6.6, realLengthM: 138, realBeamM: 28, mapScale: 0.98,
+      maxKnots: 19.0, maxRevKnots: 9.0,
+      twinScrew: true,
+      hasBowThruster: true, hasSternThruster: true,
+      bowThrustPower: 4.8, sternThrustPower: 4.5,
+      mass: 3.5, inertia: 3.1, accel: 2.5, rudderTurn: 1.20, windage: 0.85,
+      hornFreq: 78, engineFreq: 29, camDist: 34.0, camHeight: 12.8,
+      cargoBonusPct: 30,
+      specialPerk: '🔌 +30 % revenus sur tous les contrats · Portique A-Frame + Hélipad AV',
+      desc: 'Navire technique d’élite à positionnement dynamique DP3, carrousel câble et grue offshore.',
+    },
+    {
+      id: 'cruise',
+      isSpecial: true,
+      badge: '👑 PRESTIGE 360m',
+      realPriceEur: 9.99,
+      goldPrice: 1200,
+      defaultLivery: 'white',
+      name: 'Méga-Paquebot de Croisière',
+      defaultShipName: 'SYMPHONY OF SEAS',
+      role: 'Croisières Luxe · 6 500 Passagers',
+      price: 2900000,
+      capacityLabel: '6 500 pass. · 18 ponts',
+      capacityMult: 38.00, fuelMult: 11.20, pilotMult: 5.50, tugsNeeded: 2, upkeep: 3400,
+      cargos: ['general', 'containers', 'offshore'],
+      length: 34.5, beam: 7.8, realLengthM: 362, realBeamM: 66, mapScale: 1.34,
+      maxKnots: 24.5, maxRevKnots: 8.5,
+      twinScrew: true,
+      hasBowThruster: true, hasSternThruster: true,
+      bowThrustPower: 4.4, sternThrustPower: 4.0,
+      mass: 5.6, inertia: 5.1, accel: 1.75, rudderTurn: 0.88, windage: 1.65,
+      hornFreq: 56, engineFreq: 22, camDist: 44.5, camHeight: 16.8,
+      cargoBonusPct: 20,
+      specialPerk: '👑 ×38 revenus Prestige +20 % bonus · 5 ponts illuminés & 2 piscines 3D',
+      desc: 'Ville flottante monumentale de 362 m avec balcons panoramiques et double cheminée.',
+    },
+    {
+      id: 'superyacht',
+      isSpecial: true,
+      badge: '💎 ULTRA-LUXE',
+      realPriceEur: 12.99,
+      goldPrice: 1500,
+      defaultLivery: 'white',
+      name: 'Super-Yacht Privé Cap Noir One',
+      defaultShipName: 'CAP NOIR ONE',
+      role: 'Affrètement Milliardaire & VIP',
+      price: 3600000,
+      capacityLabel: '98 m · VIP Exclusif',
+      capacityMult: 34.00, fuelMult: 4.80, pilotMult: 1.80, tugsNeeded: 0, upkeep: 1800,
+      cargos: ['general', 'offshore', 'containers', 'bulk', 'oil', 'lng'],
+      length: 22.0, beam: 5.6, realLengthM: 98, realBeamM: 17, mapScale: 0.88,
+      maxKnots: 31.0, maxRevKnots: 11.0,
+      twinScrew: true,
+      hasBowThruster: true, hasSternThruster: true,
+      bowThrustPower: 4.8, sternThrustPower: 4.4,
+      mass: 2.2, inertia: 1.9, accel: 3.3, rudderTurn: 1.38, windage: 0.76,
+      hornFreq: 88, engineFreq: 34, camDist: 29.0, camHeight: 10.6,
+      pilotCutPct: 50,
+      cargoBonusPct: 25,
+      specialPerk: '💎 Accepte TOUS les contrats · +25 % VIP · -50 % frais de pilote · 31 nds',
+      desc: 'Le joyau absolu : coque blanc & or, piscine à débordement, hélipad et vitesse de 31 nds.',
+    },
+    {
+      id: 'flagship_lng',
+      isSpecial: true,
+      badge: '🏆 FLAGSHIP 400m',
+      realPriceEur: 14.99,
+      goldPrice: 1800,
+      defaultLivery: 'lic_cmacgm',
+      name: 'Flagship Conteneurs GNL 400 m',
+      defaultShipName: 'JACQUES SAADÉ',
+      role: 'Ultra-Large Container Vessel · GNL',
+      price: 5500000,
+      capacityLabel: '24 000 EVP · GNL',
+      capacityMult: 54.00, fuelMult: 10.50, pilotMult: 7.20, tugsNeeded: 3, upkeep: 4600,
+      cargos: ['containers', 'general', 'lng', 'bulk'],
+      length: 36.5, beam: 8.0, realLengthM: 400, realBeamM: 61, mapScale: 1.42,
+      maxKnots: 24.0, maxRevKnots: 7.2,
+      twinScrew: true,
+      hasBowThruster: true, hasSternThruster: true,
+      bowThrustPower: 3.8, sternThrustPower: 3.4,
+      mass: 6.4, inertia: 6.0, accel: 1.45, rudderTurn: 0.72, windage: 1.45,
+      hornFreq: 48, engineFreq: 19, camDist: 47.0, camHeight: 17.5,
+      fuelSavePct: 35,
+      cargoBonusPct: 18,
+      specialPerk: '🏆 N°1 Rentabilité (×54 fret +18 %) · -35 % carburant GNL · 24 000 EVP',
+      desc: 'Le plus puissant porte-conteneurs GNL du monde (400 m) : rentabilité hors norme !',
+    },
+  ];
+
+  // ======================== BOUTIQUE VIP & MONÉTISATION SANDBOX (v27) ========================
+  const STORE_CONFIG = {
+    sandboxMode: true,
+    sandboxLabel: 'MODE TEST SANDBOX · 0,00 €',
+    currencySymbol: '🪙',
+    currencyName: 'Crédits Or',
+  };
+
+  const GOLD_PACKS = [
+    { id: 'gold_100',  icon: '🪙', title: 'Poignée d’Or',        gold: 100,  bonusPct: 0,  realPriceEur: 0.99,  tag: '' },
+    { id: 'gold_550',  icon: '💰', title: 'Sac de l’Officier',   gold: 550,  bonusPct: 10, realPriceEur: 4.99,  tag: '+10 % BONUS' },
+    { id: 'gold_1200', icon: '🧰', title: 'Coffre du Capitaine', gold: 1200, bonusPct: 20, realPriceEur: 9.99,  tag: '⭐ POPULAIRE' },
+    { id: 'gold_2600', icon: '👑', title: 'Trésor d’Armateur',   gold: 2600, bonusPct: 30, realPriceEur: 19.99, tag: '+30 % BONUS' },
+    { id: 'gold_7000', icon: '💎', title: 'Lingots d’Empire',    gold: 7000, bonusPct: 40, realPriceEur: 49.99, tag: '🔥 MEILLEURE OFFRE' },
+  ];
+
+  const CASH_INJECTIONS = [
+    { id: 'cash_250k', icon: '💶', title: 'Apport Trésorerie +250 000 €',   cash: 250000,  goldPrice: 140, desc: 'Injection bancaire immédiate pour acheter un navire ou un dock.' },
+    { id: 'cash_1m2',  icon: '🏦', title: 'Fonds d’Investissement +1,2 M €',cash: 1200000, goldPrice: 520, desc: 'Accélérez votre flotte vers les Supertankers & Terminaux.' },
+    { id: 'cash_4m',   icon: '🏛️', title: 'Méga-Capital +4 500 000 €',      cash: 4500000, goldPrice: 1450, desc: 'Trésorerie colossale pour racheter vos concurrents (OPA).' },
+  ];
+
+  const VIP_BUNDLES = [
+    {
+      id: 'pack_starter',
+      oneTime: true,
+      icon: '🚀',
+      badge: '🔥 -80 % · VALEUR ×5',
+      title: 'Pack Débutant "Cap sur l’Empire"',
+      realPriceEur: 2.99,
+      oldPriceEur: 14.99,
+      accent: '#10b981',
+      items: ['+500 🪙 Crédits Or', '+250 000 € Trésorerie', 'Licence Officielle CMA CGM', '3× Caisse Atelier Complète'],
+      rewards: { gold: 500, cash: 250000, licenses: ['cmacgm'], crates: { master_crate: 3 } },
+      desc: 'Offre de bienvenue unique pour propulser immédiatement votre compagnie maritime.',
+    },
+    {
+      id: 'pass_vip_30d',
+      oneTime: false,
+      isVipPass: true,
+      icon: '👑',
+      badge: '⭐ PASS AMIRAL · 30 JOURS',
+      title: 'Pass Amiral VIP (30 jours)',
+      realPriceEur: 9.99,
+      oldPriceEur: 19.99,
+      accent: '#f59e0b',
+      items: ['+25 % revenus fret sur TOUTE la flotte', 'Remorqueurs 3D 100 % GRATUITS', '-25 % temps de traversée & -50 % pilote', '+300 🪙 immédiats + 50 🪙/jour'],
+      rewards: { gold: 300, vipDays: 30 },
+      desc: 'L’abonnement ultime des grands armateurs : rentabilité maximale et privilèges VIP.',
+    },
+    {
+      id: 'pack_flash_polar',
+      oneTime: false,
+      isFlash: true,
+      icon: '⚡',
+      badge: '⏱️ OFFRE FLASH -42 %',
+      title: 'Pack Expédition Polaire & Or',
+      realPriceEur: 7.99,
+      oldPriceEur: 13.99,
+      accent: '#38bdf8',
+      items: ['Brise-Glace Nucléaire ARKTIKA (3D)', '+800 🪙 Crédits Or', '+600 000 € Trésorerie', 'Licence Bourbon Offshore'],
+      rewards: { gold: 800, cash: 600000, specialShips: ['icebreaker'], licenses: ['bourbon'] },
+      desc: 'Offre limitée du jour : navire polaire invincible + trésorerie massive.',
+    },
+    {
+      id: 'pack_alliance_all',
+      oneTime: true,
+      icon: '🌍',
+      badge: '🏷️ -45 % TOUTES COMPAGNIES',
+      title: 'Pack Alliance Mondiale (7 Licences)',
+      realPriceEur: 11.99,
+      oldPriceEur: 19.93,
+      accent: '#8b5cf6',
+      items: ['CMA CGM, Corsica Linea, Algérie Ferries', 'Maersk, MSC, Hapag-Lloyd, Bourbon', 'Tous les pavillons & livrées 3D', '+400 🪙 Crédits Or offerts'],
+      rewards: { gold: 400, licenses: ['cmacgm', 'corsicalinea', 'algerieferries', 'maersk', 'msc', 'hapag', 'bourbon'] },
+      desc: 'Débloquez d’un coup les 7 vraies compagnies maritimes avec leurs bonus de fret !',
+    },
+    {
+      id: 'pack_emperor',
+      oneTime: false,
+      icon: '🏆',
+      badge: '💎 ÉDITION EMPEREUR',
+      title: 'Méga-Pack Empereur des Mers',
+      realPriceEur: 24.99,
+      oldPriceEur: 49.99,
+      accent: '#ec4899',
+      items: ['Flagship GNL 400m + Méga-Paquebot 362m', '+2 500 🪙 Crédits Or + 2 500 000 €', 'Pass Amiral VIP (30 jours)', 'Licences CMA CGM + MSC + Maersk'],
+      rewards: { gold: 2500, cash: 2500000, vipDays: 30, specialShips: ['flagship_lng', 'cruise'], licenses: ['cmacgm', 'msc', 'maersk'] },
+      desc: 'Le coffret suprême pour dominer les 28 ports mondiaux et racheter tous vos rivaux.',
+    },
+  ];
+
+  const BOOSTERS = [
+    { id: 'turbo2x',   icon: '⚡', title: 'Turbo Océan ×2 (15 min)',       goldPrice: 80,  durationSec: 900, desc: 'Double la vitesse de TOUS vos navires en mer pendant 15 minutes !' },
+    { id: 'fret2x',    icon: '💰', title: 'Fret en Or ×2 (15 min)',         goldPrice: 120, durationSec: 900, desc: 'Double (+100 %) les revenus nets de tous vos contrats pendant 15 minutes !' },
+    { id: 'repairAll', icon: '🔧', title: 'Réparation Flotte Complète 100%',goldPrice: 90,  instant: true,    desc: 'Restaure instantanément Coque, Moteurs et Propulseurs à 100 % sur TOUTE votre flotte.' },
+  ];
+
+  const MYSTERY_CRATES = [
+    {
+      id: 'crate_sailor', icon: '📦', title: 'Coffre Matelot', goldPrice: 120, accent: '#38bdf8',
+      oddsText: '180k–450k € · Kits Réparation · Booster Turbo ×2',
+      desc: 'Récompense garantie instantanée pour dynamiser vos traversées.',
+    },
+    {
+      id: 'crate_captain', icon: '🧰', title: 'Coffre du Capitaine', goldPrice: 300, accent: '#a855f7',
+      oddsText: '600k–1,5 M € · Licence Compagnie · 30% chance Navire Spécial !',
+      desc: 'Haute probabilité de débloquer une vraie compagnie ou un navire hors-série !',
+    },
+    {
+      id: 'crate_admiral', icon: '👑', title: 'Coffre Légendaire Amiral', goldPrice: 650, accent: '#f59e0b',
+      oddsText: '55% chance NAVIRE SPÉCIAL 3D · 2,5M–5M € · Licence Officielle !',
+      desc: 'Le coffre le plus prestigieux : jackpot de navires 3D hors-série et millions € !',
+    },
+  ];
+
+  const HQ_UPGRADES = [
+    { id: 'meteo_sat',     icon: '🛰️', title: 'Centre Météo Satellite',        cashPrice: 450000,  goldPrice: 280, desc: '-50 % d’usure en tempête sur toute votre flotte à vie.' },
+    { id: 'academy',       icon: '🎓', title: 'Académie des Capitaines',       cashPrice: 650000,  goldPrice: 390, desc: '-30 % frais de pilote auto + +15 % prime sur vos manœuvres 3D.' },
+    { id: 'fuel_contract', icon: '⛽', title: 'Contrat Carburant Mondial',     cashPrice: 850000,  goldPrice: 480, desc: '-25 % sur la facture de carburant dans les 28 ports à vie.' },
+    { id: 'private_tugs',  icon: '🚤', title: 'Flotte de Remorqueurs Privés',  cashPrice: 1200000, goldPrice: 650, desc: 'Remorqueur d’assistance 3D 100 % GRATUIT dans tous les ports !' },
   ];
 
   const UPGRADES = {
@@ -817,6 +1169,11 @@ window.CAP_DATA = (() => {
   const getPort = (id) => PORTS.find((p) => p.id === id) || PORTS[0];
   const getShipClass = (id) => SHIP_CLASSES.find((s) => s.id === id) || SHIP_CLASSES[0];
   const getLivery = (id) => SHIP_LIVERIES.find((l) => l.id === id) || SHIP_LIVERIES[0];
+  const getCompanyLicense = (id) => COMPANY_LICENSES.find((l) => l.id === id) || null;
+  const isVipActive = (co) => !!(co && co.vipPassUntil && co.vipPassUntil > Date.now());
+  const isBoosterActive = (co, key) => !!(co && co.activeBoosters && co.activeBoosters[key + 'Until'] > Date.now());
+  const hasCompanyLicense = (co, licId) => !!(co && Array.isArray(co.unlockedLicenses) && co.unlockedLicenses.includes(licId));
+  const isSpecialShipUnlocked = (co, classId) => !!(co && Array.isArray(co.unlockedSpecialShips) && co.unlockedSpecialShips.includes(classId));
   const getUpgradeCost = (shipClass, upgKey) => Math.round((shipClass.price * UPGRADES[upgKey].costPct) / 50) * 50;
 
   let contractSeq = 1;
@@ -914,7 +1271,7 @@ window.CAP_DATA = (() => {
   }
 
   // Real-World Tonnage / Capacity-Scaled Contract Economics for a Specific Ship!
-  function computeContractForShip(contract, ship) {
+  function computeContractForShip(contract, ship, company = null) {
     const sc = ship ? getShipClass(ship.classId) : SHIP_CLASSES[0];
     const capMult = sc.capacityMult || 1.0;
     const fuelMult = sc.fuelMult || 1.0;
@@ -926,11 +1283,28 @@ window.CAP_DATA = (() => {
     const hull = ship ? Math.max(10, ship.hull || 100) : 100;
     const hullSpeedFactor = hull < 85 ? (0.70 + 0.30 * (hull / 85)) : 1.0;
 
-    const reward = Math.round((contract.reward * capMult * cargoBoost) / 10) * 10;
-    const fuelCost = Math.round((contract.fuelCost * fuelMult * ecoCut) / 10) * 10;
-    const pilotFee = Math.round((contract.pilotFee * pilotMult) / 10) * 10;
-    const speedRatio = 15.0 / Math.max(8, (sc.maxKnots || 14) * engBoost * hullSpeedFactor);
-    const transitSec = Math.max(60, Math.min(260, Math.round((contract.transitSec || 68) * speedRatio)));
+    // VIP Pass, Official Company License, Special Ship Perks, Boosters & HQ Upgrades!
+    const liv = ship ? getLivery(ship.liveryId) : null;
+    const licMult = (liv && liv.freightBonusPct) ? (1 + liv.freightBonusPct / 100) : 1.0;
+    const spCargoMult = sc.cargoBonusPct ? (1 + sc.cargoBonusPct / 100) : 1.0;
+    const spFuelCut = sc.fuelSavePct ? (1 - sc.fuelSavePct / 100) : 1.0;
+    const spPilotCut = sc.pilotCutPct ? (1 - sc.pilotCutPct / 100) : 1.0;
+    const spSpeedMult = sc.speedBonusPct ? (1 + sc.speedBonusPct / 100) : 1.0;
+
+    const vipMult = isVipActive(company) ? 1.25 : 1.0;
+    const vipPilotCut = isVipActive(company) ? 0.50 : 1.0;
+    const vipSpeedMult = isVipActive(company) ? 1.25 : 1.0;
+    const hqUp = (company && company.hqUpgrades) || {};
+    const hqFuelCut = hqUp.fuel_contract ? 0.75 : 1.0;
+    const hqPilotCut = hqUp.academy ? 0.70 : 1.0;
+    const boosterFret = isBoosterActive(company, 'fret2x') ? 2.0 : 1.0;
+
+    const reward = Math.round((contract.reward * capMult * cargoBoost * licMult * spCargoMult * vipMult * boosterFret) / 10) * 10;
+    const fuelCost = Math.round((contract.fuelCost * fuelMult * ecoCut * spFuelCut * hqFuelCut) / 10) * 10;
+    const pilotFee = Math.round((contract.pilotFee * pilotMult * spPilotCut * vipPilotCut * hqPilotCut) / 10) * 10;
+    const speedRatio = 15.0 / Math.max(8, (sc.maxKnots || 14) * engBoost * hullSpeedFactor * spSpeedMult * vipSpeedMult);
+    const minTransit = (isVipActive(company) || sc.speedBonusPct) ? 45 : 60;
+    const transitSec = Math.max(minTransit, Math.min(260, Math.round((contract.transitSec || 68) * speedRatio)));
     const vipOk = !contract.vipMinLengthM || (sc.realLengthM || 30) >= contract.vipMinLengthM;
     const cargoOk = sc.cargos.includes(contract.cargoType);
 
@@ -947,6 +1321,7 @@ window.CAP_DATA = (() => {
       cargoOk,
       eligible: vipOk && cargoOk,
       hullSlowed: hull < 85,
+      bonusApplied: licMult * spCargoMult * vipMult * boosterFret > 1.01,
     };
   }
 
@@ -1289,17 +1664,19 @@ window.CAP_DATA = (() => {
     }
 
     // 3) Lots #3 & #4: Seized Second-Hand Vessels at Huge Auction Discounts (-40% to -52%)!
-    const eligibleNear = SHIP_CLASSES.filter((sc) => sc.price <= Math.max(18000, wealth * 2.4));
-    const eligibleHigher = SHIP_CLASSES.filter((sc) => sc.price >= Math.max(12000, wealth * 0.8) && sc.price <= Math.max(120000, wealth * 6.0));
+    const regularShips = SHIP_CLASSES.filter((sc) => !sc.isSpecial);
+    const baseLiveries = SHIP_LIVERIES.filter((l) => !l.licenseId);
+    const eligibleNear = regularShips.filter((sc) => sc.price <= Math.max(18000, wealth * 2.4));
+    const eligibleHigher = regularShips.filter((sc) => sc.price >= Math.max(12000, wealth * 0.8) && sc.price <= Math.max(120000, wealth * 6.0));
     const shipPicks = [
-      eligibleNear[Math.floor(Math.random() * Math.max(1, eligibleNear.length))] || SHIP_CLASSES[0],
-      eligibleHigher[Math.floor(Math.random() * Math.max(1, eligibleHigher.length))] || SHIP_CLASSES[Math.min(4, SHIP_CLASSES.length - 1)],
+      eligibleNear[Math.floor(Math.random() * Math.max(1, eligibleNear.length))] || regularShips[0],
+      eligibleHigher[Math.floor(Math.random() * Math.max(1, eligibleHigher.length))] || regularShips[Math.min(4, regularShips.length - 1)],
     ];
     for (let i = 0; i < shipPicks.length && lots.length < count; i++) {
       const sc = shipPicks[i];
       const port = PORTS[Math.floor(Math.random() * PORTS.length)];
       const shortName = port.name.split('·')[0].trim();
-      const liv = SHIP_LIVERIES[Math.floor(Math.random() * SHIP_LIVERIES.length)];
+      const liv = baseLiveries[Math.floor(Math.random() * baseLiveries.length)];
       const shipName = SEIZED_SHIP_NAMES[(auctionSeq + i * 3) % SEIZED_SHIP_NAMES.length];
       const condHull = 76 + Math.floor(Math.random() * 16);
       const condEng = 74 + Math.floor(Math.random() * 16);
@@ -1344,6 +1721,17 @@ window.CAP_DATA = (() => {
       companyName: 'MA COMPAGNIE MARITIME',
       homePortId: 'marseille',
       cash: 4500,
+      goldCoins: 150,
+      vipPassUntil: 0,
+      vipDailyClaimDay: '',
+      unlockedSpecialShips: [],
+      unlockedLicenses: [],
+      purchasedPacks: [],
+      hqUpgrades: {},
+      activeBoosters: { turbo2xUntil: 0, fret2xUntil: 0 },
+      acquiredRivals: [],
+      rivalDividendTimer: 0,
+      purchaseHistory: [],
       loanDebt: 0,
       reputation: 1,
       totalEarnings: 0,
@@ -1409,6 +1797,21 @@ window.CAP_DATA = (() => {
         if (typeof s.engineHealth !== 'number') s.engineHealth = 100;
         if (typeof s.thrusterHealth !== 'number') s.thrusterHealth = 100;
       }
+      // Backwards-compatible v27 Boutique VIP & Sandbox fields!
+      if (typeof parsed.goldCoins !== 'number') parsed.goldCoins = 150;
+      if (typeof parsed.vipPassUntil !== 'number') parsed.vipPassUntil = 0;
+      if (typeof parsed.vipDailyClaimDay !== 'string') parsed.vipDailyClaimDay = '';
+      if (!Array.isArray(parsed.unlockedSpecialShips)) parsed.unlockedSpecialShips = [];
+      if (!Array.isArray(parsed.unlockedLicenses)) parsed.unlockedLicenses = [];
+      if (!Array.isArray(parsed.purchasedPacks)) parsed.purchasedPacks = [];
+      if (!parsed.hqUpgrades || typeof parsed.hqUpgrades !== 'object') parsed.hqUpgrades = {};
+      if (!parsed.activeBoosters || typeof parsed.activeBoosters !== 'object') {
+        parsed.activeBoosters = { turbo2xUntil: 0, fret2xUntil: 0 };
+      }
+      if (!Array.isArray(parsed.acquiredRivals)) parsed.acquiredRivals = [];
+      if (typeof parsed.rivalDividendTimer !== 'number') parsed.rivalDividendTimer = 0;
+      if (!Array.isArray(parsed.purchaseHistory)) parsed.purchaseHistory = [];
+
       if (typeof parsed.payrollTimer !== 'number') parsed.payrollTimer = 0;
       if (!Array.isArray(parsed.staffLog)) parsed.staffLog = [];
       if (!parsed.homePortId) parsed.homePortId = 'marseille';
@@ -1445,7 +1848,12 @@ window.CAP_DATA = (() => {
     const fleetVal = (company.fleet || []).reduce((sum, s) => sum + Math.round(shipValue(s) * 0.85), 0);
     const termVal = (company.ownedTerminals || []).reduce((sum, pid) => sum + Math.round(getTerminalPrice(pid) * 0.75), 0);
     const dryVal = (company.ownedDrydocks || []).reduce((sum, pid) => sum + Math.round(getTerminalPrice(pid) * 0.60), 0);
-    return Math.max(0, Math.round((company.cash || 0) + fleetVal + termVal + dryVal - (company.loanDebt || 0)));
+    const hqVal = Object.keys(company.hqUpgrades || {}).reduce((sum, k) => {
+      const h = HQ_UPGRADES.find((x) => x.id === k);
+      return sum + (h && company.hqUpgrades[k] ? Math.round(h.cashPrice * 0.75) : 0);
+    }, 0);
+    const rivalVal = (company.acquiredRivals || []).length * 380000;
+    return Math.max(0, Math.round((company.cash || 0) + fleetVal + termVal + dryVal + hqVal + rivalVal - (company.loanDebt || 0)));
   }
 
   const PORT_PHOTO_MAP = {
@@ -1489,10 +1897,18 @@ window.CAP_DATA = (() => {
   return {
     STAGES,
     CARGO_TYPES,
+    COMPANY_LICENSES,
     SHIP_LIVERIES,
     SHIP_FLAGS,
     PORTS,
     SHIP_CLASSES,
+    STORE_CONFIG,
+    GOLD_PACKS,
+    CASH_INJECTIONS,
+    VIP_BUNDLES,
+    BOOSTERS,
+    MYSTERY_CRATES,
+    HQ_UPGRADES,
     UPGRADES,
     MARKET_EVENTS,
     STAFF_TIERS,
@@ -1505,6 +1921,11 @@ window.CAP_DATA = (() => {
     getPortCardUrl,
     getShipClass,
     getLivery,
+    getCompanyLicense,
+    isVipActive,
+    isBoosterActive,
+    hasCompanyLicense,
+    isSpecialShipUnlocked,
     getUpgradeCost,
     getRepairItem,
     getTerminalPrice,

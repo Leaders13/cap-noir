@@ -923,6 +923,145 @@
     .deb-p-item { text-align: center; }
     .deb-p-lbl { font-size: 8.5px; font-weight: 800; color: rgba(186, 230, 253, 0.78); text-transform: uppercase; }
     .deb-p-val { font-size: 12px; font-weight: 900; color: #f8fafc; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    /* ======================== v27 BOUTIQUE VIP, OR & SANDBOX IAP ======================== */
+    .hq-gold-pill {
+      appearance: none; display: inline-flex; align-items: center; gap: 4px;
+      background: linear-gradient(180deg, rgba(251, 191, 36, 0.28), rgba(180, 83, 9, 0.30));
+      border: 1px solid rgba(251, 191, 36, 0.68); color: #fef08a;
+      border-radius: 999px; padding: 2px 7px; font-size: 10.5px; font-weight: 900;
+      cursor: pointer; font-variant-numeric: tabular-nums; box-shadow: 0 2px 10px rgba(245, 158, 11, 0.25);
+    }
+    .hq-gold-pill:active { transform: scale(0.95); }
+    .hq-gold-plus {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 14px; height: 14px; border-radius: 999px; background: #10b981; color: #fff;
+      font-size: 10px; font-weight: 900; line-height: 1;
+    }
+    .vip-crown-tag {
+      display: inline-flex; align-items: center; gap: 2px; padding: 1.5px 6px; border-radius: 999px;
+      background: linear-gradient(90deg, #f59e0b, #fbbf24); color: #1c1002;
+      font-size: 9px; font-weight: 900; letter-spacing: 0.04em;
+    }
+    .store-cta-btn {
+      position: relative; width: auto !important; padding: 0 10px !important; gap: 4px;
+      background: linear-gradient(180deg, #f59e0b, #b45309) !important;
+      border-color: #fde68a !important; color: #fff !important; font-weight: 900 !important;
+      box-shadow: 0 4px 16px rgba(245, 158, 11, 0.45);
+    }
+    .store-promo-dot {
+      position: absolute; top: -6px; right: -5px; background: #ef4444; color: #fff;
+      font-size: 8px; font-weight: 900; padding: 1.5px 4px; border-radius: 999px;
+      border: 1px solid #fecaca; letter-spacing: 0.02em; animation: promoPulse 1.8s infinite;
+    }
+    @keyframes promoPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.12); }
+    }
+    #booster-strip {
+      position: absolute; top: max(60px, calc(env(safe-area-inset-top) + 52px)); left: 50%;
+      transform: translateX(-50%); z-index: 16; display: none; gap: 5px; flex-wrap: wrap;
+      justify-content: center; pointer-events: none; max-width: 88vw;
+    }
+    #booster-strip.show { display: flex; }
+    .booster-chip {
+      background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(251, 191, 36, 0.65);
+      color: #fde68a; border-radius: 999px; padding: 3px 9px; font-size: 9.5px; font-weight: 900;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); font-variant-numeric: tabular-nums;
+    }
+    .sandbox-banner {
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.22), rgba(56, 189, 248, 0.22));
+      border: 1px solid rgba(52, 211, 153, 0.52); border-radius: 10px;
+      padding: 6px 9px; font-size: 10px; font-weight: 800; color: #d1fae5;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .store-tabs {
+      display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none;
+    }
+    .store-tabs::-webkit-scrollbar { display: none; }
+    .store-tab-btn {
+      flex: 0 0 auto; padding: 6px 10px; border-radius: 10px; font-size: 10.5px; font-weight: 800;
+      cursor: pointer; background: rgba(15, 32, 48, 0.78); border: 1px solid rgba(148, 163, 184, 0.24);
+      color: #cbd5e1; white-space: nowrap;
+    }
+    .store-tab-btn.active {
+      background: linear-gradient(180deg, rgba(251, 191, 36, 0.34), rgba(180, 83, 9, 0.28));
+      border-color: #fbbf24; color: #fef3c7; box-shadow: 0 2px 10px rgba(245, 158, 11, 0.28);
+    }
+    .store-card {
+      background: linear-gradient(145deg, rgba(14, 30, 48, 0.96), rgba(7, 17, 30, 0.98));
+      border: 1px solid rgba(251, 191, 36, 0.30); border-radius: 13px;
+      padding: 10px 11px; display: flex; flex-direction: column; gap: 6px; position: relative;
+    }
+    .store-card.featured {
+      border-color: rgba(251, 191, 36, 0.72);
+      background: linear-gradient(145deg, rgba(38, 28, 12, 0.94), rgba(10, 20, 34, 0.98));
+      box-shadow: 0 6px 22px rgba(245, 158, 11, 0.16);
+    }
+    .store-badge {
+      display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px;
+      font-size: 9px; font-weight: 900; letter-spacing: 0.03em; background: rgba(245, 158, 11, 0.24);
+      border: 1px solid rgba(251, 191, 36, 0.65); color: #fde68a;
+    }
+    .store-items-list {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+    }
+    .store-item-chip {
+      background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 7px; padding: 4px 6px; font-size: 9.8px; font-weight: 700; color: #e2ecf4;
+    }
+    .btn-real-pay {
+      appearance: none; flex: 1; padding: 8px 10px; border-radius: 10px; cursor: pointer;
+      background: linear-gradient(180deg, #10b981, #047857); border: 1px solid #6ee7b7;
+      color: #fff; font-size: 11px; font-weight: 900; display: inline-flex; align-items: center;
+      justify-content: center; gap: 6px; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+    }
+    .btn-real-pay:active { transform: scale(0.97); }
+    .btn-real-pay:disabled { opacity: 0.45; cursor: default; }
+    .btn-gold-pay {
+      appearance: none; flex: 1; padding: 8px 10px; border-radius: 10px; cursor: pointer;
+      background: linear-gradient(180deg, #d97706, #92400e); border: 1px solid #fcd34d;
+      color: #fffbeb; font-size: 11px; font-weight: 900; display: inline-flex; align-items: center;
+      justify-content: center; gap: 5px;
+    }
+    .btn-gold-pay:active { transform: scale(0.97); }
+    .btn-gold-pay:disabled { opacity: 0.45; cursor: default; }
+    .old-price { text-decoration: line-through; opacity: 0.65; font-size: 9.5px; font-weight: 700; }
+    .free-test-tag {
+      background: rgba(255,255,255,0.22); padding: 1px 5px; border-radius: 5px;
+      font-size: 8.5px; font-weight: 900; letter-spacing: 0.03em;
+    }
+    .gold-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
+    .gold-tile {
+      background: linear-gradient(160deg, rgba(24, 38, 56, 0.94), rgba(10, 19, 32, 0.98));
+      border: 1px solid rgba(251, 191, 36, 0.36); border-radius: 12px; padding: 9px;
+      display: flex; flex-direction: column; gap: 5px; align-items: center; text-align: center;
+    }
+    .gold-tile.best {
+      grid-column: 1 / -1; border-color: #fbbf24;
+      background: linear-gradient(135deg, rgba(64, 36, 12, 0.94), rgba(14, 24, 42, 0.98));
+    }
+    .iap-sheet {
+      background: linear-gradient(180deg, #0c1929, #060e18);
+      border: 1.5px solid rgba(52, 211, 153, 0.62);
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.85);
+    }
+    .iap-price-box {
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(52, 211, 153, 0.45);
+      border-radius: 11px; padding: 9px 12px;
+    }
+    .menu-cta.store-menu {
+      background: linear-gradient(135deg, rgba(217, 119, 6, 0.92), rgba(146, 64, 14, 0.92));
+      border-color: rgba(253, 224, 71, 0.78);
+      box-shadow: 0 8px 26px rgba(217, 119, 6, 0.38);
+    }
+    .livery-swatch.locked { opacity: 0.42; position: relative; }
+    .livery-swatch.locked::after {
+      content: '🔒'; position: absolute; inset: 0; display: flex; align-items: center;
+      justify-content: center; font-size: 10px;
+    }
+    .flag-chip.locked { opacity: 0.42; }
   </style>
 </head>
 <body>
@@ -935,21 +1074,31 @@
       <div class="hq-brand">
         <button id="hq-company-btn" class="hq-company-btn" type="button" title="Renommer votre compagnie">
           <span class="hq-kicker" id="hq-company-name">MA COMPAGNIE MARITIME</span>
+          <span id="hq-vip-tag" class="vip-crown-tag" style="display:none;">👑 VIP</span>
           <span style="font-size:10px;opacity:0.75;">✏️</span>
         </button>
         <div class="hq-cash-row">
           <span class="hq-cash" id="hq-cash">4 500 €</span>
+          <button id="hq-gold-pill" class="hq-gold-pill" type="button" title="Crédits Or · Ouvrir la Boutique">
+            <span>🪙</span><span id="hq-gold-val">150</span><span class="hq-gold-plus">+</span>
+          </button>
           <span class="hq-rank" id="hq-rank">#7 / 7</span>
         </div>
       </div>
       <div class="hq-controls">
+        <button id="btn-hq-store" class="pill-btn store-cta-btn" type="button" title="Boutique VIP · Navires Spéciaux & Compagnies">
+          <span>🛍️</span><span style="font-size:10px;">BOUTIQUE</span>
+          <span id="store-promo-dot" class="store-promo-dot">-80%</span>
+        </button>
         <button id="btn-speed" class="pill-btn gold" type="button" title="Vitesse du temps">1×</button>
-        <button id="btn-hq-hangar" class="pill-btn" type="button" title="Hangar 3D des 12 navires">🚢</button>
+        <button id="btn-hq-hangar" class="pill-btn" type="button" title="Hangar 3D des 18 navires">🚢</button>
         <button id="btn-quick3d" class="pill-btn" type="button" title="Test manœuvre 3D">3D</button>
         <button id="btn-fs-hq" class="pill-btn" type="button" title="Plein écran paysage">⛶</button>
         <button id="btn-hq-home" class="pill-btn" type="button" title="Menu Principal">🏠</button>
       </div>
     </div>
+
+    <div id="booster-strip"></div>
 
     <div id="arrival-strip">
       <div id="arrival-text" class="arrival-txt">⚓ Navire arrivé au port !</div>
@@ -1013,7 +1162,7 @@
               <h1 class="title-logo">CAP NOIR</h1>
             </div>
           </div>
-          <div class="title-sub">MARITIME EMPIRE · 28 PORTS · 12 CLASSES DE NAVIRES</div>
+          <div class="title-sub">MARITIME EMPIRE · 28 PORTS · 18 CLASSES DE NAVIRES</div>
 
           <div class="title-profile">
             <div class="tp-stat">
@@ -1044,9 +1193,17 @@
             <span class="menu-cta-ico">🌍</span>
           </button>
 
+          <button id="btn-title-store" class="menu-cta store-menu" type="button">
+            <div>
+              <div class="menu-cta-title">🛍️ BOUTIQUE VIP · PACKS &amp; HORS-SÉRIE</div>
+              <div class="menu-cta-sub">Navires 3D spéciaux, vraies compagnies &amp; Mode Test Gratuit</div>
+            </div>
+            <span class="menu-cta-ico">👑</span>
+          </button>
+
           <button id="btn-title-hangar" class="menu-cta hangar" type="button">
             <div>
-              <div class="menu-cta-title">HANGAR 3D · 12 NAVIRES</div>
+              <div class="menu-cta-title">HANGAR 3D · 18 NAVIRES</div>
               <div class="menu-cta-sub">Inspecter les maquettes, livrées &amp; essais en mer</div>
             </div>
             <span class="menu-cta-ico">🚢</span>
@@ -1065,7 +1222,7 @@
       </div>
 
       <div class="title-bottom">
-        <span>CAP NOIR v25 · PORTS COMPLEXES (COUDES, CHICANES, ÉCLUSES) &amp; TRAVERSÉES ≥ 1 MIN</span>
+        <span>CAP NOIR v27 · BOUTIQUE VIP, 6 NAVIRES HORS-SÉRIE 3D, 7 VRAIES COMPAGNIES &amp; OPA</span>
         <span style="opacity:0.85;">👆 Glissez l’océan pour tourner autour du navire</span>
       </div>
     </div>
@@ -1389,9 +1546,84 @@
     </div>
   </div>
 
-  <script src="./js/data.js?v=26"></script>
-  <script src="./js/audio.js?v=26"></script>
-  <script src="./js/worldmap.js?v=26"></script>
-  <script type="module" src="./js/main.js?v=26"></script>
+  <!-- ======================== PREMIUM VIP BOUTIQUE MODAL (v27 SANDBOX IAP!) ======================== -->
+  <div id="store-modal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:540px;width:94vw;gap:8px;padding:13px 14px;">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+        <div>
+          <div class="hq-kicker" style="color:#fbbf24;">🛍️ BOUTIQUE OFFICIELLE · CAP NOIR STORE</div>
+          <h2 class="modal-title" style="margin:1px 0 0;font-size:17px;">Boutique Amiral VIP &amp; Hors-Série</h2>
+        </div>
+        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end;">
+          <span id="store-gold-badge" class="badge gold" style="font-size:11px;padding:4px 8px;">🪙 150</span>
+          <span id="store-cash-badge" class="badge green" style="font-size:11px;padding:4px 8px;">4 500 €</span>
+          <button id="btn-store-close" class="pill-btn" style="width:28px;height:28px;font-size:13px;" type="button" aria-label="Fermer">✕</button>
+        </div>
+      </div>
+
+      <div class="sandbox-banner">
+        <span>🧪 <strong>MODE TEST SANDBOX</strong> · Achats argent réel <strong>100 % GRATUITS (0,00 €)</strong> pour vos tests !</span>
+        <span id="store-flash-timer" style="color:#fde68a;white-space:nowrap;font-variant-numeric:tabular-nums;">⏱️ 23:59:59</span>
+      </div>
+
+      <div class="store-tabs" id="store-tabs">
+        <button class="store-tab-btn active" data-stab="featured" type="button">🔥 Packs &amp; VIP</button>
+        <button class="store-tab-btn" data-stab="ships" type="button">🛳️ Navires 3D</button>
+        <button class="store-tab-btn" data-stab="companies" type="button">🏢 Compagnies</button>
+        <button class="store-tab-btn" data-stab="gold" type="button">🪙 Or &amp; Coffres</button>
+        <button class="store-tab-btn" data-stab="boosts" type="button">⚡ Boost &amp; QG</button>
+      </div>
+
+      <div id="store-body" style="display:flex;flex-direction:column;gap:8px;max-height:56vh;overflow-y:auto;padding-right:2px;"></div>
+    </div>
+  </div>
+
+  <!-- ======================== SANDBOX REAL-MONEY IAP CHECKOUT SHEET ======================== -->
+  <div id="iap-modal" class="modal-backdrop" style="z-index:90;">
+    <div class="modal-box iap-sheet" style="max-width:410px;width:90vw;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div class="hq-kicker" style="color:#6ee7b7;margin:0;">💳 CAP NOIR PAY · SANDBOX TEST</div>
+        <span class="badge green">0,00 € TEST</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div id="iap-icon" style="font-size:32px;line-height:1;">👑</div>
+        <div>
+          <h2 id="iap-title" class="modal-title" style="margin:0;font-size:16px;">Pack VIP</h2>
+          <div id="iap-sub" class="card-sub" style="margin-top:2px;">Contenu livré immédiatement sur votre compte.</div>
+        </div>
+      </div>
+      <div id="iap-items" class="store-items-list"></div>
+      <div class="iap-price-box">
+        <div>
+          <div style="font-size:10px;font-weight:800;color:#a7f3d0;">TOTAL À PAYER (SANDBOX)</div>
+          <div style="font-size:10px;color:rgba(209,250,229,0.75);">Aucun débit réel · Facturation désactivée en test</div>
+        </div>
+        <div style="text-align:right;">
+          <div id="iap-old-price" class="old-price" style="color:#cbd5e1;">9,99 €</div>
+          <div style="font-size:17px;font-weight:900;color:#6ee7b7;">0,00 €</div>
+        </div>
+      </div>
+      <div class="card-actions" style="margin-top:2px;">
+        <button id="btn-iap-cancel" class="btn-secondary" style="flex:0.75;" type="button">Annuler</button>
+        <button id="btn-iap-confirm" class="btn-real-pay" style="flex:1.55;" type="button">✅ VALIDER L’ACHAT (TEST 0,00 €)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== MYSTERY CRATE LOOT REVEAL MODAL ======================== -->
+  <div id="crate-modal" class="modal-backdrop" style="z-index:92;">
+    <div class="modal-box" style="max-width:390px;width:88vw;text-align:center;border-color:rgba(251,191,36,0.75);">
+      <div class="hq-kicker" style="color:#fbbf24;">🎁 OUVERTURE DE COFFRE MARITIME</div>
+      <div id="crate-ico" style="font-size:52px;line-height:1.1;margin:4px 0;">👑</div>
+      <h2 id="crate-title" class="modal-title" style="margin:0;">JACKPOT !</h2>
+      <div id="crate-desc" class="card-sub" style="font-size:12px;color:#e2ecf4;line-height:1.45;">Récompense ajoutée à votre compagnie.</div>
+      <button id="btn-crate-ok" class="btn-primary" type="button" style="width:100%;margin-top:4px;">🎉 RÉCUPÉRER</button>
+    </div>
+  </div>
+
+  <script src="./js/data.js?v=27"></script>
+  <script src="./js/audio.js?v=27"></script>
+  <script src="./js/worldmap.js?v=27"></script>
+  <script type="module" src="./js/main.js?v=27"></script>
 </body>
 </html>
