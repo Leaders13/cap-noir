@@ -1,7 +1,7 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
-import './engine3d.js?v=23';
+import './engine3d.js?v=25';
 
 (() => {
   'use strict';
@@ -65,9 +65,9 @@ import './engine3d.js?v=23';
     const tMiss = Math.max(0, 100 - Math.round(ship.thrusterHealth ?? 100));
     const totalMiss = hMiss + eMiss * 0.75 + tMiss * 0.65;
     if (totalMiss < 1.5) return 0;
-    const base = Math.round(totalMiss * (6.5 + (sc.capacityMult || 1) * 3.2));
-    if (hasDrydock(ship.portId)) return Math.round(base * 0.15);
-    if (hasTerminal(ship.portId)) return Math.round(base * 0.60);
+    const base = Math.max(320, Math.round(totalMiss * (26 + (sc.capacityMult || 1) * 18 + (sc.price || 3000) * 0.00028) / 10) * 10);
+    if (hasDrydock(ship.portId)) return Math.max(180, Math.round((base * 0.25) / 10) * 10);
+    if (hasTerminal(ship.portId)) return Math.max(240, Math.round((base * 0.65) / 10) * 10);
     return base;
   }
 
@@ -153,10 +153,10 @@ import './engine3d.js?v=23';
     }
     return false;
   }
-  if (company.economyVersion !== 17) {
-    company.economyVersion = 17;
+  if (company.economyVersion !== 25) {
+    company.economyVersion = 25;
     company.contractsByPort = {};
-    company.candidates = D.generateStaffCandidates(7);
+    if (!company.candidates || company.candidates.length < 4) company.candidates = D.generateStaffCandidates(7);
     D.PORTS.forEach((p) => ensurePortContracts(p.id));
     D.saveCompany(company);
   } else {
@@ -169,6 +169,14 @@ import './engine3d.js?v=23';
       return (n / 1000000).toFixed(2).replace('.', ',') + ' M €';
     }
     return Math.round(n).toLocaleString('fr-FR') + ' €';
+  }
+
+  function fmtDuration(sec) {
+    const s = Math.max(1, Math.round(sec || 60));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    if (m <= 0) return `${r}s`;
+    return r > 0 ? `${m}m ${String(r).padStart(2, '0')}s` : `${m}m`;
   }
 
   function applyLoanRepayment(netGain) {
@@ -219,7 +227,7 @@ import './engine3d.js?v=23';
       distNm: dist,
       reward: Math.round((760 + dist * 0.35) * cMeta.baseRate * 1.05 / 10) * 10,
       fuelCost: Math.round((65 + dist * 0.055) * (0.78 + cMeta.baseRate * 0.20)),
-      transitSec: Math.max(9, Math.min(44, Math.round(7 + dist / 340))),
+      transitSec: Math.max(62, Math.min(240, Math.round(58 + dist / 48))),
       boom: false,
       stormBonus: false,
       stormWear: 0,
@@ -1204,7 +1212,7 @@ import './engine3d.js?v=23';
           </div>
         </div>
         <div class="card-sub">
-          Vers <strong>${dest.name}</strong> · ${c.distNm} nm (~${calc.transitSec}s) · Charge : <strong>${calc.volumeLabel}</strong>
+          Vers <strong>${dest.name}</strong> · ${c.distNm} nm (~${fmtDuration(calc.transitSec)}) · Charge : <strong>${calc.volumeLabel}</strong>
         </div>
         <div class="card-row">
           <span class="card-sub">Soute : -${fmtEuro(calc.fuelCost)} · Net <strong style="color:#6ee7b7;">+${fmtEuro(calc.netProfit)}</strong></span>
@@ -2149,8 +2157,11 @@ import './engine3d.js?v=23';
   function launch3DManoeuvre(ship, contract, port, freePractice = false) {
     Audio.init();
     const sc = D.getShipClass(ship.classId);
-    const baseTugFee = Math.max(90, Math.round((port.pilotFee || 300) * 0.35));
-    const tugFee = freePractice ? 0 : (hasTerminal(port.id) ? Math.round(baseTugFee * 0.5) : baseTugFee);
+    const baseTugFee = Math.max(
+      350,
+      Math.round((((port.pilotFee || 320) * 0.95 + (sc.tugsNeeded || 1) * 260) * Math.max(1, (sc.pilotMult || 1) * 0.72)) / 10) * 10
+    );
+    const tugFee = freePractice ? 0 : (hasTerminal(port.id) ? Math.round((baseTugFee * 0.55) / 10) * 10 : baseTugFee);
     activeSimMission = { shipUid: ship.uid, contract, port, freePractice, tugFee };
     activeScreen = 'sim';
     $('hq-screen').classList.remove('active');
@@ -2203,6 +2214,8 @@ import './engine3d.js?v=23';
       weatherLabel: wx.label,
     };
     engine3d.startDockingSession({ ship, shipClass: sc, port: simPort, contract });
+    const diffLbl = (engine3d.harbor && engine3d.harbor.difficultyLabel) ? ` · ${engine3d.harbor.difficultyLabel}` : '';
+    $('sim-port-name').textContent = `${port.name.split('·')[0].trim()}${diffLbl}`;
     // Adapt push/pull directional arrows to real berth side (east = quay right, west = quay left)
     if (tugOrdersEl && engine3d.harbor) {
       const isEast = engine3d.harbor.berthSide === 'east';
@@ -2214,7 +2227,7 @@ import './engine3d.js?v=23';
     $('btn-cam').textContent = 'CAM 3D';
     syncLightingButtons();
     updateBridgeControlsUI();
-    showGameToast(`${wx.icon} ${port.name.split('·')[0].trim()} · ${wx.label} (${wx.windKnots} nds)`, wx.hasRain ? 'blue' : 'green');
+    showGameToast(`${wx.icon} ${port.name.split('·')[0].trim()}${diffLbl} · ${wx.label} (${wx.windKnots} nds)`, wx.hasRain ? 'blue' : 'green');
     Audio.playHorn(sc.hornFreq, 1.3);
   }
 
@@ -2444,10 +2457,12 @@ import './engine3d.js?v=23';
 
     if (m && !m.freePractice && m.contract) {
       const ship = company.fleet.find((s) => s.uid === m.shipUid);
+      const sc = ship ? D.getShipClass(ship.classId) : D.SHIP_CLASSES[0];
       const c = m.contract;
-      const bonusRate = grade === 'S' ? 0.25 : (grade === 'A' ? 0.15 : 0.08);
+      const portBonusPct = (engine3d.harbor && engine3d.harbor.bonusPct) || 0;
+      const bonusRate = (grade === 'S' ? 0.25 : (grade === 'A' ? 0.15 : 0.08)) + portBonusPct;
       const captainBonus = Math.round(c.reward * bonusRate);
-      const dmgCost = Math.round(dmg * 28);
+      const dmgCost = Math.round(dmg * (48 + (sc.capacityMult || 1) * 32));
       const net = Math.max(0, c.reward + captainBonus - dmgCost);
       const { cashAdded } = applyLoanRepayment(net);
 
@@ -2474,11 +2489,12 @@ import './engine3d.js?v=23';
       }
       recordVoyageStats(ship, c, net, 0, grade === 'S');
       selectedPortId = c.to;
-      ensurePortContracts(c.to);
+      ensurePortContracts(c.to, ship || null);
       D.saveCompany(company);
 
+      const diffTag = (engine3d.harbor && engine3d.harbor.difficulty > 1) ? ` · ${engine3d.harbor.difficultyLabel}` : '';
       $('deb-title').textContent = `Manœuvre Rang ${grade} !`;
-      $('deb-sub').textContent = `${m.port.name} · Accostage manuel${grade === 'S' ? ' · +1 ⭐ Réputation' : ''}`;
+      $('deb-sub').textContent = `${m.port.name}${diffTag}${grade === 'S' ? ' · +1 ⭐' : ''}`;
       $('deb-base').textContent = `+${fmtEuro(c.reward)}`;
       $('deb-bonus').textContent = `+${fmtEuro(captainBonus)}`;
       $('deb-dmg').textContent = dmgCost > 0 ? `-${fmtEuro(dmgCost)}` : '0 €';
@@ -2689,11 +2705,22 @@ import './engine3d.js?v=23';
     ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    // Harbor quay walls on radar
-    ctx.fillStyle = 'rgba(148,163,184,0.65)';
+    // Exact Harbor Stone Quays, Breakwaters, Inner Moles, Chicane Piers & Lock Walls on Radar!
     for (const box of engine3d.harbor.colliders) {
-      const [x1, y1] = toR((box.minX + box.maxX) * 0.5, (box.minZ + box.maxZ) * 0.5);
-      ctx.fillRect(x1 - 4, y1 - 4, 8, 8);
+      const p1 = toR(box.minX, box.minZ);
+      const p2 = toR(box.maxX, box.minZ);
+      const p3 = toR(box.maxX, box.maxZ);
+      const p4 = toR(box.minX, box.maxZ);
+      ctx.fillStyle = box.kind === 'mole' || box.kind === 'lock'
+        ? 'rgba(251,191,36,0.52)'
+        : 'rgba(148,163,184,0.68)';
+      ctx.beginPath();
+      ctx.moveTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]);
+      ctx.lineTo(p3[0], p3[1]);
+      ctx.lineTo(p4[0], p4[1]);
+      ctx.closePath();
+      ctx.fill();
     }
     // Buoys
     for (const bu of engine3d.buoys) {
@@ -2701,13 +2728,28 @@ import './engine3d.js?v=23';
       ctx.fillStyle = bu.isPort ? '#ff4d42' : '#34d399';
       ctx.beginPath(); ctx.arc(bx, by, 2.8, 0, Math.PI * 2); ctx.fill();
     }
-    // Dashed green guide line & glowing green berth rectangle on radar!
+    // Dashed green multi-waypoint guide path & glowing green berth rectangle on radar!
     const [hx, hy] = toR(engine3d.harbor.berthX, engine3d.harbor.berthZ);
     ctx.save();
-    ctx.strokeStyle = 'rgba(38,255,154,0.6)';
+    ctx.strokeStyle = 'rgba(38,255,154,0.68)';
     ctx.setLineDash([3, 3]);
     ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(C, C); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.beginPath();
+    const wps = engine3d.harbor.waypointsWorld;
+    if (wps && wps.length >= 2) {
+      let started = false;
+      for (const [wx, wz] of wps) {
+        if (wz < b.z + 18) {
+          const [rxp, ryp] = toR(wx, wz);
+          if (!started) { ctx.moveTo(C, C); ctx.lineTo(rxp, ryp); started = true; }
+          else ctx.lineTo(rxp, ryp);
+        }
+      }
+      if (!started) { ctx.moveTo(C, C); ctx.lineTo(hx, hy); }
+    } else {
+      ctx.moveTo(C, C); ctx.lineTo(hx, hy);
+    }
+    ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = 'rgba(38,255,154,0.35)';
     ctx.strokeStyle = '#26ff9a';

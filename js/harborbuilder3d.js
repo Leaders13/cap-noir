@@ -89,19 +89,184 @@ function addPalmTree(parent, trunkMat, frondMat, x, y, z, scale = 1.0) {
 }
 
 // ============================================================================
-// PER-PORT UNIQUE LAYOUT CONFIGURATION (West Port-Side vs East Starboard-Side!)
+// PER-PORT UNIQUE LAYOUT & COMPLEX GEOMETRY CONFIG (4 Harbor Shapes × 28 Ports!)
+// - 'straight'    (⭐ Facile, +0%)    : Direct entrance basin
+// - 'l_bend'      (⭐⭐ Interm., +15%): Offset entrance + inner stone mole dogleg to deep rear berth
+// - 'chicane'     (⭐⭐⭐ Diff., +30%): Offset entrance + twin staggered inner finger piers (S-curve!)
+// - 'lock_narrow' (⭐⭐⭐⭐ Exp., +45%): Extended narrow stone lock throat (29m) + inner guide mole!
 // ============================================================================
 const EAST_BERTH_PORTS = new Set([
   'lehavre', 'santos', 'dakar', 'barcelona', 'piraeus', 'hamburg',
   'dubai', 'jeddah', 'singapore', 'tokyo', 'miami', 'losangeles', 'capetown', 'mumbai',
 ]);
 
-export function getPortLayoutConfig(portId) {
+const PORT_SHAPE_MAP = {
+  // ⭐ Direct Basin (Easy)
+  alger: 'straight', brest: 'straight', dakar: 'straight', miami: 'straight',
+  barcelona: 'straight', abidjan: 'straight', piraeus: 'straight',
+  // ⭐⭐ L-Bend Inner Darse (Intermediate · +15% 3D Bonus)
+  marseille: 'l_bend', lehavre: 'l_bend', sydney: 'l_bend', genoa: 'l_bend',
+  santos: 'l_bend', capetown: 'l_bend', losangeles: 'l_bend',
+  // ⭐⭐⭐ S-Chicane + Finger Piers (Hard · +30% 3D Bonus)
+  rotterdam: 'chicane', hamburg: 'chicane', newyork: 'chicane', singapore: 'chicane',
+  shanghai: 'chicane', hongkong: 'chicane', tokyo: 'chicane',
+  // ⭐⭐⭐⭐ Narrow Lock / Canal Throat (Expert · +45% 3D Bonus)
+  panama: 'lock_narrow', suez: 'lock_narrow', gibraltar: 'lock_narrow', dubai: 'lock_narrow',
+  tangier: 'lock_narrow', jeddah: 'lock_narrow', mumbai: 'lock_narrow',
+};
+
+const SHAPE_META = {
+  straight:    { difficulty: 1, difficultyLabel: '⭐ Bassin Direct',        bonusPct: 0.00 },
+  l_bend:      { difficulty: 2, difficultyLabel: '⭐⭐ Coude en L (+15%)',  bonusPct: 0.15 },
+  chicane:     { difficulty: 3, difficultyLabel: '⭐⭐⭐ Chicane S (+30%)', bonusPct: 0.30 },
+  lock_narrow: { difficulty: 4, difficultyLabel: '⭐⭐⭐⭐ Écluse (+45%)',  bonusPct: 0.45 },
+};
+
+function normBox(x1, x2, z1, z2, kind = 'quay') {
+  return {
+    minX: Math.min(x1, x2), maxX: Math.max(x1, x2),
+    minZ: Math.min(z1, z2), maxZ: Math.max(z1, z2),
+    kind,
+  };
+}
+
+export function getPortLayoutConfig(portId, hx = 0, hz = -165) {
   const id = portId || 'marseille';
   const berthSide = EAST_BERTH_PORTS.has(id) ? 'east' : 'west';
+  const berthSign = berthSide === 'east' ? 1 : -1;
+  const oppSign = -berthSign;
+  const shape = PORT_SHAPE_MAP[id] || 'straight';
+  const meta = SHAPE_META[shape] || SHAPE_META.straight;
+
+  // Base outer basin walls (West, North, East) — local coordinates relative to (hx, hz)
+  const localBoxes = [
+    normBox(-54, -38, -55, 43, 'outer'), // West Quay
+    normBox(-54,  54, -65, -51, 'outer'), // North Quay
+    normBox( 38,  54, -55, 43, 'outer'), // East Quay
+  ];
+
+  let mouthX = 0;
+  let mouthHalfW = 22;
+  let pierLeftX = -22.5;
+  let pierRightX = 22.5;
+  let pierZ = 41;
+  let berthZLocal = -8;
+  let aiShipZLocal = -8;
+  let basinEntryZLocal = 32; // stern must clear this local Z before final berth push
+  const extraStructures = []; // Breakwater arms, inner moles, finger piers, lock walls!
+  let waypointsLocal = [];
+
+  if (shape === 'l_bend') {
+    // Offset entrance on offshore side + jutting inner stone mole on berth side!
+    mouthX = oppSign * 19;
+    mouthHalfW = 16.5;
+    // Long breakwater arm spanning from berth side past center to oppSign * 2
+    const longArm = normBox(berthSign * 46, oppSign * 2, 37, 45, 'breakwater');
+    const shortArm = normBox(oppSign * 46, oppSign * 36, 37, 45, 'breakwater');
+    // Inner Dogleg Stone Mole forcing a 90° bend around its nose to reach deep rear berth!
+    const innerMole = normBox(berthSign * 38, berthSign * 4, 11, 19, 'mole');
+    extraStructures.push(longArm, shortArm, innerMole);
+    pierLeftX = Math.min(oppSign * 2.5, oppSign * 35.5);
+    pierRightX = Math.max(oppSign * 2.5, oppSign * 35.5);
+    berthZLocal = -22;
+    aiShipZLocal = -22;
+    basinEntryZLocal = 8;
+    waypointsLocal = [
+      [mouthX, 102],
+      [mouthX, 44],
+      [oppSign * 18, 15],
+      [oppSign * 5, -6],
+      [berthSign * 26, -22],
+    ];
+  } else if (shape === 'chicane') {
+    // S-Curve Chicane: entrance on berth side -> swing offshore around Pier 1 -> swing back around Spur 2 to deep berth!
+    mouthX = berthSign * 14;
+    mouthHalfW = 16.5;
+    const armOpp = normBox(oppSign * 46, oppSign * 3, 37, 45, 'breakwater');
+    const armBerth = normBox(berthSign * 46, berthSign * 31, 37, 45, 'breakwater');
+    const pier1 = normBox(berthSign * 38, berthSign * 4, 14, 21, 'mole');
+    const spur2 = normBox(oppSign * 38, oppSign * 16, -10, -3, 'mole');
+    extraStructures.push(armOpp, armBerth, pier1, spur2);
+    pierLeftX = Math.min(oppSign * 3.5, berthSign * 30.5);
+    pierRightX = Math.max(oppSign * 3.5, berthSign * 30.5);
+    berthZLocal = -23;
+    aiShipZLocal = -30;
+    basinEntryZLocal = 10;
+    waypointsLocal = [
+      [mouthX, 102],
+      [mouthX, 44],
+      [oppSign * 14, 23],
+      [oppSign * 6, 4],
+      [berthSign * 14, -12],
+      [berthSign * 26, -23],
+    ];
+  } else if (shape === 'lock_narrow') {
+    // Extended Tight 29m Stone Lock Throat (30m long!) + Inner Guide Mole!
+    mouthX = 0;
+    mouthHalfW = 14.5;
+    const armW = normBox(-46, -14.5, 37, 45, 'breakwater');
+    const armE = normBox( 14.5,  46, 37, 45, 'breakwater');
+    const lockW = normBox(-24, -14.5, 32, 62, 'lock');
+    const lockE = normBox( 14.5,  24, 32, 62, 'lock');
+    const guideMole = normBox(oppSign * 38, oppSign * 16, 4, 11, 'mole');
+    extraStructures.push(armW, armE, lockW, lockE, guideMole);
+    pierLeftX = -15.5;
+    pierRightX = 15.5;
+    pierZ = 60;
+    berthZLocal = -21;
+    aiShipZLocal = -28;
+    basinEntryZLocal = 28;
+    waypointsLocal = [
+      [0, 112],
+      [0, 62],
+      [0, 32],
+      [berthSign * 14, 4],
+      [berthSign * 26, -21],
+    ];
+  } else {
+    // Classic Straight Entrance Basin
+    const armW = normBox(-46, -22, 37, 45, 'breakwater');
+    const armE = normBox( 22,  46, 37, 45, 'breakwater');
+    extraStructures.push(armW, armE);
+    berthZLocal = -8;
+    aiShipZLocal = -8;
+    basinEntryZLocal = 32;
+    waypointsLocal = [
+      [0, 102],
+      [0, 44],
+      [berthSign * 14, 12],
+      [berthSign * 26, -8],
+    ];
+  }
+
+  const allLocalColliders = [...localBoxes, ...extraStructures];
+  const worldColliders = allLocalColliders.map((b) => ({
+    minX: hx + b.minX, maxX: hx + b.maxX,
+    minZ: hz + b.minZ, maxZ: hz + b.maxZ,
+    kind: b.kind,
+  }));
+
   return {
     portId: id,
-    berthSide, // 'west' (dock left, lighthouse right) | 'east' (dock right, lighthouse left)
+    berthSide,
+    berthSign,
+    oppSign,
+    shape,
+    difficulty: meta.difficulty,
+    difficultyLabel: meta.difficultyLabel,
+    bonusPct: meta.bonusPct,
+    mouthX,
+    mouthHalfW,
+    pierLeftX,
+    pierRightX,
+    pierZ,
+    berthZLocal,
+    aiShipZLocal,
+    basinEntryZLocal,
+    extraStructures,
+    localColliders: allLocalColliders,
+    worldColliders,
+    waypointsLocal,
     lighthouseOffsetX: berthSide === 'east' ? -64 : 64,
   };
 }
@@ -410,16 +575,16 @@ function addQuaySafetyDetails(parent, darkMat, qH) {
   }
 }
 
-function addAIMooringLines(parent, oppSign, aiX, aiLen, aiBeam, qH) {
+function addAIMooringLines(parent, oppSign, aiX, aiLen, aiBeam, qH, aiZ = -8) {
   // Authentic taut mooring hawsers linking the moored AI ship's bow & stern to the quay bollards!
   const lineMat = new THREE.LineBasicMaterial({ color: 0xd8cdb2, transparent: true, opacity: 0.85 });
   const quayBollardX = oppSign * 39.2;
   const shipSideX = aiX + oppSign * (aiBeam * 0.44);
   const pairs = [
-    [[shipSideX, 2.6, -8 - aiLen * 0.42], [quayBollardX, qH + 0.55, -8 - aiLen * 0.48 - 3.5]],
-    [[shipSideX, 2.6, -8 - aiLen * 0.34], [quayBollardX, qH + 0.55, -8 - aiLen * 0.20]],
-    [[shipSideX, 2.5, -8 + aiLen * 0.34], [quayBollardX, qH + 0.55, -8 + aiLen * 0.20]],
-    [[shipSideX, 2.5, -8 + aiLen * 0.42], [quayBollardX, qH + 0.55, -8 + aiLen * 0.48 + 3.5]],
+    [[shipSideX, 2.6, aiZ - aiLen * 0.42], [quayBollardX, qH + 0.55, aiZ - aiLen * 0.48 - 3.5]],
+    [[shipSideX, 2.6, aiZ - aiLen * 0.34], [quayBollardX, qH + 0.55, aiZ - aiLen * 0.20]],
+    [[shipSideX, 2.5, aiZ + aiLen * 0.34], [quayBollardX, qH + 0.55, aiZ + aiLen * 0.20]],
+    [[shipSideX, 2.5, aiZ + aiLen * 0.42], [quayBollardX, qH + 0.55, aiZ + aiLen * 0.48 + 3.5]],
   ];
   for (const [p1, p2] of pairs) {
     const a = new THREE.Vector3(...p1), b = new THREE.Vector3(...p2);
@@ -736,15 +901,27 @@ export function createDockingGuide3D(harbor, shipClass) {
   floorPad.position.y = 0.18;
   zoneGroup.add(floorPad);
 
-  // 4) Slim Understated Nautical Approach Channel Markers skimming cleanly over the water!
-  const pathPoints = [
-    new THREE.Vector3(0, 0.65, -28),
-    new THREE.Vector3(0, 0.65, -58),
-    new THREE.Vector3(0, 0.65, -88),
-    new THREE.Vector3(sideSign * 5, 0.65, -114),
-    new THREE.Vector3(sideSign * 16, 0.65, -134),
-    new THREE.Vector3(bx - sideSign * 2, 0.65, -148),
-  ];
+  // 4) Curved Nautical Approach Channel Chevrons following this port's REAL bends / chicanes / lock throat!
+  const rawWps = (harbor.waypointsWorld && harbor.waypointsWorld.length >= 2)
+    ? harbor.waypointsWorld
+    : [
+        [harbor.x, harbor.z + 102],
+        [harbor.x, harbor.z + 44],
+        [harbor.x + sideSign * 14, harbor.z + 12],
+        [bx, bz],
+      ];
+  // Interpolate smooth intermediate chevron points along every waypoint leg!
+  const pathPoints = [];
+  for (let i = 0; i < rawWps.length - 1; i++) {
+    const [x0, z0] = rawWps[i];
+    const [x1, z1] = rawWps[i + 1];
+    const segLen = Math.hypot(x1 - x0, z1 - z0);
+    const steps = Math.max(1, Math.min(3, Math.round(segLen / 24)));
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      pathPoints.push(new THREE.Vector3(x0 + (x1 - x0) * t, 0.65, z0 + (z1 - z0) * t));
+    }
+  }
   const chevrons = [];
   const chevShape = new THREE.Shape();
   chevShape.moveTo(0, 2.0);
@@ -1420,22 +1597,60 @@ export function createHarbor3D(portId, hx, hz) {
   addM(g, UNIT_BOX, quayMat, [46, qH * 0.5 - 0.5, -6], [16, qH + 1.0, 98]);
   addM(g, UNIT_BOX, asphaltMat, [46, qH + 0.04, -6], [15.4, 0.08, 97.2], [0, 0, 0], false);
 
-  // Breakwater Entrance Arms (SW & SE) + Natural Granite Armor-Stone Rip-Rap!
-  addM(g, UNIT_BOX, quayMat, [-34, qH * 0.5 - 0.5, 41], [24, qH + 1.0, 8]);
-  addM(g, UNIT_BOX, quayMat, [ 34, qH * 0.5 - 0.5, 41], [24, qH + 1.0, 8]);
+  // Dynamic Breakwaters, Inner Dogleg Moles, S-Chicane Finger Piers & Narrow Lock Throat Walls!
   const ripRapMat = new THREE.MeshStandardMaterial({ color: 0x5c6066, roughness: 0.94, flatShading: true });
   const rockGeo = new THREE.DodecahedronGeometry(1.75, 0);
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 9; i++) {
-      const rx = s * (23.5 + i * 2.8);
-      const rz = 45.8 + (i % 2) * 0.9;
-      const rk = new THREE.Mesh(rockGeo, ripRapMat);
-      rk.position.set(rx, 0.85 + (i % 3) * 0.25, rz);
-      rk.scale.set(1.2 + (i % 3) * 0.22, 0.72 + (i % 2) * 0.2, 1.15);
-      rk.rotation.set(i * 0.7, i * 1.1, i * 0.4);
-      rk.castShadow = true;
-      rk.receiveShadow = true;
-      g.add(rk);
+  for (const st of layout.extraStructures) {
+    const cx = (st.minX + st.maxX) * 0.5;
+    const cz = (st.minZ + st.maxZ) * 0.5;
+    const sx = st.maxX - st.minX;
+    const sz = st.maxZ - st.minZ;
+    addM(g, UNIT_BOX, quayMat, [cx, qH * 0.5 - 0.5, cz], [sx, qH + 1.0, sz]);
+    addM(g, UNIT_BOX, asphaltMat, [cx, qH + 0.04, cz], [Math.max(1, sx - 0.6), 0.08, Math.max(1, sz - 0.6)], [0, 0, 0], false);
+
+    if (st.kind === 'breakwater') {
+      // Natural granite armor-stone rip-rap along the outer seaward breakwater edge!
+      const rocksN = Math.max(4, Math.round(sx / 3.2));
+      for (let i = 0; i < rocksN; i++) {
+        const rx = st.minX + 1.6 + (i / Math.max(1, rocksN - 1)) * Math.max(1, sx - 3.2);
+        const rz = st.maxZ + 0.85 + (i % 2) * 0.7;
+        const rk = new THREE.Mesh(rockGeo, ripRapMat);
+        rk.position.set(rx, 0.85 + (i % 3) * 0.25, rz);
+        rk.scale.set(1.15 + (i % 3) * 0.2, 0.72 + (i % 2) * 0.2, 1.1);
+        rk.rotation.set(i * 0.7, i * 1.1, i * 0.4);
+        rk.castShadow = true;
+        rk.receiveShadow = true;
+        g.add(rk);
+      }
+    } else if (st.kind === 'mole') {
+      // Inner Dogleg Mole / Chicane Finger Pier: rubber fenders, bollards, yellow hazard curb & glowing nose beacon!
+      addM(g, UNIT_BOX, safetyYellowMat, [cx, qH + 0.09, st.minZ + 0.35], [sx - 0.4, 0.06, 0.42], [0, 0, 0], false);
+      addM(g, UNIT_BOX, safetyYellowMat, [cx, qH + 0.09, st.maxZ - 0.35], [sx - 0.4, 0.06, 0.42], [0, 0, 0], false);
+      for (let mx = st.minX + 3.5; mx <= st.maxX - 3.5; mx += 7.5) {
+        addM(g, UNIT_BOX, rubberMat, [mx, 1.55, st.minZ - 0.35], [1.4, 2.0, 0.7]);
+        addM(g, UNIT_BOX, rubberMat, [mx, 1.55, st.maxZ + 0.35], [1.4, 2.0, 0.7]);
+        addM(g, UNIT_CYL, bollardMat, [mx, qH + 0.45, cz], [0.28, 0.82, 0.28]);
+      }
+      // Flashing amber/white hazard beacon right on the jutting tip of the mole!
+      const tipX = Math.abs(st.minX) < Math.abs(st.maxX) ? (st.minX + 1.2) : (st.maxX - 1.2);
+      addM(g, UNIT_CYL, whiteMat, [tipX, qH + 1.8, cz], [0.22, 3.6, 0.22]);
+      addM(g, UNIT_SPH, glowAmber, [tipX, qH + 3.85, cz], [0.34, 0.34, 0.34], [0, 0, 0], false);
+      addHalo(g, 0xffbe3d, [tipX, qH + 3.85, cz], 5.6, 0.90);
+    } else if (st.kind === 'lock') {
+      // Extended Narrow Stone Lock / Canal Throat Wall: tight rubber fenders, yellow hazard curbs & lock control hut!
+      const innerFaceX = cx < 0 ? st.maxX : st.minX;
+      const inwardSign = cx < 0 ? 1 : -1;
+      addM(g, UNIT_BOX, safetyYellowMat, [innerFaceX - inwardSign * 0.45, qH + 0.10, cz], [0.55, 0.06, sz - 0.6], [0, 0, 0], false);
+      for (let lz = st.minZ + 3; lz <= st.maxZ - 3; lz += 5.5) {
+        addM(g, UNIT_BOX, rubberMat, [innerFaceX + inwardSign * 0.32, 1.55, lz], [0.65, 2.2, 1.35]);
+        addM(g, UNIT_CYL, bollardMat, [innerFaceX - inwardSign * 1.4, qH + 0.42, lz], [0.28, 0.82, 0.28]);
+      }
+      if (cx > 0) {
+        // Lockmaster control house overlooking the narrow lock throat!
+        addM(g, UNIT_BOX, whiteMat, [cx + 0.8, qH + 2.2, cz], [4.2, 4.4, 7.2]);
+        addM(g, UNIT_BOX, darkMetal, [cx + 0.8, qH + 4.6, cz], [4.8, 0.45, 7.8]);
+        addM(g, UNIT_BOX, glowAmber, [cx - 1.35, qH + 2.8, cz], [0.08, 1.2, 5.2], [0, 0, 0], false);
+      }
     }
   }
 
@@ -1443,9 +1658,9 @@ export function createHarbor3D(portId, hx, hz) {
   const berthEdgeX = berthSign * 38.4;
   addM(g, UNIT_BOX, safetyYellowMat, [berthEdgeX, qH + 0.09, -6], [0.45, 0.05, 86], [0, 0, 0], false);
 
-  // Glowing Quay-Wall LED Berthing Approach Display Board (Real Maritime Docking Aid!)
+  // Glowing Quay-Wall LED Berthing Approach Display Board (aligned to true deep berth Z!)
   const boardGroup = new THREE.Group();
-  boardGroup.position.set(berthSign * 40.4, qH, -6);
+  boardGroup.position.set(berthSign * 40.4, qH, layout.berthZLocal);
   addM(boardGroup, UNIT_CYL, darkMetal, [0, 2.2, -2.6], [0.16, 4.4, 0.16]);
   addM(boardGroup, UNIT_CYL, darkMetal, [0, 2.2,  2.6], [0.16, 4.4, 0.16]);
   addM(boardGroup, UNIT_BOX, darkMetal, [0, 4.4, 0], [0.55, 2.4, 6.4]);
@@ -1470,19 +1685,19 @@ export function createHarbor3D(portId, hx, hz) {
   }
   addQuaySafetyDetails(g, darkMetal, qH);
 
-  // Authentic Painted Masonry Pierhead Entrance Light Towers (Port Red / Starboard Green!)
+  // Authentic Painted Masonry Pierhead Entrance Light Towers (Port Red / Starboard Green at exact mouth!)
   const pierRedMat = new THREE.MeshStandardMaterial({ color: 0xc22b26, roughness: 0.48 });
   const pierGreenMat = new THREE.MeshStandardMaterial({ color: 0x16804a, roughness: 0.48 });
   for (const [px, topMat, glowMat, haloHex] of [
-    [-22.5, pierRedMat, glowRed, 0xff2824],
-    [ 22.5, pierGreenMat, glowGreen, 0x22ff78],
+    [layout.pierLeftX,  pierRedMat,   glowRed,   0xff2824],
+    [layout.pierRightX, pierGreenMat, glowGreen, 0x22ff78],
   ]) {
-    addM(g, new THREE.CylinderGeometry(1.15, 1.45, 2.4, 8), whiteMat, [px, qH + 1.2, 41]);
-    addM(g, new THREE.CylinderGeometry(0.95, 1.12, 2.6, 8), topMat, [px, qH + 3.7, 41]);
-    addM(g, new THREE.CylinderGeometry(1.22, 1.22, 0.24, 8), whiteMat, [px, qH + 5.1, 41]);
-    addM(g, new THREE.CylinderGeometry(0.62, 0.62, 1.1, 8), glowMat, [px, qH + 5.75, 41], [1, 1, 1], [0, 0, 0], false);
-    addM(g, new THREE.ConeGeometry(0.85, 0.85, 8), topMat, [px, qH + 6.65, 41]);
-    addHalo(g, haloHex, [px, qH + 5.75, 41], 6.4, 0.88);
+    addM(g, new THREE.CylinderGeometry(1.15, 1.45, 2.4, 8), whiteMat, [px, qH + 1.2, layout.pierZ]);
+    addM(g, new THREE.CylinderGeometry(0.95, 1.12, 2.6, 8), topMat, [px, qH + 3.7, layout.pierZ]);
+    addM(g, new THREE.CylinderGeometry(1.22, 1.22, 0.24, 8), whiteMat, [px, qH + 5.1, layout.pierZ]);
+    addM(g, new THREE.CylinderGeometry(0.62, 0.62, 1.1, 8), glowMat, [px, qH + 5.75, layout.pierZ], [1, 1, 1], [0, 0, 0], false);
+    addM(g, new THREE.ConeGeometry(0.85, 0.85, 8), topMat, [px, qH + 6.65, layout.pierZ]);
+    addHalo(g, haloHex, [px, qH + 5.75, layout.pierZ], 6.4, 0.88);
   }
 
   // Sleek Warm Sodium Quay Street Lamps + Mobile-Safe Volumetric Cones & Warm Apron Light Pools!
@@ -1745,11 +1960,12 @@ export function createHarbor3D(portId, hx, hz) {
     white: '#dce4ec',
   };
   const aiX = oppSign * (37.5 - aiVesselClass.beam * 0.5 - 1.2);
+  const aiZ = layout.aiShipZLocal ?? -8;
   const aiMesh = createShip3D(aiVesselClass, AI_LIVERY_HEX[cfg.aiLiv] || '#1e3a5f', cfg.aiName, { isAI: true, isMoored: true });
-  aiMesh.position.set(aiX, 0.0, -8);
+  aiMesh.position.set(aiX, 0.0, aiZ);
   aiMesh.rotation.y = Math.PI;
   g.add(aiMesh);
-  addAIMooringLines(g, oppSign, aiX, aiVesselClass.length, aiVesselClass.beam, qH);
+  addAIMooringLines(g, oppSign, aiX, aiVesselClass.length, aiVesselClass.beam, qH, aiZ);
 
   // 4b) LIVE MOVING OUTER-ROADSTEAD CARGO TRAFFIC (RIPAM-Compliant Underway Vessel!)
   const trafficShip = createShip3D(

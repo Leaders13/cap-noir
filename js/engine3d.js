@@ -12,7 +12,7 @@ import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
 import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=23';
 import { createShip3D } from './shipbuilder3d.js?v=23';
-import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=23';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=25';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -1063,28 +1063,41 @@ class MaritimeEngine3D {
       mode: 'cruise',
       signalCd: 0,
     };
-    // Pilot launch strictly holds its STARBOARD side of the narrow approach channel (RIPAM Rule 9!)
-    this.pilotAI = { x: hx + 18, z: hz + 66, yaw: Math.PI };
     const portId = (port && port.id) || 'marseille';
-    const layout = getPortLayoutConfig(portId);
+    const layout = getPortLayoutConfig(portId, hx, hz);
     const isEast = layout.berthSide === 'east';
     const berthOffsetX = isEast
       ? (38 - shipClass.beam * 0.5 - 1.8)
       : (-38 + shipClass.beam * 0.5 + 1.8);
+    const berthWorldX = hx + berthOffsetX;
+    const berthWorldZ = hz + layout.berthZLocal;
+    const waypointsWorld = layout.waypointsLocal.map(([wx, wz], idx, arr) =>
+      idx === arr.length - 1 ? [berthWorldX, berthWorldZ] : [hx + wx, hz + wz]
+    );
+    this.tugWpIdx = 0;
+
+    // Pilot launch strictly holds its STARBOARD side of this port's real entrance channel (RIPAM Rule 9!)
+    this.pilotAI = { x: hx + layout.mouthX + Math.max(11, layout.mouthHalfW - 3.5), z: hz + Math.max(66, layout.pierZ + 22), yaw: Math.PI };
+
     this.harbor = {
       x: hx, z: hz,
       berthSide: layout.berthSide,
-      berthX: hx + berthOffsetX,
-      berthZ: hz - 6,
+      shape: layout.shape,
+      difficulty: layout.difficulty,
+      difficultyLabel: layout.difficultyLabel,
+      bonusPct: layout.bonusPct,
+      mouthX: hx + layout.mouthX,
+      mouthHalfW: layout.mouthHalfW,
+      pierLeftX: hx + layout.pierLeftX,
+      pierRightX: hx + layout.pierRightX,
+      pierZ: hz + layout.pierZ,
+      basinEntryZ: hz + layout.basinEntryZLocal,
+      berthX: berthWorldX,
+      berthZ: berthWorldZ,
       berthHalfX: Math.max(3.6, shipClass.beam * 0.65),
       berthHalfZ: Math.max(9.0, shipClass.length * 0.58),
-      colliders: [
-        { minX: hx - 54, maxX: hx - 38, minZ: hz - 55, maxZ: hz + 43 }, // West Quay
-        { minX: hx - 54, maxX: hx + 54, minZ: hz - 65, maxZ: hz - 51 }, // North Quay
-        { minX: hx + 38, maxX: hx + 54, minZ: hz - 55, maxZ: hz + 43 }, // East Quay
-        { minX: hx - 46, maxX: hx - 22, minZ: hz + 37, maxZ: hz + 45 }, // SW Arm
-        { minX: hx + 22, maxX: hx + 46, minZ: hz + 37, maxZ: hz + 45 }, // SE Arm
-      ],
+      colliders: layout.worldColliders,
+      waypointsWorld,
     };
     this.lighthouse = { x: hx + layout.lighthouseOffsetX, z: hz + 42 };
 
@@ -1107,14 +1120,17 @@ class MaritimeEngine3D {
     }
     this.worldGroup.add(this.lighthouseMesh);
 
-    // Channel Entrance Buoys (3 Port Red, 3 Starboard Green!)
+    // Channel Entrance Buoys (3 Port Red, 3 Starboard Green leading directly into this port's real entrance mouth!)
     this.buoys = [];
     this.buoyMeshes = [];
+    const outerEndZ = hz + layout.pierZ + 20;
     for (let i = 1; i <= 3; i++) {
-      const bz = -i * 34;
-      const hw = 24;
+      const frac = i / 3; // 0.33 (near spawn) -> 1.0 (just outside pierheads)
+      const bz = -18 + (outerEndZ + 18) * frac;
+      const cx = layout.mouthX * (0.35 + 0.65 * frac);
+      const hw = Math.max(15.5, layout.mouthHalfW + 2.5 - frac * 1.5);
       for (const isPort of [true, false]) {
-        const bData = { x: isPort ? -hw : hw, z: bz, isPort, phase: i * 0.8 + (isPort ? 0 : 1.5) };
+        const bData = { x: cx + (isPort ? -hw : hw), z: bz, isPort, phase: i * 0.8 + (isPort ? 0 : 1.5) };
         this.buoys.push(bData);
         const bm = createBuoy3D(isPort);
         bm.position.set(bData.x, 0, bData.z);
@@ -1125,10 +1141,10 @@ class MaritimeEngine3D {
 
     // Coastal Basalt Reef Rocks outside channel
     this.rocks = [
-      { x: -58, z: -45, r: 5.5, rot: 0.4 },
-      { x: -64, z: -95, r: 6.2, rot: 1.9 },
-      { x:  56, z: -38, r: 5.2, rot: 2.3 },
-      { x:  66, z: -86, r: 6.0, rot: 0.9 },
+      { x: -62, z: -45, r: 5.5, rot: 0.4 },
+      { x: -68, z: -95, r: 6.2, rot: 1.9 },
+      { x:  60, z: -38, r: 5.2, rot: 2.3 },
+      { x:  68, z: -86, r: 6.0, rot: 0.9 },
     ];
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x343a42, roughness: 0.92, flatShading: true });
     for (const rk of this.rocks) {
@@ -1141,7 +1157,7 @@ class MaritimeEngine3D {
       this.worldGroup.add(rm);
     }
 
-    // Realistic Maritime Docking Zone Outline + Approach Chevrons!
+    // Realistic Maritime Docking Zone Outline + Curved Approach Chevrons!
     this.dockingGuide = createDockingGuide3D(this.harbor, shipClass);
     this.worldGroup.add(this.dockingGuide);
 
@@ -1156,8 +1172,8 @@ class MaritimeEngine3D {
     );
 
     this.boat = {
-      x: 4.0, y: 0, z: 12.0,
-      yaw: 0.04, pitch: 0, roll: 0,
+      x: layout.mouthX * 0.42 + 2.0, y: 0, z: 12.0,
+      yaw: 0.02, pitch: 0, roll: 0,
       u: 4.2, v: 0, r: 0,
       throttlePort: 0.35, throttleStbd: 0.35,
       rudderTarget: 0, rudderDeg: 0,
@@ -1356,7 +1372,7 @@ class MaritimeEngine3D {
 
       b.r += (rudderTorque + twinTorque + thrusterYawTorque - b.r * 2.15) * dt;
 
-      // 3D Harbor Assist Tugboat — REAL Smart Obstacle-Aware 4-Order ASD Traction & Docking Assist!
+      // 3D Harbor Assist Tugboat — REAL Smart Multi-Waypoint & Obstacle-Aware 4-Order ASD Assist!
       if (this.tugAssistActive) {
         if (this.tugWarnCd > 0) this.tugWarnCd = Math.max(0, this.tugWarnCd - dt);
         const order = this.tugOrder || 'auto';
@@ -1368,39 +1384,54 @@ class MaritimeEngine3D {
         const toBerthZ = this.harbor.berthZ - b.z;
         const distBerth = Math.hypot(toBerthX, toBerthZ);
 
-        // Exact stone-wall & harbor-mouth breakwater clearances!
-        // SW/SE breakwater arms span z = [hz + 37, hz + 45], narrowing entrance mouth to x = [hx - 22, hx + 22].
+        // Exact stone-wall, breakwater, inner-mole & narrow-lock clearances!
         const halfL = sc.length * 0.5;
         const halfB = sc.beam * 0.5;
-        const sternClearedMouth = (b.z + halfL) < (this.harbor.z + 32);
-        const inMouthZone = !sternClearedMouth && (b.z - halfL) < (this.harbor.z + 52);
-        const safeMouthHalfX = Math.max(2.5, 22 - halfB - 4.2);
+        const basinEntryZ = this.harbor.basinEntryZ ?? (this.harbor.z + 32);
+        const sternClearedBasin = (b.z + halfL) < basinEntryZ;
         const quayWallX = isEast ? (this.harbor.x + 38) : (this.harbor.x - 38);
         const oppWallX = isEast ? (this.harbor.x - 38) : (this.harbor.x + 38);
         const distToQuayWall = Math.abs(quayWallX - b.x) - halfB;
         const distToOppWall = Math.abs(oppWallX - b.x) - halfB;
         const distToNorthWall = (b.z - halfL) - (this.harbor.z - 51);
 
+        // Universal proximity check against non-berth obstacles (breakwaters, inner moles, chicane piers, lock walls!)
+        let repX = 0, repZ = 0, obstacleBlockingQuayPush = false;
+        const safePad = halfB + 3.4;
+        for (const box of (this.harbor.colliders || [])) {
+          if (box.kind === 'outer') continue;
+          const clX = Math.max(box.minX, Math.min(box.maxX, b.x));
+          const clZ = Math.max(box.minZ, Math.min(box.maxZ, b.z));
+          const dx = b.x - clX, dz = b.z - clZ;
+          const d = Math.hypot(dx, dz);
+          const nearPad = (box.kind === 'lock') ? (halfB + 2.4) : safePad;
+          if (d < nearPad + 2.5 && d > 0.001) {
+            const strength = Math.max(0, 1 - d / (nearPad + 2.5));
+            repX += (dx / d) * strength;
+            repZ += (dz / d) * strength;
+            if (toQuayWorldX * (clX - b.x) > 0.5 && d < nearPad + 1.5) {
+              obstacleBlockingQuayPush = true;
+            }
+          }
+        }
+
         // Always neutralize 92% of crosswind drift when tug is made fast!
         b.v -= windLateral * 0.92 * dt;
 
         if (order === 'push_quay') {
-          // Anti-breakwater guard: NEVER smash ship into the entrance pierhead arm!
-          const towardBreakwater = inMouthZone && (toQuayWorldX * (b.x - this.harbor.x) > safeMouthHalfX);
-          if (towardBreakwater) {
-            const centerErr = (this.harbor.x - b.x) * rx;
-            const safeV = Math.max(-1.1, Math.min(1.1, centerErr * 0.35));
-            b.v += (safeV - b.v) * Math.min(1, dt * 2.8);
+          if (obstacleBlockingQuayPush) {
+            // Anti-mole / anti-breakwater guard: NEVER smash ship into a stone mole, lock wall or pierhead!
+            const safeLat = (repX * rx + repZ * rz) * 1.4;
+            b.v += (safeLat - b.v) * Math.min(1, dt * 2.8);
             if (this.tugWarnCd <= 0 && this.cb.onRipamEvent) {
               this.tugWarnCd = 4.5;
               this.cb.onRipamEvent({
-                msg: '🚤 Remorqueur : Digue d’entrée trop proche ! Passez les jetées avant de pousser au quai.',
+                msg: '🚤 Remorqueur : Môle / digue trop proche ! Contournez l’obstacle avant de pousser au quai.',
                 tone: 'blue',
               });
             }
           } else {
-            // Strong lateral push TOWARD quay, smoothly cushioned in final 3.5 m before fenders (zero hull damage!)
-            const maxApproachV = sternClearedMouth
+            const maxApproachV = sternClearedBasin
               ? Math.max(0.20, Math.min(1.65, distToQuayWall * 0.36))
               : 1.45;
             const desiredV = quaySideLocal * maxApproachV;
@@ -1410,16 +1441,13 @@ class MaritimeEngine3D {
             b.r += (-yawErr * 0.75 - b.r * 0.85) * dt;
           }
         } else if (order === 'pull_off') {
-          // Strong lateral pull OFFSHORE away from quay, cushioned before opposite quay or pierhead!
-          const nearOppMouth = inMouthZone && (-toQuayWorldX * (b.x - this.harbor.x) > safeMouthHalfX);
-          const maxOffV = nearOppMouth
-            ? 0.0
-            : (sternClearedMouth ? Math.max(0.15, Math.min(1.65, (distToOppWall - 1.5) * 0.35)) : 1.55);
-          const desiredV = -quaySideLocal * maxOffV;
+          const maxOffV = sternClearedBasin
+            ? Math.max(0.15, Math.min(1.65, (distToOppWall - 1.5) * 0.35))
+            : 1.45;
+          const desiredV = -quaySideLocal * maxOffV + (repX * rx + repZ * rz) * 0.9;
           b.v += (desiredV - b.v) * Math.min(1, dt * (1.8 + tugPower * 0.45));
           b.r *= Math.max(0.7, 1 - dt * 0.85);
         } else if (order === 'brake') {
-          // Heavy check-towing braking astern to kill forward/aft headway cleanly!
           const brakeF = tugPower * 1.65;
           if (Math.abs(b.u) > 0.08) {
             b.u -= Math.sign(b.u) * Math.min(Math.abs(b.u), brakeF * dt);
@@ -1429,29 +1457,46 @@ class MaritimeEngine3D {
           b.v *= Math.max(0.65, 1 - dt * 1.4);
           b.r *= Math.max(0.65, 1 - dt * 1.6);
         } else {
-          // 'auto' — Smart Obstacle-Aware Harbor Pilot Tug:
-          // Phase 1 (!sternClearedMouth): Strictly center ship through harbor mouth between pierheads!
-          // Phase 2 (sternClearedMouth): Entire hull clear inside basin -> smooth velvet slide to green berth!
-          if (!sternClearedMouth) {
-            const chErrX = this.harbor.x - b.x;
-            const latChErr = chErrX * rx;
-            const desiredCenterV = Math.max(-1.45, Math.min(1.45, latChErr * 0.34));
-            b.v += (desiredCenterV - b.v) * Math.min(1, dt * 2.5);
-            // Extra pierhead repulsion if ship drifts close to SW or SE breakwater arm
-            if (inMouthZone && Math.abs(b.x - this.harbor.x) > safeMouthHalfX) {
-              const pushInward = Math.sign(this.harbor.x - b.x) * rx;
-              b.v += pushInward * tugPower * 1.25 * dt;
+          // 'auto' — Smart Multi-Waypoint Harbor Pilot Tug (handles Straight, L-Bend, S-Chicane & Narrow Lock!)
+          const wps = (this.harbor.waypointsWorld && this.harbor.waypointsWorld.length >= 2)
+            ? this.harbor.waypointsWorld
+            : [[this.harbor.berthX, this.harbor.berthZ]];
+          let wpIdx = this.tugWpIdx || 0;
+          while (wpIdx < wps.length - 1) {
+            const [wx, wz] = wps[wpIdx];
+            if (Math.hypot(wx - b.x, wz - b.z) < 13.5 || (b.z < wz - 3 && Math.abs(wx - b.x) < 18)) {
+              wpIdx++;
+            } else {
+              break;
             }
-            const targetYaw = Math.max(-0.26, Math.min(0.26, -chErrX * 0.012));
+          }
+          this.tugWpIdx = wpIdx;
+          const onFinalBerthLeg = (wpIdx >= wps.length - 1) && sternClearedBasin;
+
+          if (!onFinalBerthLeg) {
+            const [tx, tz] = wps[Math.min(wpIdx, wps.length - 1)];
+            const dWx = tx - b.x, dWz = tz - b.z;
+            const latWpErr = dWx * rx + dWz * rz;
+            const repLat = repX * rx + repZ * rz;
+            const desiredLatV = Math.max(-1.55, Math.min(1.55, latWpErr * 0.28 + repLat * 1.65));
+            b.v += (desiredLatV - b.v) * Math.min(1, dt * 2.8);
+
+            // Smooth heading toward next waypoint (clamped to avoid wild spinning in narrow locks!)
+            const rawTargetYaw = Math.atan2(-dWx, -dWz);
+            const maxYaw = this.harbor.shape === 'lock_narrow' && b.z > this.harbor.z + 24 ? 0.18 : 0.65;
+            const targetYaw = Math.max(-maxYaw, Math.min(maxYaw, rawTargetYaw));
             let yErr = targetYaw - b.yaw;
             while (yErr > Math.PI) yErr -= Math.PI * 2;
             while (yErr < -Math.PI) yErr += Math.PI * 2;
-            b.r += (yErr * 0.95 - b.r * 1.05) * dt;
-            if (b.u > 3.0) b.u -= (b.u - 3.0) * Math.min(1, dt * 0.9);
+            b.r += (yErr * 1.15 - b.r * 1.25) * dt;
+
+            // Keep controlled safe harbor transit speed (~2.4-2.8 m/s) around tight bends & locks!
+            const maxTransitU = this.harbor.difficulty >= 3 ? 2.45 : 2.85;
+            if (b.u > maxTransitU) b.u -= (b.u - maxTransitU) * Math.min(1, dt * 1.1);
+            else if (b.u < 1.5 && Math.hypot(dWx, dWz) > 12) b.u += (1.8 - b.u) * Math.min(1, dt * 0.7);
           } else {
-            // Entire hull (including stern) is safely inside the 76 m basin!
+            // Final Deep Inner Basin -> Velvet Fender Landing into Green Berth!
             const latErr = toBerthX * rx + toBerthZ * rz;
-            // Velvet fender cushion: smoothly cap lateral speed as we near the stone quay!
             const nearFenderCap = Math.max(0.18, Math.min(1.35, distToQuayWall * 0.32));
             const rawDesiredV = Math.max(-1.35, Math.min(1.35, latErr * 0.28));
             const pushingTowardQuay = (rawDesiredV * quaySideLocal) > 0;
@@ -1460,12 +1505,10 @@ class MaritimeEngine3D {
               : rawDesiredV;
             b.v += (desiredV - b.v) * Math.min(1, dt * 2.4);
 
-            // Align ship cleanly parallel to quay (0° or 180°)
             let yawErr = ((b.yaw % Math.PI) + Math.PI) % Math.PI;
             if (yawErr > Math.PI * 0.5) yawErr -= Math.PI;
-            b.r += (-yawErr * 1.10 - b.r * 1.25) * dt;
+            b.r += (-yawErr * 1.15 - b.r * 1.30) * dt;
 
-            // Smooth longitudinal positioning to berthZ + automatic North Quay anti-ramming brake!
             const fwdErr = toBerthX * fx + toBerthZ * fz;
             if (distToNorthWall < 12 && b.u > 0.15) {
               b.u -= Math.min(b.u, tugPower * 1.5 * dt);
@@ -1984,9 +2027,9 @@ class MaritimeEngine3D {
         }
       }
 
-      lp[7].set(this.harbor.x - 22.5, 7.6, this.harbor.z + 41, 2.6 * nightBoost);
+      lp[7].set(this.harbor.pierLeftX ?? (this.harbor.x - 22.5), 7.6, this.harbor.pierZ ?? (this.harbor.z + 41), 2.6 * nightBoost);
       lc[7].set(1.0, 0.18, 0.12);
-      lp[8].set(this.harbor.x + 22.5, 7.6, this.harbor.z + 41, 2.6 * nightBoost);
+      lp[8].set(this.harbor.pierRightX ?? (this.harbor.x + 22.5), 7.6, this.harbor.pierZ ?? (this.harbor.z + 41), 2.6 * nightBoost);
       lc[8].set(0.16, 1.0, 0.48);
     }
 
@@ -2083,9 +2126,9 @@ class MaritimeEngine3D {
       const quaySideLocal = toQuayWorldX * rx >= 0 ? 1 : -1;
       const offSide = -quaySideLocal; // offshore flank away from quay wall
       const order = this.tugOrder || 'auto';
-      const inBasin = (b.z + sc.length * 0.5) < (this.harbor.z + 32);
-      const mouthGuarded = !inBasin && (b.z - sc.length * 0.5) < (this.harbor.z + 52)
-        && (toQuayWorldX * (b.x - this.harbor.x) > Math.max(2.5, 22 - sc.beam * 0.5 - 4.2));
+      const basinEntryZ = this.harbor.basinEntryZ ?? (this.harbor.z + 32);
+      const inBasin = (b.z + sc.length * 0.5) < basinEntryZ;
+      const mouthGuarded = !inBasin && (b.z - sc.length * 0.5) < (this.harbor.z + 64);
 
       let targetTx, targetTz, dirX, dirZ, showLine = true;
       if ((order === 'push_quay' && !mouthGuarded) || (order === 'auto' && inBasin)) {

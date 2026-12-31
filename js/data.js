@@ -890,7 +890,8 @@ window.CAP_DATA = (() => {
       // Sweet-spot margins: fuel ~13-18%, pilot ~12-18%, clear profit on every voyage!
       const reward = Math.round((740 + dist * 0.34) * cMeta.baseRate * eventMult * stormMult * vipMult * (0.92 + Math.random() * 0.18) / 10) * 10;
       const fuelCost = Math.round((65 + dist * 0.055) * (0.78 + cMeta.baseRate * 0.20));
-      const transitSec = Math.max(9, Math.min(44, Math.round(7 + dist / 330)));
+      // Realistic maritime voyage duration: minimum 62s (~1 min) for short coastal routes, up to 240s (~4 min) long-haul!
+      const transitSec = Math.max(62, Math.min(240, Math.round(58 + dist / 48)));
 
       list.push({
         id: 'c_' + (contractSeq++),
@@ -929,7 +930,7 @@ window.CAP_DATA = (() => {
     const fuelCost = Math.round((contract.fuelCost * fuelMult * ecoCut) / 10) * 10;
     const pilotFee = Math.round((contract.pilotFee * pilotMult) / 10) * 10;
     const speedRatio = 15.0 / Math.max(8, (sc.maxKnots || 14) * engBoost * hullSpeedFactor);
-    const transitSec = Math.max(7, Math.min(50, Math.round((contract.transitSec || 15) * speedRatio)));
+    const transitSec = Math.max(60, Math.min(260, Math.round((contract.transitSec || 68) * speedRatio)));
     const vipOk = !contract.vipMinLengthM || (sc.realLengthM || 30) >= contract.vipMinLengthM;
     const cargoOk = sc.cargos.includes(contract.cargoType);
 
@@ -1145,7 +1146,7 @@ window.CAP_DATA = (() => {
       name: 'Kit Coque & Carénage',
       label: 'Kit Coque & Carénage',
       short: 'Coque +35 %',
-      price: 1200,
+      price: 2800,
       target: 'hull',
       restore: 35,
       effects: { hull: 35 },
@@ -1157,7 +1158,7 @@ window.CAP_DATA = (() => {
       name: 'Pièces Moteur & Injecteurs',
       label: 'Pièces Moteur & Injecteurs',
       short: 'Moteurs +40 %',
-      price: 1600,
+      price: 3900,
       target: 'engine',
       restore: 40,
       effects: { engineHealth: 40 },
@@ -1169,7 +1170,7 @@ window.CAP_DATA = (() => {
       name: 'Module Propulseurs & Radar',
       label: 'Module Propulseurs & Radar',
       short: 'Prop. +45 %',
-      price: 1400,
+      price: 3400,
       target: 'thruster',
       restore: 45,
       effects: { thrusterHealth: 45 },
@@ -1181,7 +1182,7 @@ window.CAP_DATA = (() => {
       name: 'Caisse Atelier Naval Complète',
       label: 'Caisse Atelier Naval Complète',
       short: 'Tout +35 %',
-      price: 3600,
+      price: 8500,
       target: 'all',
       restore: 35,
       effects: { hull: 35, engineHealth: 35, thrusterHealth: 35 },
@@ -1195,13 +1196,13 @@ window.CAP_DATA = (() => {
   const MAJOR_HUBS = new Set(['marseille', 'alger', 'barcelona', 'hamburg', 'lehavre', 'suez', 'panama', 'sydney', 'genoa', 'piraeus', 'tangier']);
 
   function getTerminalPrice(portId) {
-    if (MEGA_HUBS.has(portId)) return 75000;
-    if (MAJOR_HUBS.has(portId)) return 42000;
-    return 25000;
+    if (MEGA_HUBS.has(portId)) return 145000;
+    if (MAJOR_HUBS.has(portId)) return 82000;
+    return 46000;
   }
 
   function getDockPassiveIncome(portId, isDrydock = false) {
-    const base = MEGA_HUBS.has(portId) ? 1650 : (MAJOR_HUBS.has(portId) ? 1050 : 650);
+    const base = MEGA_HUBS.has(portId) ? 2600 : (MAJOR_HUBS.has(portId) ? 1650 : 980);
     return isDrydock ? Math.round(base * 0.85) : base;
   }
 
