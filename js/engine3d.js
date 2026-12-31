@@ -10,17 +10,19 @@ import { EffectComposer } from '../vendor/three/EffectComposer.js';
 import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
-import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=30';
-import { createShip3D } from './shipbuilder3d.js?v=30';
-import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=30';
+import { RGBELoader } from '../vendor/three/RGBELoader.js';
+import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=31';
+import { createShip3D } from './shipbuilder3d.js?v=31';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=31';
 import {
   parseGLBArrayBuffer,
+  loadBundledGLBScene,
   normalizeExternalShipModel,
   saveCustomGLB,
   loadCustomGLB,
   deleteCustomGLB,
-  getBundledGLBUrl,
-} from './glbloader.js?v=30';
+  getBundledGLBEntry,
+} from './glbloader.js?v=31';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -281,25 +283,28 @@ class MaritimeEngine3D {
 
     this.camera = new THREE.PerspectiveCamera(48, 1, 0.5, 1600);
 
-    // Pre-generate PMREM HDR Environment Maps for all 3 lighting moods!
+    // Pre-generate instant PMREM fallback maps, then hot-upgrade to REAL Poly Haven 32-bit float .hdr IBL!
     this.envMaps = [
       createSkyEnvMap(this.renderer, 0),
       createSkyEnvMap(this.renderer, 1),
       createSkyEnvMap(this.renderer, 2),
     ];
+    this._loadRealHDRIs();
 
-    // Primary Sun / Moon Directional Light with crisp PCFSoft Shadows!
+    // Primary Sun / Moon Directional Light with crisp 2048px PCFSoft Shadows!
     this.sunLight = new THREE.DirectionalLight(0xffb468, 3.1);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.width = 1024;
-    this.sunLight.shadow.mapSize.height = 1024;
+    const shadowRes = isMobile ? 1536 : 2048;
+    this.sunLight.shadow.mapSize.width = shadowRes;
+    this.sunLight.shadow.mapSize.height = shadowRes;
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 260;
     this.sunLight.shadow.camera.left = -65;
     this.sunLight.shadow.camera.right = 65;
     this.sunLight.shadow.camera.top = 65;
     this.sunLight.shadow.camera.bottom = -65;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.normalBias = 0.03;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -324,10 +329,21 @@ class MaritimeEngine3D {
     this.rockMeshes = [];
     this.harborCache = new Map();
 
-    // Real HDR Post-Processing Composer (Render -> UnrealBloomPass -> CinematicGradingPass)
+    // Real HDR Post-Processing Composer WITH WebGL2 4x MSAA Anti-Aliasing (ZERO jagged ship edges!)
     const w = Math.max(2, this.canvas.clientWidth || window.innerWidth);
     const h = Math.max(2, this.canvas.clientHeight || window.innerHeight);
-    this.composer = new EffectComposer(this.renderer);
+    let msaaTarget = null;
+    try {
+      if (this.renderer.capabilities.isWebGL2) {
+        msaaTarget = new THREE.WebGLRenderTarget(w, h, {
+          type: THREE.HalfFloatType,
+          samples: 4,
+        });
+      }
+    } catch {
+      msaaTarget = null;
+    }
+    this.composer = msaaTarget ? new EffectComposer(this.renderer, msaaTarget) : new EffectComposer(this.renderer);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
 
@@ -336,6 +352,39 @@ class MaritimeEngine3D {
 
     this.gradingPass = new ShaderPass(CinematicGradingShader);
     this.composer.addPass(this.gradingPass);
+  }
+
+  _loadRealHDRIs() {
+    const urls = ['./assets/hdri/sunset.hdr', './assets/hdri/day.hdr', './assets/hdri/night.hdr'];
+    const rgbe = new RGBELoader();
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    pmrem.compileEquirectangularShader();
+    const tasks = urls.map((url, idx) => new Promise((resolve) => {
+      rgbe.load(
+        url,
+        (tex) => {
+          try {
+            const rt = pmrem.fromEquirectangular(tex);
+            tex.dispose();
+            const old = this.envMaps[idx];
+            this.envMaps[idx] = rt.texture;
+            if (old && old.dispose) old.dispose();
+            if (this.lightingMode === idx && this.scene) {
+              this.scene.environment = this.envMaps[idx];
+            }
+          } catch (e) {
+            console.warn('HDRI PMREM failed:', url, e);
+          }
+          resolve(true);
+        },
+        undefined,
+        () => resolve(false)
+      );
+    }));
+    this.hdriReadyPromise = Promise.all(tasks).then(() => {
+      pmrem.dispose();
+      return true;
+    });
   }
 
   // ==========================================================================
@@ -939,24 +988,31 @@ class MaritimeEngine3D {
     this.currentShipMesh.userData.updateLighting(this.lightingMode);
     this.shipContainer.add(this.currentShipMesh);
 
-    // Check asynchronously for a custom user-imported .glb (IndexedDB) or bundled assets/models/<id>.glb!
+    // Load custom user-imported .glb (IndexedDB) OR our bundled 20,000-triangle CC0 PBR .glb ship!
     const token = (this._mountToken = (this._mountToken || 0) + 1);
-    (async () => {
+    this._pendingMountPromise = (async () => {
       try {
-        let buf = await loadCustomGLB(shipClass.id);
-        if (!buf) {
-          const url = await getBundledGLBUrl(shipClass.id);
-          if (url) {
-            const resp = await fetch(url);
-            if (resp.ok) buf = await resp.arrayBuffer();
+        let raw = null;
+        let rotY = 0;
+        let draftFrac = 0.16;
+        let aspectScale = [1, 1, 1];
+        const customBuf = await loadCustomGLB(shipClass.id);
+        if (customBuf) {
+          raw = await parseGLBArrayBuffer(customBuf);
+        } else {
+          const entry = await getBundledGLBEntry(shipClass.id);
+          if (entry && entry.url) {
+            rotY = entry.rotY || 0;
+            draftFrac = entry.draftFrac !== undefined ? entry.draftFrac : 0.16;
+            if (Array.isArray(entry.aspectScale)) aspectScale = entry.aspectScale;
+            raw = await loadBundledGLBScene(entry.url);
           }
         }
-        if (!buf || token !== this._mountToken) return;
-        const raw = await parseGLBArrayBuffer(buf);
-        if (token !== this._mountToken) return;
-        const extMesh = normalizeExternalShipModel(raw, shipClass);
+        if (!raw || token !== this._mountToken) return false;
+        const extMesh = normalizeExternalShipModel(raw, shipClass, { rotY, draftFrac, aspectScale, flagId: fl });
         extMesh.userData.shipClassId = shipClass.id;
         extMesh.userData.liveryHex = liveryHex;
+        extMesh.userData.updateLighting(this.lightingMode);
         if (this.currentShipMesh) {
           this.shipContainer.remove(this.currentShipMesh);
           if (this.currentShipMesh.userData.dispose) this.currentShipMesh.userData.dispose();
@@ -966,10 +1022,18 @@ class MaritimeEngine3D {
         if (this.cb && typeof this.cb.onExternalModelState === 'function') {
           this.cb.onExternalModelState(shipClass.id, true);
         }
+        return true;
       } catch (err) {
-        console.warn('GLB override fallback to built-in 3D:', err);
+        console.warn('GLB load fallback to built-in 3D:', err);
+        return false;
       }
     })();
+  }
+
+  async waitForShipReady() {
+    if (this.hdriReadyPromise) await this.hdriReadyPromise;
+    if (this._pendingMountPromise) await this._pendingMountPromise;
+    return true;
   }
 
   async importCustomGLB(shipClass, arrayBuffer) {

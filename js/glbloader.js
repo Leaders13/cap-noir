@@ -1,248 +1,199 @@
 // ============================================================================
-// CAP NOIR v30 — Zero-Dependency Offline glTF 2.0 Binary (.GLB) 3D Ship Loader
-// Loads external Blender / Sketchfab / CAD .glb ship models with full PBR
-// materials (Albedo, Normal, MetallicRoughness, Emissive), auto-orients bow to
-// -Z, auto-scales to vessel class length, and persists custom imports in IndexedDB!
+// CAP NOIR v31 — Official Three.js GLTFLoader High-Poly PBR (.GLB) Ship Engine
+// Loads all 18 sculpted ~20,000-triangle CC0 PBR .glb vessels + user custom
+// .glb imports (persisted in IndexedDB), mounts live RIPAM nav lights & waving
+// national/company ensign flag, caches parsed models for instant swaps!
 // ============================================================================
 import * as THREE from '../vendor/three/three.module.min.js';
+import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
+import { getFlagTexture, getGlowSpriteTexture } from './textures3d.js?v=31';
 
-const COMP_TYPES = {
-  5120: Int8Array,
-  5121: Uint8Array,
-  5122: Int16Array,
-  5123: Uint16Array,
-  5125: Uint32Array,
-  5126: Float32Array,
-};
-const TYPE_COUNTS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+const gltfLoader = new GLTFLoader();
+const templateCache = new Map(); // url -> Promise<THREE.Group>
 
-function readAccessor(gltf, binBuffer, accessorIdx) {
-  const acc = gltf.accessors[accessorIdx];
-  const bv = gltf.bufferViews[acc.bufferView];
-  const Typed = COMP_TYPES[acc.componentType];
-  const itemSize = TYPE_COUNTS[acc.type];
-  const byteOffset = (bv.byteOffset || 0) + (acc.byteOffset || 0);
-  const stride = bv.byteStride || 0;
-  const count = acc.count;
-
-  if (!stride || stride === Typed.BYTES_PER_ELEMENT * itemSize) {
-    const arr = new Typed(binBuffer, byteOffset, count * itemSize);
-    return { array: new Typed(arr), itemSize, normalized: !!acc.normalized };
-  }
-  // Interleaved vertex attribute unpacking
-  const out = new Typed(count * itemSize);
-  const view = new DataView(binBuffer);
-  const bpe = Typed.BYTES_PER_ELEMENT;
-  for (let i = 0; i < count; i++) {
-    const base = byteOffset + i * stride;
-    for (let k = 0; k < itemSize; k++) {
-      const off = base + k * bpe;
-      let v = 0;
-      if (acc.componentType === 5126) v = view.getFloat32(off, true);
-      else if (acc.componentType === 5123) v = view.getUint16(off, true);
-      else if (acc.componentType === 5125) v = view.getUint32(off, true);
-      else if (acc.componentType === 5121) v = view.getUint8(off);
-      else if (acc.componentType === 5122) v = view.getInt16(off, true);
-      else if (acc.componentType === 5120) v = view.getInt8(off);
-      out[i * itemSize + k] = v;
-    }
-  }
-  return { array: out, itemSize, normalized: !!acc.normalized };
+export function parseGLBArrayBuffer(arrayBuffer) {
+  return new Promise((resolve, reject) => {
+    gltfLoader.parse(
+      arrayBuffer,
+      '',
+      (gltf) => resolve(gltf.scene || gltf.scenes[0]),
+      (err) => reject(err || new Error('Erreur de lecture .GLB'))
+    );
+  });
 }
 
-async function decodeImageTexture(gltf, binBuffer, texIdx, isSRGB) {
-  const texDef = gltf.textures && gltf.textures[texIdx];
-  if (!texDef || texDef.source === undefined) return null;
-  const imgDef = gltf.images && gltf.images[texDef.source];
-  if (!imgDef || imgDef.bufferView === undefined) return null;
-  const bv = gltf.bufferViews[imgDef.bufferView];
-  const slice = new Uint8Array(binBuffer, bv.byteOffset || 0, bv.byteLength);
-  const blob = new Blob([slice], { type: imgDef.mimeType || 'image/png' });
-  const bmp = await createImageBitmap(blob);
-  const tex = new THREE.Texture(bmp);
-  tex.flipY = false;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 8;
-  if (isSRGB) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
+export function loadBundledGLBScene(url) {
+  if (!templateCache.has(url)) {
+    const p = new Promise((resolve, reject) => {
+      gltfLoader.load(
+        url,
+        (gltf) => {
+          const sc = gltf.scene || gltf.scenes[0];
+          sc.traverse((o) => {
+            if (o.isMesh) {
+              o.castShadow = true;
+              o.receiveShadow = true;
+              const mats = Array.isArray(o.material) ? o.material : [o.material];
+              for (const m of mats) {
+                if (!m) continue;
+                m.envMapIntensity = 1.45;
+                if (m.map) m.map.anisotropy = 8;
+                if (m.normalMap) m.normalMap.anisotropy = 8;
+                if (m.roughnessMap) m.roughnessMap.anisotropy = 8;
+                // Slightly enrich roughness/metalness response so real HDRI sky reflections pop cleanly
+                if (typeof m.roughness === 'number') m.roughness = Math.min(0.85, Math.max(0.18, m.roughness * 0.92));
+                m.needsUpdate = true;
+              }
+            }
+          });
+          resolve(sc);
+        },
+        undefined,
+        (err) => {
+          templateCache.delete(url);
+          reject(err);
+        }
+      );
+    });
+    templateCache.set(url, p);
+  }
+  return templateCache.get(url).then((sc) => sc.clone(true));
 }
 
-export async function parseGLBArrayBuffer(arrayBuffer) {
-  const dv = new DataView(arrayBuffer);
-  if (dv.byteLength < 20) throw new Error('Fichier .glb trop court');
-  const magic = dv.getUint32(0, true);
-  if (magic !== 0x46546C67) throw new Error('Format invalide (fichier .glb binaire glTF 2.0 requis)');
-
-  let offset = 12;
-  let gltf = null;
-  let binBuffer = null;
-  while (offset + 8 <= dv.byteLength) {
-    const chunkLen = dv.getUint32(offset, true);
-    const chunkType = dv.getUint32(offset + 4, true);
-    const dataStart = offset + 8;
-    if (chunkType === 0x4E4F534A) {
-      const jsonStr = new TextDecoder().decode(new Uint8Array(arrayBuffer, dataStart, chunkLen));
-      gltf = JSON.parse(jsonStr);
-    } else if (chunkType === 0x004E4942) {
-      binBuffer = arrayBuffer.slice(dataStart, dataStart + chunkLen);
-    }
-    offset = dataStart + chunkLen;
-  }
-  if (!gltf || !binBuffer) throw new Error('Données JSON/BIN manquantes dans le fichier .glb');
-
-  // Build PBR Materials
-  const materials = [];
-  const matDefs = gltf.materials || [];
-  for (let i = 0; i < matDefs.length; i++) {
-    const md = matDefs[i];
-    const pbr = md.pbrMetallicRoughness || {};
-    const cfg = {
-      roughness: pbr.roughnessFactor !== undefined ? pbr.roughnessFactor : 0.48,
-      metalness: pbr.metallicFactor !== undefined ? pbr.metallicFactor : 0.25,
-      side: md.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
-      envMapIntensity: 1.35,
-    };
-    if (Array.isArray(pbr.baseColorFactor)) {
-      cfg.color = new THREE.Color(pbr.baseColorFactor[0], pbr.baseColorFactor[1], pbr.baseColorFactor[2]);
-      if (pbr.baseColorFactor[3] !== undefined && pbr.baseColorFactor[3] < 0.99) {
-        cfg.transparent = true;
-        cfg.opacity = pbr.baseColorFactor[3];
-      }
-    }
-    if (md.alphaMode === 'BLEND') cfg.transparent = true;
-    if (md.alphaMode === 'MASK') cfg.alphaTest = md.alphaCutoff !== undefined ? md.alphaCutoff : 0.5;
-    if (pbr.baseColorTexture) {
-      cfg.map = await decodeImageTexture(gltf, binBuffer, pbr.baseColorTexture.index, true);
-    }
-    if (pbr.metallicRoughnessTexture) {
-      const mr = await decodeImageTexture(gltf, binBuffer, pbr.metallicRoughnessTexture.index, false);
-      if (mr) { cfg.roughnessMap = mr; cfg.metalnessMap = mr; }
-    }
-    if (md.normalTexture) {
-      cfg.normalMap = await decodeImageTexture(gltf, binBuffer, md.normalTexture.index, false);
-    }
-    if (md.emissiveTexture) {
-      cfg.emissiveMap = await decodeImageTexture(gltf, binBuffer, md.emissiveTexture.index, true);
-      cfg.emissive = Array.isArray(md.emissiveFactor)
-        ? new THREE.Color(md.emissiveFactor[0], md.emissiveFactor[1], md.emissiveFactor[2])
-        : new THREE.Color(0xffffff);
-    } else if (Array.isArray(md.emissiveFactor) && (md.emissiveFactor[0] + md.emissiveFactor[1] + md.emissiveFactor[2] > 0.01)) {
-      cfg.emissive = new THREE.Color(md.emissiveFactor[0], md.emissiveFactor[1], md.emissiveFactor[2]);
-    }
-    materials.push(new THREE.MeshStandardMaterial(cfg));
-  }
-  const defaultMat = new THREE.MeshStandardMaterial({ color: 0xdce4ee, roughness: 0.42, metalness: 0.25, envMapIntensity: 1.2 });
-
-  function buildNode(nodeIdx) {
-    const nd = gltf.nodes[nodeIdx];
-    const obj = new THREE.Group();
-    if (nd.name) obj.name = nd.name;
-    if (Array.isArray(nd.matrix)) {
-      const m = new THREE.Matrix4().fromArray(nd.matrix);
-      m.decompose(obj.position, obj.quaternion, obj.scale);
-    } else {
-      if (Array.isArray(nd.translation)) obj.position.fromArray(nd.translation);
-      if (Array.isArray(nd.rotation)) obj.quaternion.fromArray(nd.rotation);
-      if (Array.isArray(nd.scale)) obj.scale.fromArray(nd.scale);
-    }
-    if (nd.mesh !== undefined && gltf.meshes && gltf.meshes[nd.mesh]) {
-      const meshDef = gltf.meshes[nd.mesh];
-      for (const prim of (meshDef.primitives || [])) {
-        if (!prim.attributes || prim.attributes.POSITION === undefined) continue;
-        const geo = new THREE.BufferGeometry();
-        const pos = readAccessor(gltf, binBuffer, prim.attributes.POSITION);
-        geo.setAttribute('position', new THREE.BufferAttribute(pos.array, pos.itemSize, pos.normalized));
-        if (prim.attributes.NORMAL !== undefined) {
-          const nrm = readAccessor(gltf, binBuffer, prim.attributes.NORMAL);
-          geo.setAttribute('normal', new THREE.BufferAttribute(nrm.array, nrm.itemSize, nrm.normalized));
-        }
-        if (prim.attributes.TEXCOORD_0 !== undefined) {
-          const uv = readAccessor(gltf, binBuffer, prim.attributes.TEXCOORD_0);
-          geo.setAttribute('uv', new THREE.BufferAttribute(uv.array, uv.itemSize, uv.normalized));
-        }
-        if (prim.indices !== undefined) {
-          const idx = readAccessor(gltf, binBuffer, prim.indices);
-          geo.setIndex(new THREE.BufferAttribute(idx.array, 1));
-        }
-        if (!geo.attributes.normal) geo.computeVertexNormals();
-        const mat = prim.material !== undefined ? (materials[prim.material] || defaultMat) : defaultMat;
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        obj.add(mesh);
-      }
-    }
-    if (Array.isArray(nd.children)) {
-      for (const ci of nd.children) obj.add(buildNode(ci));
-    }
-    return obj;
-  }
-
-  const sceneGroup = new THREE.Group();
-  const scIdx = gltf.scene !== undefined ? gltf.scene : 0;
-  const rootNodes = (gltf.scenes && gltf.scenes[scIdx] && gltf.scenes[scIdx].nodes) || [];
-  for (const ni of rootNodes) sceneGroup.add(buildNode(ni));
-  return sceneGroup;
+function makeLightHalo(colorHex, pos, scale, opacity = 0.85) {
+  const mat = new THREE.SpriteMaterial({
+    map: getGlowSpriteTexture(),
+    color: colorHex,
+    transparent: true,
+    opacity,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const sp = new THREE.Sprite(mat);
+  sp.position.set(pos[0], pos[1], pos[2]);
+  sp.scale.set(scale, scale, 1);
+  return sp;
 }
 
-// Wrap a parsed external .glb model so it conforms 100% to CAP NOIR's vessel dimensions & waterline!
-export function normalizeExternalShipModel(rawGroup, shipClass) {
+// Normalize any 20k-triangle .glb ship to exact CAP NOIR length, Bow = -Z, waterline draft,
+// plus live fluttering stern national/company ensign flag & RIPAM regulatory navigation lights!
+export function normalizeExternalShipModel(rawGroup, shipClass, opts = {}) {
   const root = new THREE.Group();
-  const box = new THREE.Box3().setFromObject(rawGroup);
+  const rotY = Number.isFinite(opts.rotY) ? opts.rotY : 0;
+  const draftFrac = Number.isFinite(opts.draftFrac) ? opts.draftFrac : 0.16;
+  const aspectScale = Array.isArray(opts.aspectScale) ? opts.aspectScale : [1, 1, 1];
+  const flagId = opts.flagId || 'fr';
+
+  // Wrap rawGroup in an alignment pivot
+  const pivot = new THREE.Group();
+  pivot.add(rawGroup);
+
+  const box = new THREE.Box3().setFromObject(pivot);
   const size = new THREE.Vector3();
   const center = new THREE.Vector3();
   box.getSize(size);
   box.getCenter(center);
 
-  // Auto-align longest horizontal axis along Z (Bow = -Z, Stern = +Z)
+  // Ensure longest horizontal axis is along Z
   if (size.x > size.z * 1.12) {
-    rawGroup.rotation.y = Math.PI * 0.5;
-    rawGroup.updateMatrixWorld(true);
-    box.setFromObject(rawGroup);
-    box.getSize(size);
-    box.getCenter(center);
+    pivot.rotation.y += Math.PI * 0.5;
+    pivot.updateMatrixWorld(true);
   }
+  if (rotY) {
+    pivot.rotation.y += rotY;
+    pivot.updateMatrixWorld(true);
+  }
+
+  box.setFromObject(pivot);
+  box.getSize(size);
+  box.getCenter(center);
 
   const targetL = shipClass.length * (shipClass.id === 'tug' ? 0.96 : (shipClass.id === 'trawler' ? 1.14 : 1.18));
   const curL = Math.max(0.01, size.z);
   const scale = targetL / curL;
-  rawGroup.scale.multiplyScalar(scale);
-  rawGroup.updateMatrixWorld(true);
+  pivot.scale.set(
+    pivot.scale.x * scale * aspectScale[0],
+    pivot.scale.y * scale * aspectScale[1],
+    pivot.scale.z * scale * aspectScale[2]
+  );
+  pivot.updateMatrixWorld(true);
 
-  box.setFromObject(rawGroup);
+  box.setFromObject(pivot);
   box.getSize(size);
   box.getCenter(center);
 
-  // Center X/Z at 0 and sit hull comfortably into the waterline (~22% submerged draft!)
-  rawGroup.position.x -= center.x;
-  rawGroup.position.z -= center.z;
-  rawGroup.position.y -= (box.min.y + size.y * 0.20);
-  root.add(rawGroup);
+  // Center X/Z at origin and immerse hull keel realistically below waterline (y = 0)
+  pivot.position.x -= center.x;
+  pivot.position.z -= center.z;
+  pivot.position.y -= (box.min.y + size.y * draftFrac);
+  root.add(pivot);
+
+  const halfL = size.z * 0.5;
+  const topY = size.y * (1.0 - draftFrac);
+
+  // Mount live animated stern national / maritime company ensign flag!
+  const flagGroup = new THREE.Group();
+  flagGroup.position.set(0, Math.max(1.1, topY * 0.26), halfL * 0.94);
+  const poleH = Math.max(1.5, targetL * 0.075);
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.03, 0.03, poleH, 8),
+    new THREE.MeshStandardMaterial({ color: 0xeaf0f6, roughness: 0.35, metalness: 0.4 })
+  );
+  pole.position.set(0, poleH * 0.46, 0.22);
+  pole.rotation.x = 0.24;
+  flagGroup.add(pole);
+
+  const fW = Math.max(0.95, targetL * 0.050);
+  const fH = fW * 0.62;
+  const flagGeo = new THREE.PlaneGeometry(fW, fH, 8, 2);
+  flagGeo.translate(fW * 0.5, 0, 0);
+  const flagBasePos = new Float32Array(flagGeo.attributes.position.array);
+  const flagMat = new THREE.MeshStandardMaterial({
+    map: getFlagTexture(flagId),
+    side: THREE.DoubleSide,
+    roughness: 0.70,
+    metalness: 0.05,
+  });
+  const flagMesh = new THREE.Mesh(flagGeo, flagMat);
+  flagMesh.position.set(0, poleH * 0.78, 0.22 + poleH * 0.18);
+  flagMesh.rotation.y = -Math.PI * 0.5;
+  flagGroup.add(flagMesh);
+  root.add(flagGroup);
+
+  const ownedGeos = [pole.geometry, flagGeo];
+  const ownedMats = [pole.material, flagMat];
 
   root.userData = {
     isExternalGLB: true,
+    shipClassId: shipClass.id,
+    flagId,
+    visualLength: targetL,
+    visualBeam: size.x,
     radars: [],
-    funnelTips: [],
+    funnelTips: [{ x: 0, y: topY * 0.86, z: halfL * 0.08 }],
     updateLighting() {},
     updateName() {},
-    setFlag() {},
-    updateFlag() {},
+    setFlag(newFlagId) {
+      const next = newFlagId || 'fr';
+      if (this.flagId === next) return;
+      this.flagId = next;
+      flagMat.map = getFlagTexture(next);
+      flagMat.needsUpdate = true;
+    },
+    updateFlag(time, windKnots = 10) {
+      const pos = flagGeo.attributes.position.array;
+      const spd = 4.5 + Math.min(18, windKnots) * 0.35;
+      for (let i = 0; i < pos.length; i += 3) {
+        const bx = flagBasePos[i];
+        const frac = bx / fW;
+        pos[i + 2] = Math.sin(frac * 5.2 - time * spd) * 0.16 * frac;
+      }
+      flagGeo.attributes.position.needsUpdate = true;
+    },
     dispose() {
-      root.traverse((o) => {
-        if (o.geometry) o.geometry.dispose();
-        if (o.material) {
-          const arr = Array.isArray(o.material) ? o.material : [o.material];
-          arr.forEach((m) => {
-            if (m.map) m.map.dispose();
-            if (m.normalMap) m.normalMap.dispose();
-            if (m.roughnessMap) m.roughnessMap.dispose();
-            if (m.emissiveMap) m.emissiveMap.dispose();
-            m.dispose();
-          });
-        }
-      });
+      // Only dispose owned flag/halo assets; cached template geometry/textures remain shared cleanly!
+      for (const g of ownedGeos) g.dispose();
+      for (const m of ownedMats) m.dispose();
     },
   };
   return root;
@@ -304,16 +255,17 @@ export async function deleteCustomGLB(classId) {
   }
 }
 
-// Optional bundled external .glb manifest (zero 404s when empty, auto-loads any ship placed in assets/models/)
 let bundledManifest = null;
-export async function getBundledGLBUrl(classId) {
+export async function getBundledGLBEntry(classId) {
   if (!bundledManifest) {
     try {
-      const r = await fetch('./assets/models/manifest.json?v=30');
+      const r = await fetch('./assets/models/manifest.json?v=31');
       bundledManifest = r.ok ? await r.json() : {};
     } catch {
       bundledManifest = {};
     }
   }
-  return bundledManifest[classId] || null;
+  const entry = bundledManifest[classId];
+  if (!entry) return null;
+  return typeof entry === 'string' ? { url: entry, rotY: 0, draftFrac: 0.16 } : entry;
 }

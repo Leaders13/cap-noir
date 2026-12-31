@@ -16,7 +16,7 @@ import {
   createNameplateTexture,
   getGlowSpriteTexture,
   getFlagTexture,
-} from './textures3d.js?v=30';
+} from './textures3d.js?v=31';
 
 // Shared reusable lightweight geometries
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
