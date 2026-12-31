@@ -406,8 +406,9 @@ import './engine3d.js?v=27';
             if (brokerObj) {
               brokerObj.lastAction = `🧭 ${ship.name} devant ${destPort.name.split('·')[0].trim()} — auto-pilote dans 5s !`;
             }
-            Audio.playBell();
-            if (activeScreen === 'hq') {
+            const storeOpen = $('store-modal') && $('store-modal').classList.contains('open');
+            if (!storeOpen) Audio.playBell();
+            if (activeScreen === 'hq' && !storeOpen) {
               showGameToast(`⚓ ${ship.name} à ${destPort.name.split('·')[0].trim()} · 5s pour manœuvrer (sinon pilote auto)`, 'blue');
               if (!$('arrival-modal').classList.contains('open')) {
                 openArrivalModal(ship.uid);
@@ -3397,13 +3398,77 @@ import './engine3d.js?v=27';
     renderStoreModal();
   }
 
+  const STORE_SHIP_ART = {
+    fast_ferry: './assets/store/ship_fastferry.webp',
+    icebreaker: './assets/store/ship_icebreaker.webp',
+    cable_layer: './assets/store/ship_cable.webp',
+    cruise: './assets/store/ship_cruise.webp',
+    superyacht: './assets/store/ship_superyacht.webp',
+    flagship_lng: './assets/store/ship_flagship.webp',
+  };
+  const STORE_SHIP_RARITY = {
+    fast_ferry: { cls: 'epic', lbl: '⚡ ÉPIQUE' },
+    icebreaker: { cls: 'epic', lbl: '❄️ POLAIRE' },
+    cable_layer: { cls: 'epic', lbl: '🔌 OFFSHORE PRO' },
+    cruise: { cls: 'legendary', lbl: '👑 LÉGENDAIRE' },
+    superyacht: { cls: 'mythic', lbl: '💎 MYTHIQUE' },
+    flagship_lng: { cls: 'mythic', lbl: '🏆 FLAGSHIP 400m' },
+  };
+  const STORE_BUNDLE_ART = {
+    pack_starter: './assets/store/hero_starter.webp',
+    pass_vip_30d: './assets/store/ship_superyacht.webp',
+    pack_flash_polar: './assets/store/ship_icebreaker.webp',
+    pack_alliance_all: './assets/store/ship_flagship.webp',
+    pack_emperor: './assets/store/ship_cruise.webp',
+  };
+
+  function closeStoreModal() {
+    $('store-modal').classList.remove('open');
+    document.body.classList.remove('store-open');
+  }
+
   function openStoreModal(tab = 'featured') {
     activeStoreTab = tab || 'featured';
     if ($('store-tabs')) {
-      $('store-tabs').querySelectorAll('.store-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.stab === activeStoreTab));
+      $('store-tabs').querySelectorAll('.store-rail-btn').forEach((b) => b.classList.toggle('active', b.dataset.stab === activeStoreTab));
     }
     renderStoreModal();
     $('store-modal').classList.add('open');
+    document.body.classList.add('store-open');
+  }
+
+  function triggerBundleCheckout(b) {
+    openSandboxCheckout({
+      id: b.id,
+      icon: b.icon,
+      title: b.title,
+      sub: b.desc,
+      realPriceEur: b.realPriceEur,
+      items: b.items,
+      onConfirm: () => {
+        const rw = b.rewards || {};
+        if (rw.gold) company.goldCoins = (company.goldCoins || 0) + rw.gold;
+        if (rw.cash) company.cash += rw.cash;
+        if (rw.vipDays) {
+          company.vipPassUntil = Math.max(Date.now(), company.vipPassUntil || 0) + rw.vipDays * 86400000;
+        }
+        if (rw.crates) {
+          ensureInventoryAndAuctions();
+          for (const [k, qty] of Object.entries(rw.crates)) {
+            company.inventory[k] = (company.inventory[k] || 0) + qty;
+          }
+        }
+        if (Array.isArray(rw.licenses)) rw.licenses.forEach((lid) => grantCompanyLicense(lid));
+        if (Array.isArray(rw.specialShips)) {
+          rw.specialShips.forEach((sid) => grantSpecialShip(sid));
+        }
+        if (b.oneTime) {
+          if (!company.purchasedPacks) company.purchasedPacks = [];
+          if (!company.purchasedPacks.includes(b.id)) company.purchasedPacks.push(b.id);
+        }
+        showGameToast(`🎉 ${b.title} livré avec succès (Mode Test 0,00 €) !`, 'green');
+      },
+    });
   }
 
   function renderStoreModal() {
@@ -3414,21 +3479,22 @@ import './engine3d.js?v=27';
     body.innerHTML = '';
 
     if (activeStoreTab === 'featured') {
-      // Daily VIP Gold Claim Card when Pass Amiral VIP is active!
+      // Daily VIP Gold Claim Banner when Pass Amiral VIP is active!
       if (D.isVipActive(company)) {
         const today = new Date().toISOString().slice(0, 10);
         const canClaim = company.vipDailyClaimDay !== today;
         const daysLeft = Math.max(1, Math.ceil((company.vipPassUntil - Date.now()) / 86400000));
         const vipBox = document.createElement('div');
         vipBox.className = 'store-card featured';
+        vipBox.style.padding = '8px 12px';
         vipBox.innerHTML = `
           <div class="card-row">
             <div>
               <div class="card-title" style="color:#fde68a;">👑 PASS AMIRAL VIP ACTIF (${daysLeft} jours restants)</div>
               <div class="card-sub">+25 % Fret · Remorqueurs 3D Gratuits · -25 % Traversées · -50 % Pilote</div>
             </div>
-            <button id="btn-vip-daily" class="${canClaim ? 'btn-gold-pay' : 'btn-secondary'}" ${canClaim ? '' : 'disabled'} style="flex:0 0 auto;padding:6px 10px;font-size:10.5px;" type="button">
-              ${canClaim ? '🎁 +50 🪙 Jour' : '✓ Réclamé'}
+            <button id="btn-vip-daily" class="${canClaim ? 'btn-gold-pay' : 'btn-secondary'}" ${canClaim ? '' : 'disabled'} style="flex:0 0 auto;padding:6px 12px;font-size:10.5px;" type="button">
+              ${canClaim ? '🎁 Réclamer +50 🪙' : '✓ Réclamé'}
             </button>
           </div>
         `;
@@ -3438,8 +3504,7 @@ import './engine3d.js?v=27';
           dBtn.onclick = () => {
             company.vipDailyClaimDay = today;
             company.goldCoins = (company.goldCoins || 0) + 50;
-            Audio.init();
-            Audio.playBell();
+            Audio.init(); Audio.playBell();
             showGameToast('👑 Cadeau quotidien VIP : +50 🪙 Crédits Or !', 'green');
             D.saveCompany(company);
             renderHQTop();
@@ -3448,103 +3513,116 @@ import './engine3d.js?v=27';
         }
       }
 
-      for (const b of D.VIP_BUNDLES) {
-        const boughtOneTime = b.oneTime && (company.purchasedPacks || []).includes(b.id);
-        const card = document.createElement('div');
-        card.className = 'store-card' + (b.isVipPass || b.id === 'pack_starter' || b.id === 'pack_emperor' ? ' featured' : '');
-        card.style.borderLeft = `4px solid ${b.accent || '#fbbf24'}`;
-        card.innerHTML = `
-          <div class="card-row">
-            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-              <span style="font-size:24px;line-height:1;">${b.icon}</span>
-              <div style="min-width:0;">
-                <span class="store-badge">${b.badge}</span>
-                <div class="card-title" style="margin-top:2px;">${b.title}</div>
-              </div>
+      // 1) Full-Bleed Illustrated HERO Offer (Starter Pack or Emperor Pack if Starter already bought!)
+      const heroIdx = (company.purchasedPacks || []).includes('pack_starter') ? 4 : 0;
+      const hero = D.VIP_BUNDLES[heroIdx];
+      const heroBought = hero.oneTime && (company.purchasedPacks || []).includes(hero.id);
+      const heroEl = document.createElement('div');
+      heroEl.className = 'store-hero-card';
+      heroEl.innerHTML = `
+        <img class="store-hero-bg" src="${STORE_BUNDLE_ART[hero.id]}" alt="${hero.title}" />
+        <div class="store-hero-veil"></div>
+        <div class="store-hero-body">
+          <div class="store-hero-info">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="store-badge hot">${hero.badge}</span>
+              <span class="store-badge">⭐ OFFRE VEDETTE</span>
+            </div>
+            <div style="font-size:17px;font-weight:900;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,0.9);">${hero.title}</div>
+            <div class="store-items-list" style="max-width:410px;">
+              ${hero.items.map((it) => `<div class="store-item-chip">✦ ${it}</div>`).join('')}
             </div>
           </div>
-          <div class="card-sub">${b.desc}</div>
-          <div class="store-items-list">${b.items.map((it) => `<div class="store-item-chip">✦ ${it}</div>`).join('')}</div>
-          <div class="card-actions" style="margin-top:2px;">
+          <div class="store-hero-cta">
+            <button class="btn-real-pay" id="btn-hero-buy" ${heroBought ? 'disabled' : ''} style="padding:10px 12px;font-size:12px;" type="button">
+              ${heroBought ? '✓ DÉJÀ ACHETÉ' : `<span class="old-price">${fmtRealPrice(hero.oldPriceEur)}</span> <span>${fmtRealPrice(hero.realPriceEur)}</span> <span class="free-test-tag">0 €</span>`}
+            </button>
+            <div style="font-size:9px;color:#a7f3d0;text-align:center;font-weight:800;">Livraison instantanée · Mode Test Gratuit</div>
+          </div>
+        </div>
+      `;
+      body.appendChild(heroEl);
+      const hb = heroEl.querySelector('#btn-hero-buy');
+      if (hb && !heroBought) hb.onclick = () => triggerBundleCheckout(hero);
+
+      // 2) 2-Column Visual Showcase Grid for all remaining Bundles!
+      const sec = document.createElement('div');
+      sec.className = 'store-section-head';
+      sec.innerHTML = '<span>🔥 Offres VIP &amp; Coffrets Limités</span><span style="color:#a7f3d0;">Mode Test Sandbox : 0,00 €</span>';
+      body.appendChild(sec);
+
+      const grid = document.createElement('div');
+      grid.className = 'store-grid-2';
+      D.VIP_BUNDLES.forEach((b, i) => {
+        if (i === heroIdx) return;
+        const boughtOneTime = b.oneTime && (company.purchasedPacks || []).includes(b.id);
+        const card = document.createElement('div');
+        card.className = 'store-art-card ' + (b.isVipPass ? 'legendary' : (b.id === 'pack_emperor' ? 'mythic' : 'epic'));
+        card.innerHTML = `
+          <div class="store-art-head" style="height:88px;">
+            <img src="${STORE_BUNDLE_ART[b.id] || './assets/store/hero_starter.webp'}" alt="${b.title}" />
+            <div class="store-art-grad"></div>
+            <div class="store-art-top">
+              <span class="store-badge ${b.isFlash || b.isVipPass ? 'hot' : ''}">${b.badge}</span>
+            </div>
+            <div class="store-art-title-wrap">
+              <div style="font-size:13px;font-weight:900;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,0.95);">${b.title}</div>
+            </div>
+          </div>
+          <div class="store-art-body">
+            <div class="store-items-list">${b.items.map((it) => `<div class="store-item-chip">✦ ${it}</div>`).join('')}</div>
             <button class="btn-real-pay" data-buy-bundle="${b.id}" ${boughtOneTime ? 'disabled' : ''} type="button">
-              ${boughtOneTime
-                ? '✓ DÉJÀ ACHETÉ'
-                : `<span class="old-price">${fmtRealPrice(b.oldPriceEur)}</span> <span>${fmtRealPrice(b.realPriceEur)}</span> <span class="free-test-tag">TEST 0 €</span>`}
+              ${boughtOneTime ? '✓ DÉJÀ ACHETÉ' : `<span class="old-price">${fmtRealPrice(b.oldPriceEur)}</span> <span>${fmtRealPrice(b.realPriceEur)}</span> <span class="free-test-tag">TEST 0 €</span>`}
             </button>
           </div>
         `;
-        body.appendChild(card);
+        grid.appendChild(card);
         const btn = card.querySelector(`[data-buy-bundle="${b.id}"]`);
-        if (btn && !boughtOneTime) {
-          btn.onclick = () => {
-            openSandboxCheckout({
-              id: b.id,
-              icon: b.icon,
-              title: b.title,
-              sub: b.desc,
-              realPriceEur: b.realPriceEur,
-              items: b.items,
-              onConfirm: () => {
-                const rw = b.rewards || {};
-                if (rw.gold) company.goldCoins = (company.goldCoins || 0) + rw.gold;
-                if (rw.cash) company.cash += rw.cash;
-                if (rw.vipDays) {
-                  company.vipPassUntil = Math.max(Date.now(), company.vipPassUntil || 0) + rw.vipDays * 86400000;
-                }
-                if (rw.crates) {
-                  ensureInventoryAndAuctions();
-                  for (const [k, qty] of Object.entries(rw.crates)) {
-                    company.inventory[k] = (company.inventory[k] || 0) + qty;
-                  }
-                }
-                if (Array.isArray(rw.licenses)) rw.licenses.forEach((lid) => grantCompanyLicense(lid));
-                if (Array.isArray(rw.specialShips)) {
-                  rw.specialShips.forEach((sid) => grantSpecialShip(sid));
-                }
-                if (b.oneTime) {
-                  if (!company.purchasedPacks) company.purchasedPacks = [];
-                  if (!company.purchasedPacks.includes(b.id)) company.purchasedPacks.push(b.id);
-                }
-                showGameToast(`🎉 ${b.title} livré avec succès (Mode Test 0,00 €) !`, 'green');
-              },
-            });
-          };
-        }
-      }
+        if (btn && !boughtOneTime) btn.onclick = () => triggerBundleCheckout(b);
+      });
+      body.appendChild(grid);
+
     } else if (activeStoreTab === 'ships') {
+      const sec = document.createElement('div');
+      sec.className = 'store-section-head';
+      sec.innerHTML = '<span>🛳️ 6 Navires Hors-Série Exclusifs (Maquettes 3D Uniques)</span><span style="color:#7dd3fc;">Cliquez 👁️ 3D pour inspecter à 360°</span>';
+      body.appendChild(sec);
+
+      const grid = document.createElement('div');
+      grid.className = 'store-grid-2';
       const specials = D.SHIP_CLASSES.filter((s) => s.isSpecial);
       for (const sc of specials) {
         const classIdx = D.SHIP_CLASSES.findIndex((x) => x.id === sc.id);
         const ownedCount = company.fleet.filter((s) => s.classId === sc.id).length;
-        const defaultLiv = sc.id === 'icebreaker' ? '#b91c1c'
-          : (sc.id === 'cruise' || sc.id === 'superyacht' ? '#f1f5f9'
-          : (sc.id === 'cable_layer' ? '#ea580c' : '#0b2559'));
+        const rar = STORE_SHIP_RARITY[sc.id] || { cls: 'legendary', lbl: '👑 HORS-SÉRIE' };
         const card = document.createElement('div');
-        card.className = 'store-card featured';
+        card.className = 'store-art-card ' + rar.cls;
         card.innerHTML = `
-          <div class="card-row">
-            <div style="display:flex;align-items:center;gap:9px;min-width:0;">
-              <canvas class="ship-mini-canvas" width="84" height="38" style="width:84px;height:38px;flex-shrink:0;"></canvas>
-              <div style="min-width:0;">
-                <span class="store-badge">${sc.badge || '👑 HORS-SÉRIE'} ${ownedCount > 0 ? `· ${ownedCount} en flotte` : ''}</span>
-                <div class="card-title" style="margin-top:2px;">${sc.name}</div>
-                <div class="card-sub">${sc.realLengthM} m · ${sc.capacityLabel} · ${sc.maxKnots} nds · <strong style="color:#fde68a;">×${sc.capacityMult.toFixed(0)} fret</strong></div>
-              </div>
+          <div class="store-art-head" style="height:108px;">
+            <img src="${STORE_SHIP_ART[sc.id]}" alt="${sc.name}" />
+            <div class="store-art-grad"></div>
+            <div class="store-art-top">
+              <span class="store-badge ${rar.cls === 'mythic' ? 'hot' : ''}">${rar.lbl}${ownedCount > 0 ? ` · ×${ownedCount}` : ''}</span>
+              <button class="btn-3d-float" data-view3d="${classIdx}" type="button">👁️ 3D 360°</button>
+            </div>
+            <div class="store-art-title-wrap">
+              <div style="font-size:13.5px;font-weight:900;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,0.95);">${sc.name}</div>
+              <div style="font-size:10px;font-weight:800;color:#fde68a;text-shadow:0 1px 6px rgba(0,0,0,0.95);">${sc.realLengthM} m · ${sc.capacityLabel} · ${sc.maxKnots} nds · ×${sc.capacityMult.toFixed(0)} fret</div>
             </div>
           </div>
-          <div class="card-sub" style="color:#a7f3d0;font-weight:800;">${sc.specialPerk}</div>
-          <div class="card-actions" style="gap:5px;">
-            <button class="btn-secondary" data-view3d="${classIdx}" style="flex:0.65;padding:7px 6px;font-size:10.5px;" type="button">👁️ 3D</button>
-            <button class="btn-real-pay" data-buy-ship-real="${sc.id}" style="flex:1.25;padding:7px 8px;font-size:10.5px;" type="button">
-              <span>${fmtRealPrice(sc.realPriceEur)}</span> <span class="free-test-tag">TEST 0 €</span>
-            </button>
-            <button class="btn-gold-pay" data-buy-ship-gold="${sc.id}" style="flex:0.95;padding:7px 6px;font-size:10.5px;" type="button">🪙 ${sc.goldPrice}</button>
+          <div class="store-art-body">
+            <div style="font-size:10px;font-weight:800;color:#a7f3d0;line-height:1.35;">${sc.specialPerk}</div>
+            <div class="card-actions" style="gap:5px;">
+              <button class="btn-real-pay" data-buy-ship-real="${sc.id}" style="flex:1.25;padding:7px 8px;font-size:10.5px;" type="button">
+                <span>${fmtRealPrice(sc.realPriceEur)}</span> <span class="free-test-tag">TEST 0 €</span>
+              </button>
+              <button class="btn-gold-pay" data-buy-ship-gold="${sc.id}" style="flex:0.9;padding:7px 6px;font-size:10.5px;" type="button">🪙 ${sc.goldPrice}</button>
+            </div>
           </div>
         `;
-        body.appendChild(card);
-        renderMiniShipCanvas(card.querySelector('.ship-mini-canvas'), sc.id, defaultLiv, 1.0);
+        grid.appendChild(card);
         card.querySelector(`[data-view3d="${classIdx}"]`).onclick = () => {
-          $('store-modal').classList.remove('open');
+          closeStoreModal();
           open3DShowroom(classIdx);
         };
         card.querySelector(`[data-buy-ship-real="${sc.id}"]`).onclick = () => {
@@ -3570,79 +3648,69 @@ import './engine3d.js?v=27';
           }
           company.goldCoins -= sc.goldPrice;
           const sh = grantSpecialShip(sc.id);
-          Audio.init();
-          Audio.playBell();
-          Audio.playHorn(sc.hornFreq || 60, 1.0);
+          Audio.init(); Audio.playBell(); Audio.playHorn(sc.hornFreq || 60, 1.0);
           showGameToast(`🛳️ ${sh.name} livré immédiatement (-${sc.goldPrice} 🪙) !`, 'green');
           D.saveCompany(company);
-          renderHQTop();
-          renderDrawer();
-          renderStoreModal();
+          renderHQTop(); renderDrawer(); renderStoreModal();
         };
       }
+      body.appendChild(grid);
+
     } else if (activeStoreTab === 'companies') {
       const allOwned = D.COMPANY_LICENSES.every((l) => D.hasCompanyLicense(company, l.id));
       const allianceBundle = D.VIP_BUNDLES.find((b) => b.id === 'pack_alliance_all');
       if (allianceBundle && !allOwned) {
         const banner = document.createElement('div');
-        banner.className = 'store-card featured';
+        banner.className = 'store-hero-card';
+        banner.style.minHeight = '104px';
         banner.innerHTML = `
-          <div class="card-row">
-            <div>
-              <span class="store-badge">${allianceBundle.badge}</span>
-              <div class="card-title" style="margin-top:2px;">🌍 Pack Alliance · Les 7 Compagnies + 400 🪙</div>
-              <div class="card-sub">CMA CGM, Corsica Linea, Algérie Ferries, Maersk, MSC, Hapag-Lloyd &amp; Bourbon Offshore !</div>
+          <img class="store-hero-bg" src="./assets/store/ship_flagship.webp" alt="Alliance Mondiale" />
+          <div class="store-hero-veil"></div>
+          <div class="store-hero-body" style="padding:10px 13px;">
+            <div class="store-hero-info">
+              <span class="store-badge hot" style="width:fit-content;">${allianceBundle.badge}</span>
+              <div style="font-size:14.5px;font-weight:900;color:#fff;">🌍 Pack Alliance · Toutes les 7 Compagnies + 400 🪙</div>
+              <div style="font-size:10px;color:#e2ecf4;">CMA CGM · Corsica Linea · Algérie Ferries · Maersk · MSC · Hapag-Lloyd · Bourbon</div>
             </div>
-            <button id="btn-buy-alliance-inline" class="btn-real-pay" style="flex:0 0 auto;padding:7px 10px;font-size:10.5px;" type="button">
-              <span>${fmtRealPrice(allianceBundle.realPriceEur)}</span> <span class="free-test-tag">TEST 0 €</span>
-            </button>
+            <div class="store-hero-cta" style="width:168px;">
+              <button id="btn-buy-alliance-inline" class="btn-real-pay" type="button">
+                <span class="old-price">${fmtRealPrice(allianceBundle.oldPriceEur)}</span> <span>${fmtRealPrice(allianceBundle.realPriceEur)}</span> <span class="free-test-tag">0 €</span>
+              </button>
+            </div>
           </div>
         `;
         body.appendChild(banner);
-        banner.querySelector('#btn-buy-alliance-inline').onclick = () => {
-          openSandboxCheckout({
-            id: allianceBundle.id,
-            icon: '🌍',
-            title: allianceBundle.title,
-            sub: allianceBundle.desc,
-            realPriceEur: allianceBundle.realPriceEur,
-            items: allianceBundle.items,
-            onConfirm: () => {
-              company.goldCoins = (company.goldCoins || 0) + 400;
-              D.COMPANY_LICENSES.forEach((l) => grantCompanyLicense(l.id));
-              if (!company.purchasedPacks) company.purchasedPacks = [];
-              if (!company.purchasedPacks.includes(allianceBundle.id)) company.purchasedPacks.push(allianceBundle.id);
-              showGameToast('🌍 Toutes les 7 Compagnies Officielles débloquées + 400 🪙 !', 'green');
-            },
-          });
-        };
+        banner.querySelector('#btn-buy-alliance-inline').onclick = () => triggerBundleCheckout(allianceBundle);
       }
 
+      const grid = document.createElement('div');
+      grid.className = 'store-grid-2';
       for (const lic of D.COMPANY_LICENSES) {
         const owned = D.hasCompanyLicense(company, lic.id);
+        const isLightBg = lic.id === 'algerieferries';
+        const txtCol = isLightBg ? '#0f172a' : '#ffffff';
         const card = document.createElement('div');
-        card.className = 'store-card';
-        card.style.borderLeft = `5px solid ${lic.hex}`;
+        card.className = 'store-art-card ' + (owned ? 'legendary' : '');
         card.innerHTML = `
-          <div class="card-row">
-            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-              <span style="width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,${lic.hex} 60%,${lic.accentHex} 60%);border:1.5px solid rgba(255,255,255,0.45);display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;">${lic.flagEmoji}</span>
-              <div style="min-width:0;">
-                <div class="card-title">${lic.name}</div>
-                <div class="card-sub">${lic.tagline}</div>
-              </div>
-            </div>
-            <span class="badge ${owned ? 'green' : 'gold'}">${owned ? '✓ LICENCE ACTIVE' : `+${lic.freightBonusPct}% FRET`}</span>
+          <div class="company-crest-bar" style="background:linear-gradient(125deg, ${lic.hex} 0%, ${lic.hex} 72%, #071324 100%);">
+            <div class="company-crest-stripe" style="background:${lic.accentHex};"></div>
+            <div class="company-crest-name" style="color:${txtCol};${isLightBg ? 'text-shadow:none;' : ''}">${lic.flagEmoji} ${lic.name}</div>
+            <span class="store-badge ${owned ? '' : 'hot'}" style="position:relative;z-index:2;">${owned ? '✓ ACTIVE' : `+${lic.freightBonusPct}% FRET`}</span>
           </div>
-          <div class="card-sub" style="color:#a7f3d0;font-weight:700;">${lic.perkText}</div>
-          <div class="card-actions">
-            ${owned
-              ? `<button class="btn-emerald" data-apply-lic="${lic.id}" type="button">🎨 Appliquer à toute ma flotte (${company.fleet.length} navires)</button>`
-              : `<button class="btn-real-pay" data-buy-lic-real="${lic.id}" type="button"><span>${fmtRealPrice(lic.realPriceEur)}</span> <span class="free-test-tag">TEST 0 €</span></button>
-                 <button class="btn-gold-pay" data-buy-lic-gold="${lic.id}" type="button">🪙 ${lic.goldPrice} Or</button>`}
+          <div class="store-art-body">
+            <div>
+              <div style="font-size:10.5px;color:#cbd5e1;font-weight:700;">${lic.tagline}</div>
+              <div style="font-size:10px;color:#a7f3d0;font-weight:800;margin-top:2px;">${lic.perkText}</div>
+            </div>
+            <div class="card-actions" style="gap:5px;">
+              ${owned
+                ? `<button class="btn-emerald" data-apply-lic="${lic.id}" style="padding:7px 8px;font-size:10.5px;" type="button">🎨 Appliquer sur toute ma flotte (${company.fleet.length})</button>`
+                : `<button class="btn-real-pay" data-buy-lic-real="${lic.id}" style="padding:7px 8px;font-size:10.5px;" type="button"><span>${fmtRealPrice(lic.realPriceEur)}</span> <span class="free-test-tag">0 €</span></button>
+                   <button class="btn-gold-pay" data-buy-lic-gold="${lic.id}" style="padding:7px 6px;font-size:10.5px;" type="button">🪙 ${lic.goldPrice}</button>`}
+            </div>
           </div>
         `;
-        body.appendChild(card);
+        grid.appendChild(card);
         if (owned) {
           card.querySelector(`[data-apply-lic="${lic.id}"]`).onclick = () => applyCompanyLicenseToWholeFleet(lic.id);
         } else {
@@ -3668,39 +3736,37 @@ import './engine3d.js?v=27';
             }
             company.goldCoins -= lic.goldPrice;
             grantCompanyLicense(lic.id);
-            Audio.init();
-            Audio.playBell();
+            Audio.init(); Audio.playBell();
             showGameToast(`🏢 Licence ${lic.name} débloquée (-${lic.goldPrice} 🪙) !`, 'green');
             D.saveCompany(company);
-            renderHQTop();
-            renderDrawer();
-            renderStoreModal();
+            renderHQTop(); renderDrawer(); renderStoreModal();
           };
         }
       }
+      body.appendChild(grid);
+
     } else if (activeStoreTab === 'gold') {
-      // 1) Packs de Crédits Or (Argent Réel Sandbox!)
+      // 1) 5-Column Horizontal Treasure Shelf (Brawl Stars / Clash Royale style!)
       const gHead = document.createElement('div');
-      gHead.className = 'card-sub';
-      gHead.style.cssText = 'font-weight:900;color:#fde68a;text-transform:uppercase;letter-spacing:0.05em;';
-      gHead.textContent = '🪙 Coffre-Fort · Crédits Or Amiral (Mode Test 0,00 €)';
+      gHead.className = 'store-section-head';
+      gHead.innerHTML = '<span>🪙 Coffre-Fort · Packs Crédits Or</span><span style="color:#a7f3d0;">Mode Test 0,00 €</span>';
       body.appendChild(gHead);
 
-      const grid = document.createElement('div');
-      grid.className = 'gold-grid';
+      const shelf = document.createElement('div');
+      shelf.className = 'store-grid-5';
       for (const gp of D.GOLD_PACKS) {
         const tile = document.createElement('div');
-        tile.className = 'gold-tile' + (gp.id === 'gold_7000' ? ' best' : '');
+        tile.className = 'gold-shelf-tile' + (gp.id === 'gold_7000' ? ' best' : (gp.id === 'gold_1200' ? ' popular' : ''));
         tile.innerHTML = `
-          ${gp.tag ? `<span class="store-badge">${gp.tag}</span>` : ''}
-          <div style="font-size:24px;line-height:1;">${gp.icon}</div>
-          <div style="font-size:14px;font-weight:900;color:#fef08a;">+${gp.gold.toLocaleString('fr-FR')} 🪙</div>
-          <div style="font-size:10px;color:#cbd5e1;font-weight:700;">${gp.title}</div>
-          <button class="btn-real-pay" data-buy-gold="${gp.id}" style="width:100%;padding:6px 8px;font-size:10.5px;" type="button">
+          <span class="store-badge ${gp.id === 'gold_7000' ? 'hot' : ''}" style="font-size:8px;padding:1.5px 5px;">${gp.tag || 'STANDARD'}</span>
+          <div style="font-size:26px;line-height:1.1;margin:2px 0;">${gp.icon}</div>
+          <div style="font-size:14px;font-weight:900;color:#fef08a;line-height:1;">+${gp.gold.toLocaleString('fr-FR')} 🪙</div>
+          <div style="font-size:9.5px;color:#cbd5e1;font-weight:700;">${gp.title}</div>
+          <button class="btn-real-pay" data-buy-gold="${gp.id}" style="width:100%;padding:6px 5px;font-size:10px;" type="button">
             <span>${fmtRealPrice(gp.realPriceEur)}</span> <span class="free-test-tag">0 €</span>
           </button>
         `;
-        grid.appendChild(tile);
+        shelf.appendChild(tile);
         tile.querySelector(`[data-buy-gold="${gp.id}"]`).onclick = () => {
           openSandboxCheckout({
             id: gp.id,
@@ -3716,55 +3782,58 @@ import './engine3d.js?v=27';
           });
         };
       }
-      body.appendChild(grid);
+      body.appendChild(shelf);
 
-      // 2) Caisses Mystères Maritimes (Loot Boxes!)
+      // 2) 3-Column Illustrated Mystery Chests!
       const cHead = document.createElement('div');
-      cHead.className = 'card-sub';
-      cHead.style.cssText = 'font-weight:900;color:#c084fc;text-transform:uppercase;letter-spacing:0.05em;margin-top:4px;';
-      cHead.textContent = '🎁 Caisses Mystères Maritimes (Gagnez des Navires 3D & Millions !)';
+      cHead.className = 'store-section-head';
+      cHead.innerHTML = '<span style="color:#d8b4fe;">🎁 Coffres Mystères Maritimes (Jackpots 3D &amp; Millions)</span>';
       body.appendChild(cHead);
 
+      const cGrid = document.createElement('div');
+      cGrid.className = 'store-grid-3';
       for (const cr of D.MYSTERY_CRATES) {
+        const cls = cr.id === 'crate_admiral' ? 'legendary' : (cr.id === 'crate_captain' ? 'mythic' : 'epic');
         const card = document.createElement('div');
-        card.className = 'store-card';
-        card.style.borderLeft = `4px solid ${cr.accent}`;
+        card.className = 'store-art-card ' + cls;
         card.innerHTML = `
-          <div class="card-row">
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span style="font-size:24px;">${cr.icon}</span>
-              <div>
-                <div class="card-title">${cr.title}</div>
-                <div class="card-sub" style="color:#e9d5ff;">${cr.oddsText}</div>
-              </div>
+          <div class="store-art-head" style="height:78px;">
+            <img src="./assets/store/chest_gold.webp" alt="${cr.title}" />
+            <div class="store-art-grad"></div>
+            <div class="store-art-top">
+              <span class="store-badge ${cr.id === 'crate_admiral' ? 'hot' : ''}">${cr.icon} ${cr.id === 'crate_admiral' ? 'JACKPOT 55%' : 'COFFRE'}</span>
             </div>
-            <button class="btn-gold-pay" data-open-crate="${cr.id}" style="flex:0 0 auto;padding:7px 11px;font-size:11px;" type="button">🎁 ${cr.goldPrice} 🪙</button>
+            <div class="store-art-title-wrap">
+              <div style="font-size:12.5px;font-weight:900;color:#fff;">${cr.title}</div>
+            </div>
+          </div>
+          <div class="store-art-body">
+            <div style="font-size:9.8px;color:#e9d5ff;font-weight:700;line-height:1.3;">${cr.oddsText}</div>
+            <button class="btn-gold-pay" data-open-crate="${cr.id}" style="padding:7px 8px;font-size:11px;" type="button">🎁 Ouvrir · ${cr.goldPrice} 🪙</button>
           </div>
         `;
-        body.appendChild(card);
+        cGrid.appendChild(card);
         card.querySelector(`[data-open-crate="${cr.id}"]`).onclick = () => openMysteryCrate(cr);
       }
+      body.appendChild(cGrid);
 
-      // 3) Injections de Trésorerie € contre Crédits Or
+      // 3) 3-Column Cash Injections
       const eHead = document.createElement('div');
-      eHead.className = 'card-sub';
-      eHead.style.cssText = 'font-weight:900;color:#6ee7b7;text-transform:uppercase;letter-spacing:0.05em;margin-top:4px;';
-      eHead.textContent = '💶 Injections de Trésorerie Compagnie (Échange Or → €)';
+      eHead.className = 'store-section-head';
+      eHead.innerHTML = '<span style="color:#6ee7b7;">💶 Injections de Trésorerie Express (Or → €)</span>';
       body.appendChild(eHead);
 
+      const eGrid = document.createElement('div');
+      eGrid.className = 'store-grid-3';
       for (const ci of D.CASH_INJECTIONS) {
         const card = document.createElement('div');
         card.className = 'store-card';
         card.innerHTML = `
-          <div class="card-row">
-            <div>
-              <div class="card-title">${ci.icon} ${ci.title}</div>
-              <div class="card-sub">${ci.desc}</div>
-            </div>
-            <button class="btn-gold-pay" data-buy-cash="${ci.id}" style="flex:0 0 auto;padding:7px 11px;font-size:11px;" type="button">🪙 ${ci.goldPrice}</button>
-          </div>
+          <div class="card-title" style="font-size:12px;">${ci.icon} ${ci.title}</div>
+          <div class="card-sub" style="font-size:10px;">${ci.desc}</div>
+          <button class="btn-gold-pay" data-buy-cash="${ci.id}" style="padding:6px 8px;font-size:10.5px;margin-top:auto;" type="button">🪙 ${ci.goldPrice} Or</button>
         `;
-        body.appendChild(card);
+        eGrid.appendChild(card);
         card.querySelector(`[data-buy-cash="${ci.id}"]`).onclick = () => {
           if ((company.goldCoins || 0) < ci.goldPrice) {
             showGameToast(`🪙 Il manque ${ci.goldPrice - Math.round(company.goldCoins || 0)} Or !`, 'red');
@@ -3772,37 +3841,37 @@ import './engine3d.js?v=27';
           }
           company.goldCoins -= ci.goldPrice;
           company.cash += ci.cash;
-          Audio.init();
-          Audio.playBell();
+          Audio.init(); Audio.playBell();
           showGameToast(`💶 +${fmtEuro(ci.cash)} injectés dans votre trésorerie !`, 'green');
           D.saveCompany(company);
-          renderHQTop();
-          renderDrawer();
-          renderStoreModal();
+          renderHQTop(); renderDrawer(); renderStoreModal();
         };
       }
+      body.appendChild(eGrid);
+
     } else if (activeStoreTab === 'boosts') {
       const bHead = document.createElement('div');
-      bHead.className = 'card-sub';
-      bHead.style.cssText = 'font-weight:900;color:#fde68a;text-transform:uppercase;letter-spacing:0.05em;';
-      bHead.textContent = '⚡ Boosters Express & Consommables';
+      bHead.className = 'store-section-head';
+      bHead.innerHTML = '<span>⚡ Boosters Express &amp; Consommables</span>';
       body.appendChild(bHead);
 
+      const bGrid = document.createElement('div');
+      bGrid.className = 'store-grid-3';
       for (const bo of D.BOOSTERS) {
         const active = !bo.instant && D.isBoosterActive(company, bo.id);
         const leftStr = active ? fmtTimerMMSS((company.activeBoosters[bo.id + 'Until'] - Date.now()) / 1000) : '';
         const card = document.createElement('div');
         card.className = 'store-card' + (active ? ' featured' : '');
         card.innerHTML = `
-          <div class="card-row">
-            <div>
-              <div class="card-title">${bo.icon} ${bo.title} ${active ? `<span class="badge green">ACTIF ${leftStr}</span>` : ''}</div>
-              <div class="card-sub">${bo.desc}</div>
-            </div>
-            <button class="btn-gold-pay" data-buy-boost="${bo.id}" style="flex:0 0 auto;padding:7px 11px;font-size:11px;" type="button">🪙 ${bo.goldPrice}</button>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+            <span style="font-size:20px;">${bo.icon}</span>
+            ${active ? `<span class="badge green">ACTIF ${leftStr}</span>` : '<span class="badge gold">EXPRESS</span>'}
           </div>
+          <div class="card-title" style="font-size:12px;">${bo.title}</div>
+          <div class="card-sub" style="font-size:10px;">${bo.desc}</div>
+          <button class="btn-gold-pay" data-buy-boost="${bo.id}" style="padding:7px 8px;font-size:10.5px;margin-top:auto;" type="button">🪙 ${bo.goldPrice} Or</button>
         `;
-        body.appendChild(card);
+        bGrid.appendChild(card);
         card.querySelector(`[data-buy-boost="${bo.id}"]`).onclick = () => {
           if ((company.goldCoins || 0) < bo.goldPrice) {
             showGameToast(`🪙 Il manque ${bo.goldPrice - Math.round(company.goldCoins || 0)} Or !`, 'blue');
@@ -3810,8 +3879,7 @@ import './engine3d.js?v=27';
             return;
           }
           company.goldCoins -= bo.goldPrice;
-          Audio.init();
-          Audio.playBell();
+          Audio.init(); Audio.playBell();
           if (bo.id === 'repairAll') {
             for (const s of (company.fleet || [])) {
               s.hull = 100; s.engineHealth = 100; s.thrusterHealth = 100;
@@ -3824,18 +3892,18 @@ import './engine3d.js?v=27';
             showGameToast(`${bo.icon} ${bo.title} activé !`, 'green');
           }
           D.saveCompany(company);
-          renderHQTop();
-          renderDrawer();
-          renderStoreModal();
+          renderHQTop(); renderDrawer(); renderStoreModal();
         };
       }
+      body.appendChild(bGrid);
 
       const hHead = document.createElement('div');
-      hHead.className = 'card-sub';
-      hHead.style.cssText = 'font-weight:900;color:#7dd3fc;text-transform:uppercase;letter-spacing:0.05em;margin-top:4px;';
-      hHead.textContent = '🏛️ Améliorations Permanentes du Siège Social (À Vie)';
+      hHead.className = 'store-section-head';
+      hHead.innerHTML = '<span style="color:#7dd3fc;">🏛️ Améliorations Permanentes du Siège Social (À Vie)</span>';
       body.appendChild(hHead);
 
+      const hGrid = document.createElement('div');
+      hGrid.className = 'store-grid-2';
       for (const hq of D.HQ_UPGRADES) {
         const owned = !!(company.hqUpgrades && company.hqUpgrades[hq.id]);
         const canCash = !owned && company.cash >= hq.cashPrice;
@@ -3843,20 +3911,18 @@ import './engine3d.js?v=27';
         card.className = 'store-card' + (owned ? ' featured' : '');
         card.innerHTML = `
           <div class="card-row">
-            <div>
-              <div class="card-title">${hq.icon} ${hq.title}</div>
-              <div class="card-sub">${hq.desc}</div>
-            </div>
+            <div class="card-title" style="font-size:12.5px;">${hq.icon} ${hq.title}</div>
             ${owned ? '<span class="badge green">✓ INSTALLÉ</span>' : ''}
           </div>
+          <div class="card-sub" style="font-size:10.5px;">${hq.desc}</div>
           ${owned ? '' : `
-            <div class="card-actions">
-              <button class="${canCash ? 'btn-emerald' : 'btn-secondary'}" data-hq-cash="${hq.id}" ${canCash ? '' : 'disabled'} type="button">💶 ${fmtEuro(hq.cashPrice)}</button>
-              <button class="btn-gold-pay" data-hq-gold="${hq.id}" type="button">🪙 ${hq.goldPrice} Or</button>
+            <div class="card-actions" style="margin-top:auto;">
+              <button class="${canCash ? 'btn-emerald' : 'btn-secondary'}" data-hq-cash="${hq.id}" ${canCash ? '' : 'disabled'} style="padding:7px 8px;font-size:10.5px;" type="button">💶 ${fmtEuro(hq.cashPrice)}</button>
+              <button class="btn-gold-pay" data-hq-gold="${hq.id}" style="padding:7px 8px;font-size:10.5px;" type="button">🪙 ${hq.goldPrice} Or</button>
             </div>
           `}
         `;
-        body.appendChild(card);
+        hGrid.appendChild(card);
         if (!owned) {
           card.querySelector(`[data-hq-cash="${hq.id}"]`).onclick = () => {
             if (company.cash < hq.cashPrice) return;
@@ -3884,19 +3950,20 @@ import './engine3d.js?v=27';
           };
         }
       }
+      body.appendChild(hGrid);
     }
   }
 
   if ($('store-tabs')) {
-    $('store-tabs').querySelectorAll('.store-tab-btn').forEach((btn) => {
+    $('store-tabs').querySelectorAll('.store-rail-btn').forEach((btn) => {
       btn.onclick = () => {
         activeStoreTab = btn.dataset.stab;
-        $('store-tabs').querySelectorAll('.store-tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        $('store-tabs').querySelectorAll('.store-rail-btn').forEach((b) => b.classList.toggle('active', b === btn));
         renderStoreModal();
       };
     });
   }
-  if ($('btn-store-close')) $('btn-store-close').onclick = () => $('store-modal').classList.remove('open');
+  if ($('btn-store-close')) $('btn-store-close').onclick = closeStoreModal;
   if ($('btn-hq-store')) $('btn-hq-store').onclick = () => openStoreModal('featured');
   if ($('hq-gold-pill')) $('hq-gold-pill').onclick = () => openStoreModal('gold');
   if ($('btn-title-store')) {
