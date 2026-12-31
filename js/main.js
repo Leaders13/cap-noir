@@ -1,7 +1,7 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
-import './engine3d.js?v=27';
+import './engine3d.js?v=29';
 
 (() => {
   'use strict';
@@ -146,6 +146,7 @@ import './engine3d.js?v=27';
     },
   });
   engine3d.stage = company.stage || 6;
+  window.__capEngine = engine3d;
 
   function ensurePortContracts(portId, forShip = null) {
     const existing = company.contractsByPort[portId] || [];
@@ -1661,8 +1662,8 @@ import './engine3d.js?v=27';
     const sc = D.SHIP_CLASSES[showroomIndex];
     selectedLiveryId = sc.id === 'tanker' ? 'obsidian'
       : (sc.id === 'bulker' || sc.id === 'icebreaker' ? 'crimson'
-      : (sc.id === 'cruise' || sc.id === 'superyacht' ? 'white'
-      : (sc.id === 'cable_layer' ? 'amber' : 'navy')));
+      : (sc.id === 'cruise' || sc.id === 'superyacht' || sc.id === 'fast_ferry' ? 'white'
+      : 'navy'));
 
     activeScreen = 'showroom';
     $('hq-screen').classList.remove('active');
@@ -3246,7 +3247,8 @@ import './engine3d.js?v=27';
     const shipName = sameCount === 0 ? sc.defaultShipName : `${sc.defaultShipName} ${sameCount + 1}`;
     const desiredLiv = customLiveryId || sc.defaultLivery || 'white';
     const livObj = D.getLivery(desiredLiv);
-    const livId = (livObj.licenseId && !D.hasCompanyLicense(company, livObj.licenseId)) ? 'white' : livObj.id;
+    const fallbackLiv = sc.id === 'icebreaker' ? 'crimson' : (sc.id === 'cable_layer' || sc.id === 'flagship_lng' ? 'navy' : 'white');
+    const livId = (livObj.licenseId && !D.hasCompanyLicense(company, livObj.licenseId)) ? fallbackLiv : livObj.id;
     const flagId = livId.startsWith('lic_') ? livId : (company.defaultFlagId || 'fr');
     const newShip = {
       uid: 'ship_vip_' + Date.now() + '_' + Math.floor(Math.random() * 999),
@@ -3399,12 +3401,12 @@ import './engine3d.js?v=27';
   }
 
   const STORE_SHIP_ART = {
-    fast_ferry: './assets/store/ship_fastferry.webp',
-    icebreaker: './assets/store/ship_icebreaker.webp',
-    cable_layer: './assets/store/ship_cable.webp',
-    cruise: './assets/store/ship_cruise.webp',
-    superyacht: './assets/store/ship_superyacht.webp',
-    flagship_lng: './assets/store/ship_flagship.webp',
+    fast_ferry: './assets/store/ship_fastferry.webp?v=29',
+    icebreaker: './assets/store/ship_icebreaker.webp?v=29',
+    cable_layer: './assets/store/ship_cable.webp?v=29',
+    cruise: './assets/store/ship_cruise.webp?v=29',
+    superyacht: './assets/store/ship_superyacht.webp?v=29',
+    flagship_lng: './assets/store/ship_flagship.webp?v=29',
   };
   const STORE_SHIP_RARITY = {
     fast_ferry: { cls: 'epic', lbl: '⚡ ÉPIQUE' },
@@ -3416,10 +3418,10 @@ import './engine3d.js?v=27';
   };
   const STORE_BUNDLE_ART = {
     pack_starter: './assets/store/hero_starter.webp',
-    pass_vip_30d: './assets/store/ship_superyacht.webp',
-    pack_flash_polar: './assets/store/ship_icebreaker.webp',
-    pack_alliance_all: './assets/store/ship_flagship.webp',
-    pack_emperor: './assets/store/ship_cruise.webp',
+    pass_vip_30d: './assets/store/ship_superyacht.webp?v=29',
+    pack_flash_polar: './assets/store/ship_icebreaker.webp?v=29',
+    pack_alliance_all: './assets/store/ship_flagship.webp?v=29',
+    pack_emperor: './assets/store/ship_cruise.webp?v=29',
   };
 
   function closeStoreModal() {
@@ -3585,7 +3587,7 @@ import './engine3d.js?v=27';
     } else if (activeStoreTab === 'ships') {
       const sec = document.createElement('div');
       sec.className = 'store-section-head';
-      sec.innerHTML = '<span>🛳️ 6 Navires Hors-Série Exclusifs (Maquettes 3D Uniques)</span><span style="color:#7dd3fc;">Cliquez 👁️ 3D pour inspecter à 360°</span>';
+      sec.innerHTML = '<span>🛳️ 6 Navires Hors-Série Exclusifs · Maquettes 3D Haute Fidélité</span><span style="color:#6ee7b7;">📸 Captures 3D réelles du jeu · 👁️ 360°</span>';
       body.appendChild(sec);
 
       const grid = document.createElement('div');

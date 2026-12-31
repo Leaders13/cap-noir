@@ -883,7 +883,7 @@ window.CAP_DATA = (() => {
       defaultShipName: 'CORSICA EXPRESS',
       role: 'Navire à Grande Vitesse · Hydrojet',
       price: 420000,
-      capacityLabel: '1 400 pass. · 38 nds',
+      capacityLabel: '1 400 pass.',
       capacityMult: 14.50, fuelMult: 5.20, pilotMult: 2.20, tugsNeeded: 1, upkeep: 950,
       cargos: ['general', 'containers', 'offshore'],
       length: 23.5, beam: 6.0, realLengthM: 120, realBeamM: 22, mapScale: 0.90,
