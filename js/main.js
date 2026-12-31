@@ -138,10 +138,20 @@ import './engine3d.js?v=23';
   });
   engine3d.stage = company.stage || 6;
 
-  function ensurePortContracts(portId) {
-    if (!company.contractsByPort[portId] || company.contractsByPort[portId].length < 4) {
-      company.contractsByPort[portId] = D.generateContractsForPort(portId, 8, company.marketEvent);
+  function ensurePortContracts(portId, forShip = null) {
+    const existing = company.contractsByPort[portId] || [];
+    const sc = forShip ? D.getShipClass(forShip.classId) : null;
+    const hasEligible = !forShip || existing.some((c) => D.computeContractForShip(c, forShip).eligible);
+    if (existing.length < 4 || !hasEligible) {
+      company.contractsByPort[portId] = D.generateContractsForPort(
+        portId,
+        8,
+        company.marketEvent,
+        sc ? sc.cargos : null
+      );
+      return true;
     }
+    return false;
   }
   if (company.economyVersion !== 17) {
     company.economyVersion = 17;
@@ -251,8 +261,26 @@ import './engine3d.js?v=23';
       const evts = D.MARKET_EVENTS;
       const curIdx = evts.findIndex((e) => company.marketEvent && e.title === company.marketEvent.title);
       company.marketEvent = evts[(curIdx + 1) % evts.length];
-      company.contractsByPort[selectedPortId] = D.generateContractsForPort(selectedPortId, 8, company.marketEvent);
+      const idleSel = company.fleet.find((s) => s.status === 'idle' && s.portId === selectedPortId);
+      const selSc = idleSel ? D.getShipClass(idleSel.classId) : null;
+      company.contractsByPort[selectedPortId] = D.generateContractsForPort(selectedPortId, 8, company.marketEvent, selSc ? selSc.cargos : null);
       stateChanged = true;
+    }
+
+    // 0a) Automatic Live Contract Board Refresh every 35s (never goes stale or empty!)
+    company.contractRefreshTimer = (company.contractRefreshTimer || 0) + scaledDt;
+    if (company.contractRefreshTimer >= 35) {
+      company.contractRefreshTimer = 0;
+      const portsToRefresh = new Set([selectedPortId]);
+      for (const s of company.fleet) {
+        if (s.status === 'idle') portsToRefresh.add(s.portId);
+      }
+      for (const pid of portsToRefresh) {
+        const waitingShip = company.fleet.find((s) => s.status === 'idle' && s.portId === pid);
+        const wsc = waitingShip ? D.getShipClass(waitingShip.classId) : null;
+        company.contractsByPort[pid] = D.generateContractsForPort(pid, 8, company.marketEvent, wsc ? wsc.cargos : null);
+      }
+      if (activeScreen === 'hq' && activeTab === 'contracts') stateChanged = true;
     }
 
     // 0b) Gentle Fleet Crew & Insurance Upkeep every 90s of world time (never drains active cashflow!)
@@ -272,13 +300,29 @@ import './engine3d.js?v=23';
       }
     }
 
-    // 1) Advance player ships sailing across oceans + Automated Regular Lines!
+    // 1) Advance player ships sailing across oceans + Automated Regular Lines + 5s Auto-Pilot Countdown!
     for (const ship of company.fleet) {
       if (ship.status === 'idle' && ship.regularLine && ship.hull >= 25) {
         ship.lineWait = (ship.lineWait || 0) + scaledDt;
         if (ship.lineWait >= 2.0) {
           ship.lineWait = 0;
           if (dispatchRegularLineLeg(ship)) stateChanged = true;
+        }
+      }
+
+      // Real-time 5-second countdown for arrived ships: auto-pays pilot & tugs if player doesn't answer!
+      if (ship.status === 'arrived' && ship.contract && !ship.holdAtAnchor) {
+        if (typeof ship.arrivalAutoTimer !== 'number' || !Number.isFinite(ship.arrivalAutoTimer)) {
+          ship.arrivalAutoTimer = 5.0;
+        }
+        ship.arrivalAutoTimer = Math.max(0, ship.arrivalAutoTimer - dt);
+        if ($('arrival-modal') && $('arrival-modal').classList.contains('open') && pendingArrivalShipUid === ship.uid) {
+          updateArrivalCountdownUI(ship);
+        }
+        if (ship.arrivalAutoTimer <= 0) {
+          completeArrivalWithPilot(ship.uid, true);
+          stateChanged = true;
+          continue;
         }
       }
 
@@ -324,21 +368,26 @@ import './engine3d.js?v=23';
             ship.status = 'idle';
             ship.contract = null;
             ship.progress = 0;
+            ship.arrivalAutoTimer = null;
+            ship.holdAtAnchor = false;
             ship.trips = (ship.trips || 0) + 1;
             ship.managedByStaffUid = null;
             ship.lineWait = 0.8;
-            ensurePortContracts(ship.portId);
+            ensurePortContracts(ship.portId, ship);
           } else {
+            // Start 5-second real-time countdown -> auto-pays pilot & tugs if player does not respond!
+            ship.arrivalAutoTimer = 5.0;
+            ship.holdAtAnchor = false;
             const destPort = D.getPort(ship.contract.to);
             const brokerObj = ship.managedByStaffUid
               ? (company.staff || []).find((st) => st.uid === ship.managedByStaffUid)
               : null;
             if (brokerObj) {
-              brokerObj.lastAction = `🧭 ${ship.name} devant ${destPort.name.split('·')[0].trim()} — en attente de votre choix 3D/Pilote !`;
+              brokerObj.lastAction = `🧭 ${ship.name} devant ${destPort.name.split('·')[0].trim()} — auto-pilote dans 5s !`;
             }
             Audio.playBell();
             if (activeScreen === 'hq') {
-              showGameToast(`⚓ ${ship.name} arrivé à ${destPort.name.split('·')[0].trim()} — Choisissez Manœuvre 3D ou Pilote !`, 'blue');
+              showGameToast(`⚓ ${ship.name} à ${destPort.name.split('·')[0].trim()} · 5s pour manœuvrer (sinon pilote auto)`, 'blue');
               if (!$('arrival-modal').classList.contains('open')) {
                 openArrivalModal(ship.uid);
               }
@@ -348,7 +397,7 @@ import './engine3d.js?v=23';
       }
     }
 
-    // 1b) Autonomous Hired Maritime Brokers: Capacity-Scaled Auto-Chartering & Payroll!
+    // 1b) Autonomous Hired Maritime Brokers: Zero-Deadlock Multi-Ship Auto-Chartering & Payroll!
     const hired = company.staff || [];
     if (hired.length > 0) {
       for (const st of hired) {
@@ -360,59 +409,77 @@ import './engine3d.js?v=23';
         const activeManaged = company.fleet.filter((s) => (s.status === 'sailing' || s.status === 'arrived') && s.managedByStaffUid === st.uid).length;
         if (activeManaged >= (st.maxShips || 1)) continue;
 
-        // Find an idle ship NOT already on a fixed regular line
-        const idleShip = company.fleet.find((s) => s.status === 'idle' && !s.regularLine && s.hull >= 25);
-        if (!idleShip) continue;
+        // Check ALL idle non-line ships (never get stuck on the first ship!)
+        const idleCandidates = company.fleet.filter((s) => s.status === 'idle' && !s.regularLine && s.hull >= 25);
+        if (idleCandidates.length === 0) continue;
 
-        ensurePortContracts(idleShip.portId);
-        const list = (company.contractsByPort[idleShip.portId] || [])
-          .map((c) => ({ c, calc: D.computeContractForShip(c, idleShip) }))
-          .filter((x) => x.calc.eligible);
-        if (list.length === 0) continue;
+        let dispatched = false;
+        for (const idleShip of idleCandidates) {
+          // Auto-refresh port contracts if this ship has 0 matching offers (ZERO deadlocks!)
+          ensurePortContracts(idleShip.portId, idleShip);
+          let list = (company.contractsByPort[idleShip.portId] || [])
+            .map((c) => ({ c, calc: D.computeContractForShip(c, idleShip) }))
+            .filter((x) => x.calc.eligible);
+          if (list.length === 0) {
+            const isc = D.getShipClass(idleShip.classId);
+            company.contractsByPort[idleShip.portId] = D.generateContractsForPort(idleShip.portId, 8, company.marketEvent, isc ? isc.cargos : null);
+            list = (company.contractsByPort[idleShip.portId] || [])
+              .map((c) => ({ c, calc: D.computeContractForShip(c, idleShip) }))
+              .filter((x) => x.calc.eligible);
+          }
+          if (list.length === 0) continue;
 
-        // Skill-based contract picking: poor brokers pick randomly, good/great/elite pick top-margin routes!
-        let picked;
-        if (st.tier === 'poor') {
-          picked = list[Math.floor(Math.random() * list.length)];
-        } else {
-          const sorted = [...list].sort((a, b) => b.calc.netProfit - a.calc.netProfit);
-          picked = st.tier === 'good' ? sorted[Math.min(sorted.length - 1, Math.floor(Math.random() * 2))] : sorted[0];
+          // Filter affordable fuel contracts first so cash shortage on a huge route doesn't stall a ship!
+          const affordable = list.filter((x) => company.cash >= x.calc.fuelCost);
+          if (affordable.length === 0) {
+            const minFuel = Math.min(...list.map((x) => x.calc.fuelCost));
+            st.lastAction = `⏳ Carburant insuffisant pour ${idleShip.name} (${fmtEuro(minFuel)})`;
+            continue;
+          }
+
+          // Skill-based contract picking: poor brokers pick randomly, good/great/elite pick top-margin routes!
+          let picked;
+          if (st.tier === 'poor') {
+            picked = affordable[Math.floor(Math.random() * affordable.length)];
+          } else {
+            const sorted = [...affordable].sort((a, b) => b.calc.netProfit - a.calc.netProfit);
+            picked = st.tier === 'good' ? sorted[Math.min(sorted.length - 1, Math.floor(Math.random() * 2))] : sorted[0];
+          }
+
+          const { c: chosen, calc } = picked;
+          const negMult = (1 + (st.negotiation || 0)) * (hasTerminal(idleShip.portId) ? 1.15 : 1.0);
+          const negotiatedReward = Math.round((calc.reward * negMult) / 10) * 10;
+
+          company.cash -= calc.fuelCost;
+          company.totalFuelSpent = (company.totalFuelSpent || 0) + calc.fuelCost;
+          idleShip.status = 'sailing';
+          idleShip.progress = 0;
+          idleShip.arrivalAutoTimer = null;
+          idleShip.holdAtAnchor = false;
+          idleShip.managedByStaffUid = st.uid;
+          idleShip.contract = {
+            ...chosen,
+            reward: negotiatedReward,
+            fuelCost: calc.fuelCost,
+            pilotFee: calc.pilotFee,
+            transitSec: calc.transitSec,
+            tugsNeeded: calc.tugsNeeded,
+            volumeLabel: calc.volumeLabel,
+            isScaled: true,
+            brokerName: st.name,
+          };
+          company.contractsByPort[idleShip.portId] = (company.contractsByPort[idleShip.portId] || []).filter((x) => x.id !== chosen.id);
+          ensurePortContracts(idleShip.portId);
+
+          const dest = D.getPort(chosen.to);
+          st.contractsSigned = (st.contractsSigned || 0) + 1;
+          st.lastAction = `📋 ${idleShip.name} (${calc.volumeLabel}) → ${dest.name.split('·')[0].trim()} (${fmtEuro(negotiatedReward)})`;
+          company.staffLog = [`${st.avatar} ${st.name} a affrété ${idleShip.name} → ${dest.name.split('·')[0].trim()} (+${fmtEuro(negotiatedReward)})`, ...(company.staffLog || [])].slice(0, 6);
+          stateChanged = true;
+          dispatched = true;
+          break;
         }
-
-        const { c: chosen, calc } = picked;
-        if (company.cash < calc.fuelCost) {
-          st.lastAction = `⏳ Trésorerie insuffisante pour carburant (${fmtEuro(calc.fuelCost)})`;
-          continue;
-        }
-
-        // Apply broker's negotiation skill + Private Terminal +15% freight bonus!
-        const negMult = (1 + (st.negotiation || 0)) * (hasTerminal(idleShip.portId) ? 1.15 : 1.0);
-        const negotiatedReward = Math.round((calc.reward * negMult) / 10) * 10;
-
-        company.cash -= calc.fuelCost;
-        company.totalFuelSpent = (company.totalFuelSpent || 0) + calc.fuelCost;
-        idleShip.status = 'sailing';
-        idleShip.progress = 0;
-        idleShip.managedByStaffUid = st.uid;
-        idleShip.contract = {
-          ...chosen,
-          reward: negotiatedReward,
-          fuelCost: calc.fuelCost,
-          pilotFee: calc.pilotFee,
-          transitSec: calc.transitSec,
-          tugsNeeded: calc.tugsNeeded,
-          volumeLabel: calc.volumeLabel,
-          isScaled: true,
-          brokerName: st.name,
-        };
-        company.contractsByPort[idleShip.portId] = (company.contractsByPort[idleShip.portId] || []).filter((x) => x.id !== chosen.id);
-        ensurePortContracts(idleShip.portId);
-
-        const dest = D.getPort(chosen.to);
-        st.contractsSigned = (st.contractsSigned || 0) + 1;
-        st.lastAction = `📋 ${idleShip.name} (${calc.volumeLabel}) → ${dest.name.split('·')[0].trim()} (${fmtEuro(negotiatedReward)})`;
-        company.staffLog = [`${st.avatar} ${st.name} a affrété ${idleShip.name} → ${dest.name.split('·')[0].trim()} (+${fmtEuro(negotiatedReward)})`, ...(company.staffLog || [])].slice(0, 6);
-        stateChanged = true;
+        if (dispatched) continue;
       }
 
       // Recurring Payroll Cycle every 90s of world time!
@@ -599,7 +666,10 @@ import './engine3d.js?v=23';
     const strip = $('arrival-strip');
     if (arrived && arrived.contract) {
       const dest = D.getPort(arrived.contract.to);
-      $('arrival-text').textContent = `⚓ ${arrived.name} arrivé devant ${dest.name}`;
+      const secTag = (!arrived.holdAtAnchor && typeof arrived.arrivalAutoTimer === 'number')
+        ? ` · Pilote auto ${Math.ceil(arrived.arrivalAutoTimer)}s`
+        : '';
+      $('arrival-text').textContent = `⚓ ${arrived.name} devant ${dest.name.split('·')[0].trim()}${secTag}`;
       strip.classList.add('show');
       strip.onclick = () => openArrivalModal(arrived.uid);
     } else {
@@ -1010,9 +1080,9 @@ import './engine3d.js?v=23';
 
     buildRegionAndPortStrips(body, true);
 
-    ensurePortContracts(selectedPortId);
     const origin = D.getPort(selectedPortId);
     const idleHere = company.fleet.filter((s) => s.status === 'idle' && s.portId === selectedPortId);
+    ensurePortContracts(selectedPortId, idleHere[0] || null);
     const ownsOriginTerminal = hasTerminal(origin.id);
     const ownsOriginDrydock = hasDrydock(origin.id);
     const termPrice = D.getTerminalPrice(origin.id);
@@ -1097,7 +1167,8 @@ import './engine3d.js?v=23';
     head.innerHTML = `<span class="card-sub"><strong>Contrats (${activeShip ? D.getShipClass(activeShip.classId).capacityLabel : 'base 140 t'}${ownsOriginTerminal ? ' · +15% Terminal' : ''})</strong></span><button class="port-chip" id="btn-refresh-c" type="button">↻ Nouvelles offres</button>`;
     body.appendChild(head);
     head.querySelector('#btn-refresh-c').onclick = () => {
-      company.contractsByPort[selectedPortId] = D.generateContractsForPort(selectedPortId, 8, company.marketEvent);
+      const aSc = activeShip ? D.getShipClass(activeShip.classId) : null;
+      company.contractsByPort[selectedPortId] = D.generateContractsForPort(selectedPortId, 8, company.marketEvent, aSc ? aSc.cargos : null);
       D.saveCompany(company);
       renderDrawer();
     };
@@ -1943,8 +2014,82 @@ import './engine3d.js?v=23';
   }
 
   // =========================================================================
-  // 4. PORT ARRIVAL MODAL (PAID PILOT vs MANUAL 3D SHIP-HANDLING!)
+  // 4. PORT ARRIVAL MODAL (PAID PILOT AUTO 5s vs MANUAL 3D SHIP-HANDLING!)
   // =========================================================================
+  function updateArrivalCountdownUI(ship) {
+    const titleEl = $('arr-pilot-title');
+    const fillEl = $('arr-auto-fill');
+    const trackEl = $('arr-auto-track');
+    if (!titleEl || !fillEl || !trackEl) return;
+    if (ship && !ship.holdAtAnchor && typeof ship.arrivalAutoTimer === 'number') {
+      const left = Math.max(0, ship.arrivalAutoTimer);
+      titleEl.textContent = `🧑‍✈️ Payer le pilote & remorqueurs (auto ${Math.ceil(left)}s)`;
+      trackEl.style.display = 'block';
+      fillEl.style.width = `${Math.max(0, Math.min(100, (left / 5.0) * 100)).toFixed(1)}%`;
+    } else {
+      titleEl.textContent = '🧑‍✈️ Payer le pilote & remorqueurs';
+      trackEl.style.display = 'none';
+    }
+  }
+
+  function completeArrivalWithPilot(shipUid, isAutoTimeout = false) {
+    const ship = company.fleet.find((s) => s.uid === shipUid);
+    if (!ship || !ship.contract) return false;
+    const c = ship.contract;
+    const brokerObj = ship.managedByStaffUid
+      ? (company.staff || []).find((st) => st.uid === ship.managedByStaffUid)
+      : null;
+    const termDisc = hasTerminal(c.to) ? 0.50 : 0;
+    const disc = Math.min(0.75, (brokerObj ? (brokerObj.pilotDiscount || 0) : 0) + termDisc);
+    const actualPilot = Math.round(c.pilotFee * (1 - disc));
+    const net = Math.max(0, c.reward - actualPilot);
+    const { cashAdded } = applyLoanRepayment(net);
+    company.cash += cashAdded;
+    company.totalEarnings += net;
+    company.completedContracts += 1;
+    recordVoyageStats(ship, c, net, actualPilot, false);
+    const destPort = D.getPort(c.to);
+    const destShort = destPort ? destPort.name.split('·')[0].trim() : c.to;
+    if (brokerObj) {
+      brokerObj.revenueGenerated = (brokerObj.revenueGenerated || 0) + net;
+      brokerObj.lastAction = `${isAutoTimeout ? '⏱️' : '🧑‍✈️'} ${ship.name} amarré par pilote à ${destShort} (+${fmtEuro(net)})`;
+      if (isAutoTimeout) {
+        company.staffLog = [`⏱️ Auto 5s · ${ship.name} amarré par pilote & remorqueurs à ${destShort} (+${fmtEuro(net)})`, ...(company.staffLog || [])].slice(0, 6);
+      }
+    }
+    ship.portId = c.to;
+    ship.status = 'idle';
+    ship.contract = null;
+    ship.progress = 0;
+    ship.arrivalAutoTimer = null;
+    ship.holdAtAnchor = false;
+    ship.trips = (ship.trips || 0) + 1;
+    ship.managedByStaffUid = null;
+    if (!isAutoTimeout) selectedPortId = ship.portId;
+    ensurePortContracts(ship.portId, ship);
+    D.saveCompany(company);
+
+    const wasModalOpenForThis = $('arrival-modal').classList.contains('open') && pendingArrivalShipUid === shipUid;
+    if (wasModalOpenForThis) {
+      $('arrival-modal').classList.remove('open');
+      pendingArrivalShipUid = null;
+    }
+    if (isAutoTimeout) {
+      showGameToast(`⏱️ 5s écoulées · ${ship.name} amarré auto (pilote & remorqueurs · +${fmtEuro(net)})`, 'green');
+    }
+    Audio.playBell();
+    if (activeScreen === 'hq') {
+      renderHQTop();
+      renderDrawer();
+      // If another ship is waiting for arrival decision, show its modal next!
+      const nextArrived = company.fleet.find((s) => s.status === 'arrived' && s.contract && !s.holdAtAnchor);
+      if (nextArrived && !$('arrival-modal').classList.contains('open')) {
+        openArrivalModal(nextArrived.uid);
+      }
+    }
+    return true;
+  }
+
   function openArrivalModal(shipUid) {
     const ship = company.fleet.find((s) => s.uid === shipUid);
     if (!ship || !ship.contract) return;
@@ -1969,49 +2114,31 @@ import './engine3d.js?v=23';
     $('arr-weather').textContent = `${wx.icon} ${wx.label} · ${wx.windKnots} nds`;
     $('arr-manual-sub').textContent = `0 € de frais + Prime Capitaine +${fmtEuro(manualBonus)} !`;
     $('arr-pilot-sub').textContent = `Pilote${tugsLabel} auto sans risque (-${fmtEuro(shownPilot)}${termDisc > 0 ? ' · 🏢 -50%' : ''})`;
+    updateArrivalCountdownUI(ship);
     $('arrival-modal').classList.add('open');
   }
 
-  $('btn-arr-later').onclick = () => $('arrival-modal').classList.remove('open');
+  $('btn-arr-later').onclick = () => {
+    const ship = company.fleet.find((s) => s.uid === pendingArrivalShipUid);
+    if (ship) {
+      ship.holdAtAnchor = true;
+      ship.arrivalAutoTimer = null;
+      D.saveCompany(company);
+      showGameToast(`⚓ ${ship.name} reste au mouillage (pilote auto annulé)`, 'blue');
+    }
+    $('arrival-modal').classList.remove('open');
+    renderHQTop();
+  };
 
   $('btn-choose-pilot').onclick = () => {
-    const ship = company.fleet.find((s) => s.uid === pendingArrivalShipUid);
-    if (!ship || !ship.contract) return;
-    const c = ship.contract;
-    const brokerObj = ship.managedByStaffUid
-      ? (company.staff || []).find((st) => st.uid === ship.managedByStaffUid)
-      : null;
-    const termDisc = hasTerminal(c.to) ? 0.50 : 0;
-    const disc = Math.min(0.75, (brokerObj ? (brokerObj.pilotDiscount || 0) : 0) + termDisc);
-    const actualPilot = Math.round(c.pilotFee * (1 - disc));
-    const net = Math.max(0, c.reward - actualPilot);
-    const { cashAdded } = applyLoanRepayment(net);
-    company.cash += cashAdded;
-    company.totalEarnings += net;
-    company.completedContracts += 1;
-    recordVoyageStats(ship, c, net, actualPilot, false);
-    if (brokerObj) {
-      brokerObj.revenueGenerated = (brokerObj.revenueGenerated || 0) + net;
-      brokerObj.lastAction = `🧑‍✈️ ${ship.name} amarré par pilote (+${fmtEuro(net)})`;
-    }
-    ship.portId = c.to;
-    ship.status = 'idle';
-    ship.contract = null;
-    ship.progress = 0;
-    ship.trips += 1;
-    ship.managedByStaffUid = null;
-    selectedPortId = ship.portId;
-    ensurePortContracts(ship.portId);
-    D.saveCompany(company);
-    $('arrival-modal').classList.remove('open');
-    Audio.playBell();
-    renderHQTop();
-    renderDrawer();
+    completeArrivalWithPilot(pendingArrivalShipUid, false);
   };
 
   $('btn-choose-manual').onclick = () => {
     const ship = company.fleet.find((s) => s.uid === pendingArrivalShipUid);
     if (!ship || !ship.contract) return;
+    ship.arrivalAutoTimer = null;
+    ship.holdAtAnchor = false;
     $('arrival-modal').classList.remove('open');
     launch3DManoeuvre(ship, ship.contract, D.getPort(ship.contract.to), false);
   };

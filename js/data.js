@@ -820,7 +820,7 @@ window.CAP_DATA = (() => {
   const getUpgradeCost = (shipClass, upgKey) => Math.round((shipClass.price * UPGRADES[upgKey].costPct) / 50) * 50;
 
   let contractSeq = 1;
-  function generateContractsForPort(portId, count = 8, marketEvent = null) {
+  function generateContractsForPort(portId, count = 8, marketEvent = null, guaranteedCargos = null) {
     const origin = getPort(portId);
     const others = PORTS.filter((p) => p.id !== portId);
     const list = [];
@@ -848,11 +848,17 @@ window.CAP_DATA = (() => {
       pushUnique(others[Math.floor(Math.random() * others.length)]);
     }
 
+    const validGuaranteed = Array.isArray(guaranteedCargos)
+      ? guaranteedCargos.filter((k) => !!CARGO_TYPES[k])
+      : [];
+
     for (let i = 0; i < Math.min(count, chosen.length); i++) {
       const dest = chosen[i];
       const dist = routeDistanceNm(origin.id, dest.id);
       let cargoType;
-      if (i === 0) cargoType = 'general';
+      if (validGuaranteed.length > 0 && i < 2) {
+        cargoType = validGuaranteed[i % validGuaranteed.length];
+      } else if (i === 0) cargoType = 'general';
       else if (i === 1) cargoType = origin.exports[0] || 'general';
       else if (i === 2) cargoType = (origin.exports.includes('offshore') || Math.random() < 0.35) ? 'offshore' : 'bulk';
       else {
