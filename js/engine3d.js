@@ -11,18 +11,20 @@ import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
 import { RGBELoader } from '../vendor/three/RGBELoader.js';
-import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=31';
-import { createShip3D } from './shipbuilder3d.js?v=31';
-import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=31';
+import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=32';
+import { createShip3D } from './shipbuilder3d.js?v=32';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=32';
 import {
   parseGLBArrayBuffer,
   loadBundledGLBScene,
   normalizeExternalShipModel,
+  mountHarborPropGLB,
+  waitForHarborPropsReady,
   saveCustomGLB,
   loadCustomGLB,
   deleteCustomGLB,
   getBundledGLBEntry,
-} from './glbloader.js?v=31';
+} from './glbloader.js?v=32';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -68,49 +70,49 @@ function getLiveryHex(liveryId) {
 }
 
 // ============================================================================
-// LIGHTING MOOD PRESETS (0 = 🌅 SOIR Doré, 1 = ☀️ JOUR Atlantique/Méd, 2 = 🌙 NUIT!)
+// LIGHTING MOOD PRESETS (Calibrated Filmic Dynamic Range w/ Poly Haven 32-bit HDRI!)
 // ============================================================================
 const MOODS = [
   {
-    // 0: 🌅 SOIR — Photographic Golden Hour w/ Atmospheric Sea Mist & Rich Contrast!
+    // 0: 🌅 SOIR — Balanced Photographic Golden Hour (Rich Hull Shadows, Zero White Blowout!)
     sunDir: new THREE.Vector3(-0.72, 0.34, 0.60).normalize(),
-    sunColor: new THREE.Color(0xffd4a2),
-    sunIntensity: 3.15,
-    hemiSky: new THREE.Color(0x9ab8df),
-    hemiGround: new THREE.Color(0x3a4d62),
-    hemiIntensity: 1.42,
-    fogColor: new THREE.Color(0xd2a58c),
-    fogDensity: 0.00118,
+    sunColor: new THREE.Color(0xffcfa0),
+    sunIntensity: 1.98,
+    hemiSky: new THREE.Color(0x88a8d4),
+    hemiGround: new THREE.Color(0x2d3f54),
+    hemiIntensity: 0.58,
+    fogColor: new THREE.Color(0xcfa38c),
+    fogDensity: 0.00112,
     skyTop: new THREE.Color(0x133668),
     skyMid: new THREE.Color(0x6c7596),
-    skyHoriz: new THREE.Color(0xf2ba88),
+    skyHoriz: new THREE.Color(0xf0b886),
     waterDeep: new THREE.Color(0x061f38),
     waterShallow: new THREE.Color(0x12667e),
-    bloomStrength: 0.14,
-    bloomRadius: 0.30,
-    bloomThreshold: 0.94,
-    exposure: 1.08,
-    gradeTint: new THREE.Vector3(1.02, 1.00, 0.98),
+    bloomStrength: 0.04,
+    bloomRadius: 0.24,
+    bloomThreshold: 1.04,
+    exposure: 0.90,
+    gradeTint: new THREE.Vector3(1.01, 1.00, 0.98),
   },
   {
-    // 1: ☀️ JOUR — Photographic Crystal-Clear Oceanic Daylight w/ Deep Pelagic Blue & Haze!
+    // 1: ☀️ JOUR — Balanced Photographic Oceanic Daylight (Crisp Sculpted Hulls, Zero Glare!)
     sunDir: new THREE.Vector3(-0.56, 0.64, 0.52).normalize(),
-    sunColor: new THREE.Color(0xfff9ee),
-    sunIntensity: 3.35,
-    hemiSky: new THREE.Color(0xaed8fc),
-    hemiGround: new THREE.Color(0x286280),
-    hemiIntensity: 1.45,
-    fogColor: new THREE.Color(0xc2e2f6),
-    fogDensity: 0.00088,
+    sunColor: new THREE.Color(0xfff7ea),
+    sunIntensity: 2.15,
+    hemiSky: new THREE.Color(0x9ac6ee),
+    hemiGround: new THREE.Color(0x245570),
+    hemiIntensity: 0.66,
+    fogColor: new THREE.Color(0xc0dff4),
+    fogDensity: 0.00084,
     skyTop: new THREE.Color(0x1256a8),
     skyMid: new THREE.Color(0x52a0e6),
     skyHoriz: new THREE.Color(0xcfe9fa),
     waterDeep: new THREE.Color(0x05284c),
     waterShallow: new THREE.Color(0x0c7f98),
-    bloomStrength: 0.06,
-    bloomRadius: 0.24,
-    bloomThreshold: 1.02,
-    exposure: 1.06,
+    bloomStrength: 0.03,
+    bloomRadius: 0.20,
+    bloomThreshold: 1.08,
+    exposure: 0.93,
     gradeTint: new THREE.Vector3(1.00, 1.01, 1.02),
   },
   {
@@ -1033,6 +1035,7 @@ class MaritimeEngine3D {
   async waitForShipReady() {
     if (this.hdriReadyPromise) await this.hdriReadyPromise;
     if (this._pendingMountPromise) await this._pendingMountPromise;
+    await waitForHarborPropsReady();
     return true;
   }
 
@@ -1321,22 +1324,22 @@ class MaritimeEngine3D {
       }
     }
 
-    // Coastal Basalt Reef Rocks outside channel
+    // Real Sculpted 19.6k-Triangle Granite Coastal Reef Boulders outside channel (zero low-poly blobs!)
     this.rocks = [
       { x: -62, z: -45, r: 5.5, rot: 0.4 },
       { x: -68, z: -95, r: 6.2, rot: 1.9 },
       { x:  60, z: -38, r: 5.2, rot: 2.3 },
       { x:  68, z: -86, r: 6.0, rot: 0.9 },
     ];
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x343a42, roughness: 0.92, flatShading: true });
     for (const rk of this.rocks) {
-      const rm = new THREE.Mesh(new THREE.DodecahedronGeometry(rk.r, 1), rockMat);
-      rm.scale.set(1.15, 0.55, 0.95);
-      rm.position.set(rk.x, 0.5, rk.z);
-      rm.rotation.y = rk.rot;
-      rm.castShadow = true;
-      rm.receiveShadow = true;
-      this.worldGroup.add(rm);
+      const rockHolder = new THREE.Group();
+      rockHolder.position.set(rk.x, -1.6, rk.z);
+      this.worldGroup.add(rockHolder);
+      mountHarborPropGLB(rockHolder, './assets/harbor/rock.glb', {
+        targetHeight: rk.r * 1.45,
+        rotY: rk.rot,
+        aspectScale: [1.35, 0.72, 1.18],
+      });
     }
 
     // Realistic Maritime Docking Zone Outline + Curved Approach Chevrons!
@@ -1375,8 +1378,20 @@ class MaritimeEngine3D {
   callAssistTug() {
     if (this.showroomMode || !this.active || this.boat.moored) return false;
     if (!this.tugMesh) {
-      this.tugMesh = createShip3D({ id: 'tug', length: 10.5, beam: 4.4 }, '#c2410c', 'REMORQUEUR', { isAI: true, isTowing: true });
+      const tugSpec = { id: 'tug', length: 10.5, beam: 4.4 };
+      this.tugMesh = createShip3D(tugSpec, '#c2410c', 'REMORQUEUR', { isAI: true, isTowing: true });
       this.scene.add(this.tugMesh);
+      loadBundledGLBScene('./assets/models/tug.glb').then((raw) => {
+        const glbTug = normalizeExternalShipModel(raw, tugSpec, { rotY: Math.PI, draftFrac: 0.19, aspectScale: [0.76, 0.72, 1.0], flagId: 'fr' });
+        if (this.tugMesh) {
+          glbTug.position.copy(this.tugMesh.position);
+          glbTug.rotation.copy(this.tugMesh.rotation);
+          glbTug.visible = this.tugMesh.visible;
+          this.scene.remove(this.tugMesh);
+        }
+        this.tugMesh = glbTug;
+        this.scene.add(this.tugMesh);
+      }).catch(() => {});
     }
     this.tugAssistActive = true;
     this.tugOrder = 'auto';

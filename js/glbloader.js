@@ -6,10 +6,11 @@
 // ============================================================================
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
-import { getFlagTexture, getGlowSpriteTexture } from './textures3d.js?v=31';
+import { getFlagTexture } from './textures3d.js?v=32';
 
 const gltfLoader = new GLTFLoader();
 const templateCache = new Map(); // url -> Promise<THREE.Group>
+const pendingHarborProps = new Set();
 
 export function parseGLBArrayBuffer(arrayBuffer) {
   return new Promise((resolve, reject) => {
@@ -36,12 +37,12 @@ export function loadBundledGLBScene(url) {
               const mats = Array.isArray(o.material) ? o.material : [o.material];
               for (const m of mats) {
                 if (!m) continue;
-                m.envMapIntensity = 1.45;
+                // Balanced physical HDRI intensity so bright white hulls keep rich 3D shading (ZERO white blowout!)
+                m.envMapIntensity = 0.72;
                 if (m.map) m.map.anisotropy = 8;
                 if (m.normalMap) m.normalMap.anisotropy = 8;
                 if (m.roughnessMap) m.roughnessMap.anisotropy = 8;
-                // Slightly enrich roughness/metalness response so real HDRI sky reflections pop cleanly
-                if (typeof m.roughness === 'number') m.roughness = Math.min(0.85, Math.max(0.18, m.roughness * 0.92));
+                if (typeof m.roughness === 'number') m.roughness = Math.min(0.92, Math.max(0.28, m.roughness));
                 m.needsUpdate = true;
               }
             }
@@ -60,19 +61,138 @@ export function loadBundledGLBScene(url) {
   return templateCache.get(url).then((sc) => sc.clone(true));
 }
 
-function makeLightHalo(colorHex, pos, scale, opacity = 0.85) {
-  const mat = new THREE.SpriteMaterial({
-    map: getGlowSpriteTexture(),
-    color: colorHex,
-    transparent: true,
-    opacity,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
+const greenSwappedTexCache = new WeakMap();
+function getGreenSwappedTexture(origTex) {
+  if (!origTex || !origTex.image) return origTex;
+  if (greenSwappedTexCache.has(origTex)) return greenSwappedTexCache.get(origTex);
+  try {
+    const img = origTex.image;
+    const w = img.width || 512;
+    const h = img.height || 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    const idata = ctx.getImageData(0, 0, w, h);
+    const d = idata.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      // Preserve neutral weathered metal/white; shift red paint cleanly into maritime emerald green!
+      if (r > g + 16 && r > b + 16) {
+        d[i] = Math.round(g * 0.72);
+        d[i + 1] = Math.min(255, Math.round(r * 0.88 + 14));
+        d[i + 2] = Math.round(b * 0.92 + 12);
+      }
+    }
+    ctx.putImageData(idata, 0, 0);
+    const swapped = new THREE.CanvasTexture(canvas);
+    swapped.colorSpace = origTex.colorSpace || THREE.SRGBColorSpace;
+    swapped.flipY = origTex.flipY;
+    swapped.wrapS = origTex.wrapS;
+    swapped.wrapT = origTex.wrapT;
+    swapped.anisotropy = 8;
+    swapped.needsUpdate = true;
+    greenSwappedTexCache.set(origTex, swapped);
+    return swapped;
+  } catch {
+    return origTex;
+  }
+}
+
+// Cached async high-poly CC0 harbor prop mounter (replaces low-poly placeholder once loaded!)
+export function mountHarborPropGLB(parent, url, {
+  targetHeight = null,
+  targetLength = null,
+  pos = [0, 0, 0],
+  rotY = 0,
+  aspectScale = [1, 1, 1],
+  tintHex = null,
+  swapRedToGreen = false,
+  replaceChildren = null,
+} = {}) {
+  const prom = loadBundledGLBScene(url).then((raw) => {
+    const pivot = new THREE.Group();
+    pivot.add(raw);
+    if (rotY) {
+      pivot.rotation.y = rotY;
+      pivot.updateMatrixWorld(true);
+    }
+    const box = new THREE.Box3().setFromObject(pivot);
+    const sz = new THREE.Vector3();
+    const ctr = new THREE.Vector3();
+    box.getSize(sz);
+    box.getCenter(ctr);
+
+    let sc = 1;
+    if (targetHeight) sc = targetHeight / Math.max(0.01, sz.y);
+    else if (targetLength) sc = targetLength / Math.max(0.01, Math.max(sz.x, sz.z));
+
+    pivot.scale.set(sc * aspectScale[0], sc * aspectScale[1], sc * aspectScale[2]);
+    pivot.updateMatrixWorld(true);
+
+    box.setFromObject(pivot);
+    box.getCenter(ctr);
+    pivot.position.set(
+      pos[0] - ctr.x,
+      pos[1] - box.min.y,
+      pos[2] - ctr.z
+    );
+
+    if (swapRedToGreen || tintHex !== null) {
+      const tintCol = tintHex !== null ? new THREE.Color(tintHex) : null;
+      pivot.traverse((o) => {
+        if (o.isMesh && o.material) {
+          o.material = o.material.clone();
+          if (swapRedToGreen && o.material.map) {
+            o.material.map = getGreenSwappedTexture(o.material.map);
+          }
+          if (tintCol) o.material.color.lerp(tintCol, 0.72);
+          o.material.needsUpdate = true;
+        }
+      });
+    }
+
+    if (Array.isArray(replaceChildren)) {
+      for (const ch of replaceChildren) if (ch) ch.visible = false;
+    }
+    parent.add(pivot);
+    return pivot;
+  }).catch((e) => {
+    console.warn('Harbor GLB prop fallback:', url, e);
+    return null;
   });
-  const sp = new THREE.Sprite(mat);
-  sp.position.set(pos[0], pos[1], pos[2]);
-  sp.scale.set(scale, scale, 1);
-  return sp;
+  pendingHarborProps.add(prom);
+  prom.finally(() => pendingHarborProps.delete(prom));
+  return prom;
+}
+
+// Hot-swap harbor AI/moored/roadstead traffic ships to their real 20k-triangle CC0 .glb models!
+export function mountAIShipGLB(holderGroup, shipClass, placeholderMesh, flagId = 'fr') {
+  const prom = (async () => {
+    const entry = await getBundledGLBEntry(shipClass.id);
+    if (!entry || !entry.url) return null;
+    const raw = await loadBundledGLBScene(entry.url);
+    const glbShip = normalizeExternalShipModel(raw, shipClass, {
+      rotY: entry.rotY || 0,
+      draftFrac: entry.draftFrac || 0.16,
+      aspectScale: entry.aspectScale || [1, 1, 1],
+      flagId,
+    });
+    if (placeholderMesh) placeholderMesh.visible = false;
+    holderGroup.add(glbShip);
+    return glbShip;
+  })().catch((e) => {
+    console.warn('AI Ship GLB fallback:', shipClass.id, e);
+    return null;
+  });
+  pendingHarborProps.add(prom);
+  prom.finally(() => pendingHarborProps.delete(prom));
+  return prom;
+}
+
+export function waitForHarborPropsReady() {
+  return Promise.all(Array.from(pendingHarborProps));
 }
 
 // Normalize any 20k-triangle .glb ship to exact CAP NOIR length, Bow = -Z, waterline draft,
@@ -259,7 +379,7 @@ let bundledManifest = null;
 export async function getBundledGLBEntry(classId) {
   if (!bundledManifest) {
     try {
-      const r = await fetch('./assets/models/manifest.json?v=31');
+      const r = await fetch('./assets/models/manifest.json?v=32');
       bundledManifest = r.ok ? await r.json() : {};
     } catch {
       bundledManifest = {};

@@ -57,26 +57,26 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Package CAP-NOIR-v31.apk
+      - name: Package CAP-NOIR-v32.apk
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk CAP-NOIR-v31.apk
-          ls -lh CAP-NOIR-v31.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk CAP-NOIR-v32.apk
+          ls -lh CAP-NOIR-v32.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CAP-NOIR-v31-APK
-          path: CAP-NOIR-v31.apk
+          name: CAP-NOIR-v32-APK
+          path: CAP-NOIR-v32.apk
           retention-days: 90
 
-      - name: Publish CAP-NOIR-v31.apk to GitHub Releases
+      - name: Publish CAP-NOIR-v32.apk to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v31 >/dev/null 2>&1; then
-            gh release upload v31 CAP-NOIR-v31.apk --clobber
+          if gh release view v32 >/dev/null 2>&1; then
+            gh release upload v32 CAP-NOIR-v32.apk --clobber
           else
-            gh release create v31 CAP-NOIR-v31.apk \
-              --title "CAP NOIR v31 — Android APK (18 Vrais Modèles 3D .GLB 20k tris + HDRI Photo 32-bit + MSAA 4x)" \
-              --notes "Téléchargez CAP-NOIR-v31.apk directement sur Android : 15 vrais modèles 3D .glb sculptés (~20 000 triangles chacun) couvrant toute la flotte, 3 HDRI photographiques 32-bit Poly Haven, anti-aliasing MSAA 4x et plein écran paysage natif hors-ligne."
+            gh release create v32 CAP-NOIR-v32.apk \
+              --title "CAP NOIR v32 — Android APK (22 Vrais Modèles 3D .GLB Navires & Ports + HDRI Calibré)" \
+              --notes "Téléchargez CAP-NOIR-v32.apk directement sur Android : 22 vrais modèles 3D .glb sculptés (~20 000 triangles chacun) pour TOUS les navires ET les décors portuaires (phares, récifs granitiques, bouées, vedette pilote, grues portuaires, hangars, bollards, navires IA), exposition HDRI recalibrée sans surexposition blanche, MSAA 4x et plein écran paysage natif hors-ligne."
           fi

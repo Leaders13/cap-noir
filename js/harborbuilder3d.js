@@ -22,8 +22,9 @@ import {
   createPortSignTexture,
   getTerminalGlassTextures,
   getBrickWarehouseTextures,
-} from './textures3d.js?v=31';
-import { createShip3D } from './shipbuilder3d.js?v=31';
+} from './textures3d.js?v=32';
+import { createShip3D } from './shipbuilder3d.js?v=32';
+import { mountHarborPropGLB, mountAIShipGLB } from './glbloader.js?v=32';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_CYL = new THREE.CylinderGeometry(1, 1, 1, 16);
@@ -613,6 +614,8 @@ export function createLighthouse3D(x, z, portId = 'marseille') {
   g.position.set(x, 0, z);
   g.scale.setScalar(0.70);
 
+  const placeholderRock = new THREE.Group();
+  g.add(placeholderRock);
   const rockCol = style === 'med_white' ? 0x8b8270 : style === 'granite' ? 0x4b5158 : style === 'vts_modern' ? 0x5c646c : 0x5c5850;
   const rockMat = new THREE.MeshStandardMaterial({ color: rockCol, roughness: 0.90, metalness: 0.04, flatShading: true });
   const mainRock = new THREE.Mesh(new THREE.DodecahedronGeometry(16.5, 1), rockMat);
@@ -620,108 +623,49 @@ export function createLighthouse3D(x, z, portId = 'marseille') {
   mainRock.position.set(0, 1.2, 0);
   mainRock.receiveShadow = true;
   mainRock.castShadow = true;
-  g.add(mainRock);
+  placeholderRock.add(mainRock);
 
-  for (const [rx, rz, rs] of [[-11, 7, 6.5], [10, 8, 5.5], [-8, -10, 7.2], [11, -7, 6.0]]) {
-    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 1), rockMat);
-    r.scale.set(1.1, 0.48, 0.95);
-    r.position.set(rx, 0.4, rz);
-    r.rotation.set(rx * 0.2, rz * 0.3, 0);
-    r.receiveShadow = true;
-    g.add(r);
-  }
-
+  const placeholderTower = new THREE.Group();
+  g.add(placeholderTower);
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1e2630, roughness: 0.45, metalness: 0.7 });
   const capHex = style === 'med_white' ? 0x15803d : style === 'granite' ? 0x1e293b : style === 'lanterna' ? 0x9a3412 : style === 'vts_modern' ? 0x0284c7 : 0xb82420;
   const capMat = new THREE.MeshStandardMaterial({ color: capHex, roughness: 0.4, metalness: 0.25 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.62 });
-  const ochreMat = new THREE.MeshStandardMaterial({ color: 0xc9a875, roughness: 0.78 });
-  const graniteMat = new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.85 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xd8dee4, roughness: 0.62 });
 
-  let towerMat;
-  let lanternY = 33.5;
-
-  if (style === 'vts_modern') {
-    // Sleek Modern Maritime VTS Radar & Light Control Tower (Dubai / Singapore / Tokyo / NY!)
-    towerMat = new THREE.MeshStandardMaterial({ color: 0xeef2f6, emissive: new THREE.Color(0x38bdf8), emissiveIntensity: 0.25, roughness: 0.38, metalness: 0.22 });
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 3.6, 30.0, 20), towerMat);
-    shaft.position.set(0, 19.0, 0);
-    shaft.castShadow = true;
-    g.add(shaft);
-    // Flared modern glass control pod
-    addM(g, new THREE.CylinderGeometry(5.2, 3.2, 3.6, 16), darkMetal, [0, 31.8, 0]);
-    const podWin = new THREE.MeshBasicMaterial({ color: 0xbae6fd });
-    addM(g, new THREE.CylinderGeometry(5.28, 4.1, 1.5, 16), podWin, [0, 32.0, 0], [1, 1, 1], [0, 0, 0], false);
-    addM(g, new THREE.CylinderGeometry(5.5, 5.5, 0.55, 16), whiteMat, [0, 33.9, 0]);
-    lanternY = 35.6;
-  } else if (style === 'lanterna') {
-    // Authentic Historic Two-Tier Octagonal Stone Lighthouse (Lanterna di Genova / Gibraltar!)
-    towerMat = new THREE.MeshStandardMaterial({ color: 0xd1b07b, emissive: new THREE.Color(0xffbe54), emissiveIntensity: 0.3, roughness: 0.80 });
-    addM(g, new THREE.CylinderGeometry(3.8, 4.6, 15.0, 8), towerMat, [0, 12.0, 0]);
-    addM(g, new THREE.CylinderGeometry(4.4, 4.4, 0.9, 8), whiteMat, [0, 19.6, 0]);
-    addM(g, new THREE.CylinderGeometry(2.8, 3.4, 12.5, 8), ochreMat, [0, 26.0, 0]);
-    lanternY = 33.8;
-  } else if (style === 'med_white') {
-    // Bright Mediterranean Whitewashed Masonry Lighthouse (Marseille / Alger / Barcelone!)
-    towerMat = new THREE.MeshStandardMaterial({ color: 0xf7f5ef, emissive: new THREE.Color(0xffd27a), emissiveIntensity: 0.25, roughness: 0.65 });
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 4.1, 27.0, 24), towerMat);
-    tower.position.set(0, 18.0, 0);
-    tower.castShadow = true;
-    g.add(tower);
-    addM(g, new THREE.CylinderGeometry(2.9, 3.1, 2.2, 24), capMat, [0, 28.5, 0]);
-  } else if (style === 'granite') {
-    // Atlantic Breton / North-Sea Granite Masonry Lighthouse (Brest / Le Havre / Rotterdam!)
-    towerMat = new THREE.MeshStandardMaterial({ color: 0x7a818a, emissive: new THREE.Color(0xffbe54), emissiveIntensity: 0.25, roughness: 0.86 });
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 4.5, 27.5, 16), towerMat);
-    tower.position.set(0, 18.0, 0);
-    tower.castShadow = true;
-    g.add(tower);
-    addM(g, new THREE.CylinderGeometry(3.2, 3.5, 4.5, 16), darkMetal, [0, 24.0, 0]);
-    addM(g, new THREE.CylinderGeometry(2.8, 3.1, 3.8, 16), whiteMat, [0, 28.5, 0]);
-  } else {
-    // Classic Red-and-White Striped Coastal Lighthouse
-    const lhTex = getLighthouseTextures();
-    towerMat = new THREE.MeshStandardMaterial({
-      map: lhTex.map,
-      emissive: new THREE.Color(0xffbe54),
-      emissiveMap: lhTex.emissiveMap,
-      emissiveIntensity: 1.0,
-      roughness: 0.68,
-      metalness: 0.06,
-    });
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 4.3, 27.0, 24), towerMat);
-    tower.position.set(0, 18.0, 0);
-    tower.castShadow = true;
-    tower.receiveShadow = true;
-    g.add(tower);
-  }
-
-  addM(g, UNIT_CYL, whiteMat, [0, lanternY - 1.9, 0], [3.5, 0.7, 3.5]);
-  const rail = new THREE.Mesh(new THREE.TorusGeometry(3.35, 0.12, 8, 24), darkMetal);
-  rail.rotation.x = Math.PI * 0.5;
-  rail.position.y = lanternY - 0.7;
-  g.add(rail);
-
-  const lanternMat = new THREE.MeshBasicMaterial({ color: 0xfff2c0 });
-  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 3.2, 16), lanternMat);
-  lantern.position.set(0, lanternY, 0);
-  g.add(lantern);
-
+  const lhTex = getLighthouseTextures();
+  const towerMat = new THREE.MeshStandardMaterial({
+    map: lhTex.map,
+    emissive: new THREE.Color(0xffbe54),
+    emissiveMap: lhTex.emissiveMap,
+    emissiveIntensity: 1.0,
+    roughness: 0.68,
+    metalness: 0.06,
+  });
+  const lanternY = 33.5;
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 4.3, 27.0, 24), towerMat);
+  tower.position.set(0, 18.0, 0);
+  tower.castShadow = true;
+  tower.receiveShadow = true;
+  placeholderTower.add(tower);
+  addM(placeholderTower, UNIT_CYL, whiteMat, [0, lanternY - 1.9, 0], [3.5, 0.7, 3.5]);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(2.45, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), capMat);
   dome.position.set(0, lanternY + 1.5, 0);
-  g.add(dome);
-  addM(g, UNIT_CYL, darkMetal, [0, lanternY + 4.7, 0], [0.1, 2.2, 0.1]);
+  placeholderTower.add(dome);
 
-  if (style !== 'vts_modern') {
-    addM(g, UNIT_BOX, style === 'granite' ? graniteMat : whiteMat, [-6.8, 7.6, 2.8], [6.2, 4.2, 4.8]);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.8, 2.4, 4), capMat);
-    roof.position.set(-6.8, 10.9, 2.8);
-    roof.rotation.y = Math.PI * 0.25;
-    g.add(roof);
-    const winGlow = new THREE.MeshBasicMaterial({ color: 0xffd27a });
-    addM(g, UNIT_BOX, winGlow, [-5.2, 7.8, 5.25], [1.2, 1.3, 0.12], [0, 0, 0], false);
-    addM(g, UNIT_BOX, winGlow, [-8.2, 7.8, 5.25], [1.2, 1.3, 0.12], [0, 0, 0], false);
-  }
+  // Hot-swap sculpted 19.6k-triangle granite cliff reef & red-and-white coastal lighthouse .glb!
+  mountHarborPropGLB(g, './assets/harbor/rock.glb', {
+    targetHeight: 13.5,
+    pos: [0, -2.4, 0],
+    rotY: 0.45,
+    aspectScale: [2.45, 0.64, 2.20],
+    replaceChildren: [placeholderRock],
+  });
+  mountHarborPropGLB(g, './assets/harbor/lighthouse.glb', {
+    targetHeight: 33.8,
+    pos: [0, 4.2, 0],
+    rotY: 0.35,
+    replaceChildren: [placeholderTower],
+  });
 
   const lanternHalo = addHalo(g, 0xffe49e, [0, lanternY + 0.1, 0], 22.0, 0.9);
 
@@ -793,7 +737,7 @@ export function createLighthouse3D(x, z, portId = 'marseille') {
 }
 
 // ============================================================================
-// 3. DETAILED CHANNEL BUOYS (Red Port & Green Starboard Lattice Beacons!)
+// 3. DETAILED CHANNEL BUOYS (Real 19.6k-tri PBR Navigation Buoys + RIPAM LEDs!)
 // ============================================================================
 export function createBuoy3D(isPort) {
   const g = new THREE.Group();
@@ -802,21 +746,24 @@ export function createBuoy3D(isPort) {
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x1f2833, roughness: 0.5, metalness: 0.6 });
   const glowMat = new THREE.MeshBasicMaterial({ color: isPort ? 0xff362a : 0x26ff74 });
 
-  addM(g, UNIT_CYL, mat, [0, 0.35, 0], [1.45, 1.2, 1.45]);
+  const placeholderBuoy = new THREE.Group();
+  g.add(placeholderBuoy);
+  addM(placeholderBuoy, UNIT_CYL, mat, [0, 0.35, 0], [1.45, 1.2, 1.45]);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
-    addBeamStrut(g, mat, [Math.cos(a) * 1.05, 0.85, Math.sin(a) * 1.05], [Math.cos(a) * 0.36, 3.6, Math.sin(a) * 0.36], 0.08);
+    addBeamStrut(placeholderBuoy, mat, [Math.cos(a) * 1.05, 0.85, Math.sin(a) * 1.05], [Math.cos(a) * 0.36, 3.6, Math.sin(a) * 0.36], 0.08);
   }
-  addM(g, UNIT_CYL, darkMat, [0, 3.65, 0], [0.55, 0.2, 0.55]);
-  if (isPort) {
-    addM(g, UNIT_CYL, mat, [0, 4.15, 0], [0.42, 0.65, 0.42]);
-  } else {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.82, 12), mat);
-    cone.position.y = 4.2;
-    g.add(cone);
-  }
-  const lamp = addM(g, UNIT_SPH, glowMat, [0, 4.75, 0], [0.24, 0.24, 0.24], [0, 0, 0], false);
-  const halo = addHalo(g, isPort ? 0xff2c24 : 0x22ff6a, [0, 4.75, 0], 4.2, 0.92);
+  addM(placeholderBuoy, UNIT_CYL, darkMat, [0, 3.65, 0], [0.55, 0.2, 0.55]);
+
+  mountHarborPropGLB(g, './assets/harbor/buoy.glb', {
+    targetHeight: 5.2,
+    pos: [0, -0.65, 0],
+    swapRedToGreen: !isPort,
+    replaceChildren: [placeholderBuoy],
+  });
+
+  const lamp = addM(g, UNIT_SPH, glowMat, [0, 4.72, 0], [0.22, 0.22, 0.22], [0, 0, 0], false);
+  const halo = addHalo(g, isPort ? 0xff2c24 : 0x22ff6a, [0, 4.72, 0], 4.0, 0.90);
   g.userData = { lamp, halo, isPort };
   return g;
 }
@@ -1578,7 +1525,7 @@ export function createHarbor3D(portId, hx, hz) {
   const rubberMat = new THREE.MeshStandardMaterial({ color: 0x12161c, roughness: 0.94, metalness: 0.05 });
   const bollardMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.42, metalness: 0.35 });
   const safetyYellowMat = new THREE.MeshStandardMaterial({ color: 0xd9a01e, roughness: 0.72 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe8edf2, roughness: 0.56, metalness: 0.1 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xd0d8e0, roughness: 0.62, metalness: 0.08 });
   const craneMat = new THREE.MeshStandardMaterial({ color: cfg.crane, roughness: 0.44, metalness: 0.45 });
   const accentMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(cfg.accent), roughness: 0.4, metalness: 0.3 });
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4f35, roughness: 0.9 });
@@ -1598,8 +1545,6 @@ export function createHarbor3D(portId, hx, hz) {
   addM(g, UNIT_BOX, asphaltMat, [46, qH + 0.04, -6], [15.4, 0.08, 97.2], [0, 0, 0], false);
 
   // Dynamic Breakwaters, Inner Dogleg Moles, S-Chicane Finger Piers & Narrow Lock Throat Walls!
-  const ripRapMat = new THREE.MeshStandardMaterial({ color: 0x5c6066, roughness: 0.94, flatShading: true });
-  const rockGeo = new THREE.DodecahedronGeometry(1.75, 0);
   for (const st of layout.extraStructures) {
     const cx = (st.minX + st.maxX) * 0.5;
     const cz = (st.minZ + st.maxZ) * 0.5;
@@ -1609,18 +1554,17 @@ export function createHarbor3D(portId, hx, hz) {
     addM(g, UNIT_BOX, asphaltMat, [cx, qH + 0.04, cz], [Math.max(1, sx - 0.6), 0.08, Math.max(1, sz - 0.6)], [0, 0, 0], false);
 
     if (st.kind === 'breakwater') {
-      // Natural granite armor-stone rip-rap along the outer seaward breakwater edge!
-      const rocksN = Math.max(4, Math.round(sx / 3.2));
+      // Real sculpted granite armor-stone boulders (.glb) along the seaward breakwater edge!
+      const rocksN = Math.max(3, Math.round(sx / 6.2));
       for (let i = 0; i < rocksN; i++) {
-        const rx = st.minX + 1.6 + (i / Math.max(1, rocksN - 1)) * Math.max(1, sx - 3.2);
-        const rz = st.maxZ + 0.85 + (i % 2) * 0.7;
-        const rk = new THREE.Mesh(rockGeo, ripRapMat);
-        rk.position.set(rx, 0.85 + (i % 3) * 0.25, rz);
-        rk.scale.set(1.15 + (i % 3) * 0.2, 0.72 + (i % 2) * 0.2, 1.1);
-        rk.rotation.set(i * 0.7, i * 1.1, i * 0.4);
-        rk.castShadow = true;
-        rk.receiveShadow = true;
-        g.add(rk);
+        const rx = st.minX + 2.6 + (i / Math.max(1, rocksN - 1)) * Math.max(1, sx - 5.2);
+        const rz = st.maxZ + 1.15 + (i % 2) * 0.55;
+        mountHarborPropGLB(g, './assets/harbor/rock.glb', {
+          targetHeight: 3.0 + (i % 3) * 0.55,
+          pos: [rx, -0.55, rz],
+          rotY: i * 1.35,
+          aspectScale: [1.35, 0.72, 1.15],
+        });
       }
     } else if (st.kind === 'mole') {
       // Inner Dogleg Mole / Chicane Finger Pier: rubber fenders, bollards, yellow hazard curb & glowing nose beacon!
@@ -1671,12 +1615,22 @@ export function createHarbor3D(portId, hx, hz) {
   addM(boardGroup, UNIT_SPH, berthLedMat, [0, 5.85,  2.4], [0.18, 0.18, 0.18], [0, 0, 0], false);
   g.add(boardGroup);
 
-  // Black Rubber Marine Fenders + Yellow Mooring Bollards + Safety Ladders & Lifebuoys!
+  // Black Rubber Marine Fenders + Real Cast-Iron Mooring Bollards (.glb) + Safety Ladders & Lifebuoys!
   for (let z = -44; z <= 32; z += 9.5) {
     for (const s of [-1, 1]) {
       addM(g, UNIT_BOX, rubberMat, [s * 37.65, 1.55, z], [0.75, 2.2, 1.55]);
-      addM(g, UNIT_CYL, bollardMat, [s * 39.2, qH + 0.42, z], [0.30, 0.82, 0.30]);
-      addM(g, UNIT_CYL, bollardMat, [s * 39.2, qH + 0.82, z], [0.42, 0.14, 0.42]);
+      const pBol = new THREE.Group();
+      addM(pBol, UNIT_CYL, bollardMat, [s * 39.2, qH + 0.42, z], [0.30, 0.82, 0.30]);
+      addM(pBol, UNIT_CYL, bollardMat, [s * 39.2, qH + 0.82, z], [0.42, 0.14, 0.42]);
+      g.add(pBol);
+      if (s === berthSign) {
+        mountHarborPropGLB(g, './assets/harbor/bollard.glb', {
+          targetHeight: 1.05,
+          pos: [s * 39.2, qH + 0.02, z],
+          rotY: s > 0 ? Math.PI : 0,
+          replaceChildren: [pBol],
+        });
+      }
     }
   }
   for (let x = -30; x <= 30; x += 12) {
@@ -1685,19 +1639,19 @@ export function createHarbor3D(portId, hx, hz) {
   }
   addQuaySafetyDetails(g, darkMetal, qH);
 
-  // Authentic Painted Masonry Pierhead Entrance Light Towers (Port Red / Starboard Green at exact mouth!)
-  const pierRedMat = new THREE.MeshStandardMaterial({ color: 0xc22b26, roughness: 0.48 });
-  const pierGreenMat = new THREE.MeshStandardMaterial({ color: 0x16804a, roughness: 0.48 });
+  // Authentic Weathered Harbor Pierhead Entrance Beacons (Concrete Plinth + Slender Steel Mast + Fresnel Light!)
+  const pierRedMat = new THREE.MeshStandardMaterial({ color: 0x9e2522, roughness: 0.62, metalness: 0.35 });
+  const pierGreenMat = new THREE.MeshStandardMaterial({ color: 0x16653d, roughness: 0.62, metalness: 0.35 });
   for (const [px, topMat, glowMat, haloHex] of [
     [layout.pierLeftX,  pierRedMat,   glowRed,   0xff2824],
     [layout.pierRightX, pierGreenMat, glowGreen, 0x22ff78],
   ]) {
-    addM(g, new THREE.CylinderGeometry(1.15, 1.45, 2.4, 8), whiteMat, [px, qH + 1.2, layout.pierZ]);
-    addM(g, new THREE.CylinderGeometry(0.95, 1.12, 2.6, 8), topMat, [px, qH + 3.7, layout.pierZ]);
-    addM(g, new THREE.CylinderGeometry(1.22, 1.22, 0.24, 8), whiteMat, [px, qH + 5.1, layout.pierZ]);
-    addM(g, new THREE.CylinderGeometry(0.62, 0.62, 1.1, 8), glowMat, [px, qH + 5.75, layout.pierZ], [1, 1, 1], [0, 0, 0], false);
-    addM(g, new THREE.ConeGeometry(0.85, 0.85, 8), topMat, [px, qH + 6.65, layout.pierZ]);
-    addHalo(g, haloHex, [px, qH + 5.75, layout.pierZ], 6.4, 0.88);
+    addM(g, UNIT_BOX, quayMat, [px, qH + 0.65, layout.pierZ], [2.4, 1.3, 2.4]);
+    addM(g, new THREE.CylinderGeometry(0.42, 0.56, 3.6, 12), topMat, [px, qH + 3.05, layout.pierZ]);
+    addM(g, new THREE.CylinderGeometry(0.72, 0.72, 0.14, 12), darkMetal, [px, qH + 4.9, layout.pierZ]);
+    addM(g, new THREE.CylinderGeometry(0.28, 0.28, 0.65, 10), glowMat, [px, qH + 5.3, layout.pierZ], [1, 1, 1], [0, 0, 0], false);
+    addM(g, new THREE.CylinderGeometry(0.36, 0.40, 0.16, 10), darkMetal, [px, qH + 5.68, layout.pierZ]);
+    addHalo(g, haloHex, [px, qH + 5.3, layout.pierZ], 5.6, 0.85);
   }
 
   // Sleek Warm Sodium Quay Street Lamps + Mobile-Safe Volumetric Cones & Warm Apron Light Pools!
@@ -1735,8 +1689,10 @@ export function createHarbor3D(portId, hx, hz) {
     }
   }
 
-  // 3) SPECIALIZED REAL-WORLD PORT TERMINAL EQUIPMENT (ZERO COPY-PASTE PORTS!)
+  // 3) SPECIALIZED REAL-WORLD PORT TERMINAL EQUIPMENT (Real 20k-tri .GLB Cranes & Warehouses!)
   const craneRotY = isEast ? Math.PI : 0;
+  const glbCraneRotBerth = isEast ? -Math.PI * 0.5 : Math.PI * 0.5;
+  const glbCraneRotOpp = isEast ? Math.PI * 0.5 : -Math.PI * 0.5;
   const lineCount = getContainerLineCount();
   const cMats = [];
   for (let i = 0; i < lineCount; i++) {
@@ -1749,7 +1705,6 @@ export function createHarbor3D(portId, hx, hz) {
   const whMat = new THREE.MeshStandardMaterial({
     map: whTex.map, emissive: new THREE.Color(0xffc870), emissiveMap: whTex.emissiveMap, emissiveIntensity: 0.45, roughness: 0.56, metalness: 0.22,
   });
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0x62707e, roughness: 0.55, metalness: 0.42 });
 
   // Illuminated Port Identification Portal on the North Quay facing incoming captains!
   addM(g, UNIT_CYL, darkMetal, [-9.5, qH + 3.5, -53.2], [0.22, 7.0, 0.22]);
@@ -1758,17 +1713,25 @@ export function createHarbor3D(portId, hx, hz) {
   addM(g, new THREE.PlaneGeometry(19.6, 3.1), signFaceMat, [0, qH + 6.4, -52.88], [1, 1, 1], [0, 0, 0], false);
 
   if (cfg.terminalType === 'ferry_cruise') {
-    // FERRY & CRUISE PASSENGER TERMINAL: Glass Gare Maritime, Boarding Bridges, Waiting Cars & Palms!
+    // FERRY & CRUISE PASSENGER TERMINAL: Glass Gare Maritime + Real 20k-tri .GLB Warehouse & Port Crane!
     const tgTex = getTerminalGlassTextures();
     const glassTermMat = new THREE.MeshStandardMaterial({
       map: tgTex.map, emissive: new THREE.Color(0xffd280), emissiveMap: tgTex.emissiveMap, emissiveIntensity: 0.55, roughness: 0.24, metalness: 0.45,
     });
     addPassengerTerminal(g, glassTermMat, whiteMat, darkMetal, accentMat, signTex, berthSign * 49.0, qH, -8, berthSign, cfg.hasPalms, trunkMat, frondMat);
-    // Secondary cruise/ferry hall or historic warehouse on opposite quay
-    addM(g, UNIT_BOX, id === 'marseille' ? glassTermMat : whMat, [oppSign * 49.8, qH + 3.8, -28], [7.8, 7.6, 34.0]);
-    addM(g, UNIT_BOX, roofMat, [oppSign * 49.8, qH + 7.75, -28], [8.4, 0.35, 34.8]);
-    // Single smaller port crane tucked far back for general cargo
-    addNavalShipyardCrane(g, craneMat, whiteMat, darkMetal, glowRed, oppSign * 46.5, qH, 24, isEast ? 0 : Math.PI);
+    // Real sculpted industrial maritime terminal warehouse (.glb) on opposite quay!
+    mountHarborPropGLB(g, './assets/harbor/warehouse.glb', {
+      targetHeight: 11.2,
+      pos: [oppSign * 49.6, qH + 0.02, -28],
+      rotY: Math.PI * 0.5,
+      aspectScale: [1.15, 0.92, 0.95],
+    });
+    // Real 19.6k-triangle Port Container Crane (.glb) on opposite quay!
+    mountHarborPropGLB(g, './assets/harbor/crane.glb', {
+      targetHeight: 29.0,
+      pos: [oppSign * 45.2, qH + 0.02, 22],
+      rotY: glbCraneRotOpp,
+    });
   } else if (cfg.terminalType === 'oil_lng') {
     // OIL & LNG ENERGY TERMINAL: Articulated Chiksan Loading Arms, Spherical LNG / Crude Tanks & Flare Stack!
     addOilLoadingArm(g, pierRedMat, whiteMat, darkMetal, berthSign * 42.6, qH, -16, berthSign);
@@ -1778,42 +1741,58 @@ export function createHarbor3D(portId, hx, hz) {
     addStadiumFloodMast(g, darkMetal, glowWhite, berthSign * 44.5, qH, -36, berthSign);
     addStadiumFloodMast(g, darkMetal, glowWhite, berthSign * 44.5, qH,  26, berthSign);
   } else if (cfg.terminalType === 'bulk_grain') {
-    // BULK & GRAIN TERMINAL: 5 Concrete Grain Silos, Overhead Conveyor, Bulk Shiploader & Ore Stockpiles!
-    const siloMat = new THREE.MeshStandardMaterial({ color: 0xe6e0d2, roughness: 0.72 });
+    // BULK & GRAIN TERMINAL: 5 Concrete Grain Silos, Bulk Shiploaders, Real .GLB Port Crane & Warehouse!
+    const siloMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.72 });
     addBulkGrainSilos(g, siloMat, craneMat, darkMetal, berthSign * 54.0, qH, -8, 5);
     addBulkShiploader(g, craneMat, darkMetal, berthSign * 44.0, qH, -20, craneRotY);
     addBulkShiploader(g, craneMat, darkMetal, berthSign * 44.0, qH,  12, craneRotY);
-    // Textured conical grain/iron-ore stockpiles on opposite apron!
-    const oreMat = new THREE.MeshStandardMaterial({ color: id === 'santos' ? 0x7c4a2a : 0xc29b61, roughness: 0.94, flatShading: true });
-    for (const oz of [-24, -4, 16]) {
-      addM(g, new THREE.ConeGeometry(5.6, 4.8, 10), oreMat, [oppSign * 49.5, qH + 2.3, oz]);
-    }
-    addM(g, UNIT_BOX, whMat, [oppSign * 51.0, qH + 3.6, -42], [7.2, 7.2, 18.0]);
+    mountHarborPropGLB(g, './assets/harbor/warehouse.glb', {
+      targetHeight: 10.5,
+      pos: [oppSign * 49.5, qH + 0.02, -32],
+      rotY: Math.PI * 0.5,
+    });
+    mountHarborPropGLB(g, './assets/harbor/crane.glb', {
+      targetHeight: 27.5,
+      pos: [oppSign * 45.2, qH + 0.02, 14],
+      rotY: glbCraneRotOpp,
+    });
   } else if (cfg.terminalType === 'naval_atlantic') {
-    // ATLANTIC NAVAL & SHIPYARD PORT (BREST): Slewing Jib Cranes + Granite Arsenal Warehouses!
-    const brTex = getBrickWarehouseTextures();
-    const arsenalMat = new THREE.MeshStandardMaterial({ color: 0x7b828a, map: brTex.map, roughness: 0.84 });
-    addNavalShipyardCrane(g, craneMat, whiteMat, darkMetal, glowRed, berthSign * 45.5, qH, -22, craneRotY);
-    addNavalShipyardCrane(g, craneMat, whiteMat, darkMetal, glowRed, berthSign * 45.5, qH,  14, craneRotY);
-    addM(g, UNIT_BOX, arsenalMat, [oppSign * 50.0, qH + 4.2, -26], [8.5, 8.4, 38.0]);
-    addM(g, UNIT_BOX, roofMat, [oppSign * 50.0, qH + 8.6, -26], [9.0, 0.45, 38.8]);
+    // ATLANTIC NAVAL & SHIPYARD PORT (BREST): Real .GLB Shipyard Cranes & Arsenal Warehouses!
+    mountHarborPropGLB(g, './assets/harbor/crane.glb', {
+      targetHeight: 29.0,
+      pos: [berthSign * 45.2, qH + 0.02, -22],
+      rotY: glbCraneRotBerth,
+    });
+    mountHarborPropGLB(g, './assets/harbor/crane.glb', {
+      targetHeight: 29.0,
+      pos: [berthSign * 45.2, qH + 0.02, 14],
+      rotY: glbCraneRotBerth,
+    });
+    mountHarborPropGLB(g, './assets/harbor/warehouse.glb', {
+      targetHeight: 11.4,
+      pos: [oppSign * 49.6, qH + 0.02, -24],
+      rotY: Math.PI * 0.5,
+      aspectScale: [1.2, 0.95, 0.95],
+    });
     addStadiumFloodMast(g, darkMetal, glowWhite, berthSign * 44.0, qH, -40, berthSign);
   } else {
-    // MEGA-CONTAINER HUB: 3 Animated STS Gantry Cranes + RTG Yard Cranes + High Stadium Flood Masts + Deep Stacks!
-    addSTSGantryCrane(g, craneMat, whiteMat, darkMetal, glowRed, berthSign * 47.0, qH, -30, craneRotY, craneTrolleys);
-    addSTSGantryCrane(g, craneMat, whiteMat, darkMetal, glowRed, berthSign * 47.0, qH,  -4, craneRotY, craneTrolleys);
-    addSTSGantryCrane(g, craneMat, whiteMat, darkMetal, glowRed, berthSign * 47.0, qH,  22, craneRotY, craneTrolleys);
+    // MEGA-CONTAINER HUB: 3 Real 19.6k-tri .GLB STS Port Cranes + Real .GLB Warehouse + Container Stacks!
+    for (const cz of [-28, -2, 24]) {
+      mountHarborPropGLB(g, './assets/harbor/crane.glb', {
+        targetHeight: 30.5,
+        pos: [berthSign * 45.2, qH + 0.02, cz],
+        rotY: glbCraneRotBerth,
+      });
+    }
     addRTGCrane(g, craneMat, darkMetal, oppSign * 48.2, qH, -12);
     addRTGCrane(g, craneMat, darkMetal, oppSign * 48.2, qH,  16);
     addStadiumFloodMast(g, darkMetal, glowWhite, berthSign * 45.0, qH, -44, berthSign);
     addStadiumFloodMast(g, darkMetal, glowWhite, oppSign * 45.0, qH, -44, oppSign);
-    const useBrick = id === 'hamburg';
-    const bTex = useBrick ? getBrickWarehouseTextures() : null;
-    const termWhMat = useBrick
-      ? new THREE.MeshStandardMaterial({ map: bTex.map, emissive: new THREE.Color(0xffc870), emissiveMap: bTex.emissiveMap, emissiveIntensity: 0.48, roughness: 0.72 })
-      : whMat;
-    addM(g, UNIT_BOX, termWhMat, [oppSign * 51.0, qH + 3.8, -36], [7.2, 7.6, 26.0]);
-    addM(g, UNIT_BOX, roofMat, [oppSign * 51.0, qH + 7.75, -36], [7.8, 0.35, 26.8]);
+    mountHarborPropGLB(g, './assets/harbor/warehouse.glb', {
+      targetHeight: 10.8,
+      pos: [oppSign * 49.8, qH + 0.02, -34],
+      rotY: Math.PI * 0.5,
+    });
     const stackPositions = [
       [oppSign * 48.2, -16], [oppSign * 48.2, -8], [oppSign * 48.2, 12], [oppSign * 48.2, 20],
       [berthSign * 51.2, -42], [berthSign * 51.2, 32],
@@ -1826,8 +1805,7 @@ export function createHarbor3D(portId, hx, hz) {
     });
   }
 
-  // 3a) ICONIC REAL-WORLD 3D LANDMARKS UNIQUE TO THIS PORT!
-  addPortLandmarks3D(g, id, qH, berthSign, oppSign, { whiteMat, darkMetal, glowAmber, glowRed, trunkMat, frondMat }, rotors);
+  // 3a) Real photographic port skyline panorama (assets/ports/<port>.jpg) shines unobstructed behind quays!
 
   // 3b) PORT CONTROL TOWER (CAPITAINERIE) WITH SPINNING RADAR & LIVE WIND-ALIGNED WINDSOCK!
   const capGroup = new THREE.Group();
@@ -1870,17 +1848,14 @@ export function createHarbor3D(portId, hx, hz) {
       }
     }
     if (cfg.terminalType === 'ferry_cruise') {
-      // Modern Port Shuttle Coach driving passengers along the quay!
       addM(tr, UNIT_BOX, whiteMat, [0, 1.58, 0], [1.96, 1.95, 7.6]);
       addM(tr, UNIT_BOX, accentMat, [0, 1.05, 0], [2.00, 0.42, 7.65], [0, 0, 0], false);
       addM(tr, UNIT_BOX, cabGlassMat, [0, 1.95, 0.2], [2.00, 0.72, 6.8], [0, 0, 0], false);
     } else if (cfg.terminalType === 'oil_lng') {
-      // Cylindrical Steel Tanker Truck!
       addM(tr, UNIT_BOX, cabMat, [0, 1.48, 2.85], [1.90, 1.48, 1.75]);
       addM(tr, UNIT_BOX, cabGlassMat, [0, 1.72, 3.74], [1.74, 0.56, 0.06], [0, 0, 0], false);
       addM(tr, UNIT_CYL, silverMetal, [0, 1.88, -0.85], [0.95, 5.2, 0.95], [Math.PI * 0.5, 0, 0]);
     } else {
-      // Container / Bulk Semi-Trailer Truck!
       addM(tr, UNIT_BOX, cabMat, [0, 1.48, 2.85], [1.90, 1.48, 1.75]);
       addM(tr, UNIT_BOX, cabGlassMat, [0, 1.72, 3.74], [1.74, 0.56, 0.06], [0, 0, 0], false);
       addM(tr, UNIT_BOX, whiteMat, [0, 2.34, 2.65], [1.78, 0.26, 1.25], [-0.22, 0, 0], false);
@@ -1894,53 +1869,28 @@ export function createHarbor3D(portId, hx, hz) {
     quayTrucks.push({ mesh: tr, x: laneX, zMin: -42, zMax: 28, speed: (i === 0 ? 5.2 : 4.4), dir: i === 0 ? 1 : -1, z: -20 + i * 32 });
   }
 
-  // 3d) SCULPTED V-HULL HARBOR PILOT LAUNCH / VEDETTE RIB (Pointed Bow + Inflatable Collar + Raked Glass Cabin!)
+  // 3d) REAL 19.6k-TRIANGLE HARBOR PILOT LAUNCH (.GLB + RIPAM White-over-Red Pilot Lights!)
   const pilotLaunch = new THREE.Group();
-  const launchHullShape = new THREE.Shape();
-  launchHullShape.moveTo(0, 3.8);
-  launchHullShape.quadraticCurveTo(1.22, 1.8, 1.18, -0.6);
-  launchHullShape.lineTo(1.06, -3.4);
-  launchHullShape.lineTo(-1.06, -3.4);
-  launchHullShape.lineTo(-1.18, -0.6);
-  launchHullShape.quadraticCurveTo(-1.22, 1.8, 0, 3.8);
-  const launchHullGeo = new THREE.ExtrudeGeometry(launchHullShape, {
-    depth: 0.78, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.08, bevelSegments: 2, curveSegments: 10,
+  const pilotPlaceholder = new THREE.Group();
+  pilotLaunch.add(pilotPlaceholder);
+  addM(pilotPlaceholder, UNIT_BOX, new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.4 }), [0, 0.6, 0], [2.2, 1.1, 7.2]);
+  addM(pilotPlaceholder, UNIT_BOX, whiteMat, [0, 1.35, -0.5], [1.6, 0.85, 2.5]);
+  mountHarborPropGLB(pilotLaunch, './assets/harbor/pilot_boat.glb', {
+    targetLength: 9.2,
+    pos: [0, -0.75, 0],
+    rotY: 0,
+    aspectScale: [0.68, 0.56, 1.0],
+    replaceChildren: [pilotPlaceholder],
   });
-  launchHullGeo.rotateX(Math.PI * 0.5);
-  const launchHullMat = new THREE.MeshPhysicalMaterial({ color: 0xea580c, roughness: 0.34, metalness: 0.18, clearcoat: 0.45 });
-  const lhMesh = new THREE.Mesh(launchHullGeo, launchHullMat);
-  lhMesh.position.y = 0.76;
-  lhMesh.castShadow = true;
-  pilotLaunch.add(lhMesh);
-  const collarGeo = new THREE.ExtrudeGeometry(launchHullShape, { depth: 0.22, bevelEnabled: false, curveSegments: 10 });
-  collarGeo.rotateX(Math.PI * 0.5);
-  const collarMesh = new THREE.Mesh(collarGeo, rubberMat);
-  collarMesh.scale.set(1.06, 1.0, 1.03);
-  collarMesh.position.y = 0.80;
-  pilotLaunch.add(collarMesh);
-  addM(pilotLaunch, UNIT_BOX, whiteMat, [0, 1.24, -0.55], [1.48, 0.82, 2.35]);
-  addM(pilotLaunch, UNIT_BOX, cabGlassMat, [0, 1.44, 0.62], [1.38, 0.54, 0.16], [-0.26, 0, 0], false);
-  addM(pilotLaunch, UNIT_BOX, cabGlassMat, [-0.75, 1.42, -0.35], [0.06, 0.42, 1.55], [0, 0, 0], false);
-  addM(pilotLaunch, UNIT_BOX, cabGlassMat, [ 0.75, 1.42, -0.35], [0.06, 0.42, 1.55], [0, 0, 0], false);
-  addM(pilotLaunch, UNIT_BOX, whiteMat, [0, 1.72, -0.62], [1.56, 0.12, 2.48]);
-  addBeamStrut(pilotLaunch, whiteMat, [-0.66, 1.72, -1.65], [-0.46, 2.48, -1.95], 0.06);
-  addBeamStrut(pilotLaunch, whiteMat, [ 0.66, 1.72, -1.65], [ 0.46, 2.48, -1.95], 0.06);
-  addBeamStrut(pilotLaunch, whiteMat, [-0.48, 2.48, -1.95], [ 0.48, 2.48, -1.95], 0.06);
-  addM(pilotLaunch, UNIT_CYL, whiteMat, [0, 2.75, -1.95], [0.04, 0.56, 0.04], [0, 0, 0], false);
   const glowWhitePilot = new THREE.MeshBasicMaterial({ color: 0xfff8e6 });
-  addM(pilotLaunch, UNIT_SPH, glowWhitePilot, [0, 2.98, -1.95], [0.11, 0.11, 0.11], [0, 0, 0], false);
-  addHalo(pilotLaunch, 0xfff8dc, [0, 2.98, -1.95], 2.2, 0.85);
-  addM(pilotLaunch, UNIT_SPH, glowRed, [0, 2.62, -1.95], [0.11, 0.11, 0.11], [0, 0, 0], false);
-  addHalo(pilotLaunch, 0xff2b24, [0, 2.62, -1.95], 2.2, 0.85);
-  addM(pilotLaunch, UNIT_SPH, glowRed, [ 0.80, 1.76, 0.15], [0.09, 0.09, 0.09], [0, 0, 0], false);
-  addHalo(pilotLaunch, 0xff2b24, [ 0.80, 1.76, 0.15], 1.2, 0.75);
-  addM(pilotLaunch, UNIT_SPH, glowGreen, [-0.80, 1.76, 0.15], [0.09, 0.09, 0.09], [0, 0, 0], false);
-  addHalo(pilotLaunch, 0x22ff6a, [-0.80, 1.76, 0.15], 1.2, 0.75);
-  addM(pilotLaunch, UNIT_SPH, glowWhitePilot, [0, 1.15, -3.35], [0.08, 0.08, 0.08], [0, 0, 0], false);
+  addM(pilotLaunch, UNIT_SPH, glowWhitePilot, [0, 3.65, -0.4], [0.11, 0.11, 0.11], [0, 0, 0], false);
+  addHalo(pilotLaunch, 0xfff8dc, [0, 3.65, -0.4], 2.2, 0.82);
+  addM(pilotLaunch, UNIT_SPH, glowRed, [0, 3.25, -0.4], [0.11, 0.11, 0.11], [0, 0, 0], false);
+  addHalo(pilotLaunch, 0xff2b24, [0, 3.25, -0.4], 2.2, 0.82);
   pilotLaunch.position.set(16, 0.05, 58);
   g.add(pilotLaunch);
 
-  // 4) LIVE MOORED AI SHIP AT THE OPPOSITE QUAY (RIPAM Rule 30 Moored Lights + Taut Hawsers!)
+  // 4) LIVE MOORED AI SHIP AT THE OPPOSITE QUAY (Real 20k-triangle .GLB Vessel + Taut Hawsers!)
   const aiVesselClass = {
     ferry:     { id: 'ferry',     length: 23.0, beam: 5.6 },
     container: { id: 'container', length: 26.0, beam: 6.2 },
@@ -1961,19 +1911,26 @@ export function createHarbor3D(portId, hx, hz) {
   };
   const aiX = oppSign * (37.5 - aiVesselClass.beam * 0.5 - 1.2);
   const aiZ = layout.aiShipZLocal ?? -8;
+  const aiHolder = new THREE.Group();
+  aiHolder.position.set(aiX, 0.0, aiZ);
+  aiHolder.rotation.y = Math.PI;
   const aiMesh = createShip3D(aiVesselClass, AI_LIVERY_HEX[cfg.aiLiv] || '#1e3a5f', cfg.aiName, { isAI: true, isMoored: true });
-  aiMesh.position.set(aiX, 0.0, aiZ);
-  aiMesh.rotation.y = Math.PI;
-  g.add(aiMesh);
+  aiHolder.add(aiMesh);
+  mountAIShipGLB(aiHolder, aiVesselClass, aiMesh, id === 'alger' ? 'dz' : 'fr');
+  g.add(aiHolder);
   addAIMooringLines(g, oppSign, aiX, aiVesselClass.length, aiVesselClass.beam, qH, aiZ);
 
-  // 4b) LIVE MOVING OUTER-ROADSTEAD CARGO TRAFFIC (RIPAM-Compliant Underway Vessel!)
-  const trafficShip = createShip3D(
-    { id: 'coaster', length: 16.5, beam: 4.4 },
+  // 4b) LIVE MOVING OUTER-ROADSTEAD CARGO TRAFFIC (Real 20k-triangle .GLB Vessel!)
+  const trafficShip = new THREE.Group();
+  const trafficClass = { id: 'coaster', length: 16.5, beam: 4.4 };
+  const trafficPlaceholder = createShip3D(
+    trafficClass,
     cfg.aiLiv === 'crimson' ? '#1e3a5f' : '#991b1b',
     cfg.trafficName || 'PORT TRAFFIC',
     { isAI: true, isMoored: false }
   );
+  trafficShip.add(trafficPlaceholder);
+  mountAIShipGLB(trafficShip, trafficClass, trafficPlaceholder, 'fr');
   trafficShip.position.set(-140, 0, 96);
   trafficShip.rotation.y = -Math.PI * 0.5;
   g.add(trafficShip);

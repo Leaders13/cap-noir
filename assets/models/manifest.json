@@ -4,7 +4,7 @@
   "coaster":      { "url": "./assets/models/coaster.glb",     "rotY": 3.14159, "draftFrac": 0.15, "aspectScale": [0.92, 0.84, 1.0] },
   "psv":          { "url": "./assets/models/psv.glb",         "rotY": 0,       "draftFrac": 0.16, "aspectScale": [0.88, 0.82, 1.0] },
   "offshore":     { "url": "./assets/models/psv.glb",         "rotY": 0,       "draftFrac": 0.16, "aspectScale": [0.88, 0.82, 1.0] },
-  "roro":         { "url": "./assets/models/roro.glb",        "rotY": 3.14159, "draftFrac": 0.14, "aspectScale": [0.54, 0.46, 1.0] },
+  "roro":         { "url": "./assets/models/roro.glb",        "rotY": 0,       "draftFrac": 0.14, "aspectScale": [0.54, 0.46, 1.0] },
   "bulker":       { "url": "./assets/models/bulker.glb",      "rotY": 3.14159, "draftFrac": 0.17 },
   "ferry":        { "url": "./assets/models/ferry.glb",       "rotY": 3.14159, "draftFrac": 0.16 },
   "feeder":       { "url": "./assets/models/container.glb",   "rotY": 3.14159, "draftFrac": 0.16 },
