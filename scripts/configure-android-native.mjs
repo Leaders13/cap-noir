@@ -25,10 +25,10 @@ if (fs.existsSync(manifestPath)) {
 // 2) Set versionCode & versionName cleanly in android/app/build.gradle
 if (fs.existsSync(gradlePath)) {
   let gr = fs.readFileSync(gradlePath, 'utf8');
-  gr = gr.replace(/versionCode\s+\d+/, 'versionCode 34');
-  gr = gr.replace(/versionName\s+"[^"]+"/, 'versionName "34.0"');
+  gr = gr.replace(/versionCode\s+\d+/, 'versionCode 35');
+  gr = gr.replace(/versionName\s+"[^"]+"/, 'versionName "35.0"');
   fs.writeFileSync(gradlePath, gr, 'utf8');
-  console.log('PATCHED build.gradle (v34.0)');
+  console.log('PATCHED build.gradle (v35.0)');
 }
 
 // 3) Enable true Android Immersive Fullscreen Sticky + Keep Screen On in MainActivity.java

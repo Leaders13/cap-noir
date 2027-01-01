@@ -57,26 +57,26 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Package CAP-NOIR-v34.apk
+      - name: Package CAP-NOIR-v35.apk
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk CAP-NOIR-v34.apk
-          ls -lh CAP-NOIR-v34.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk CAP-NOIR-v35.apk
+          ls -lh CAP-NOIR-v35.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CAP-NOIR-v34-APK
-          path: CAP-NOIR-v34.apk
+          name: CAP-NOIR-v35-APK
+          path: CAP-NOIR-v35.apk
           retention-days: 90
 
-      - name: Publish CAP-NOIR-v34.apk to GitHub Releases
+      - name: Publish CAP-NOIR-v35.apk to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v34 >/dev/null 2>&1; then
-            gh release upload v34 CAP-NOIR-v34.apk --clobber
+          if gh release view v35 >/dev/null 2>&1; then
+            gh release upload v35 CAP-NOIR-v35.apk --clobber
           else
-            gh release create v34 CAP-NOIR-v34.apk \
-              --title "CAP NOIR v34 — Android APK (Défi Tempête SNSM 48 nds + Vagues 8 m + Trombe 3D + Falaises)" \
-              --notes "Téléchargez CAP-NOIR-v34.apk directement sur Android : suppression totale des modèles IA déformés, 18 navires reconstruits en vraie architecture navale dure (arêtes nettes, acier vieilli, rambardes, vitres réfléchissantes, nom et couleurs de compagnie dynamiques), 7 vrais décors portuaires .glb (phare, récifs, bouées, grues, hangars, vedette), HDRI photo 32-bit, MSAA 4x et plein écran paysage natif hors-ligne."
+            gh release create v35 CAP-NOIR-v35.apk \
+              --title "CAP NOIR v35 — Android APK (Refonte Cinéma Photoréaliste : Falaises Organiques, Brume Volumétrique, Écume Cellulaire & Vedette SNSM PBR)" \
+              --notes "Téléchargez CAP-NOIR-v35.apk directement sur Android : suppression totale des modèles IA déformés, 18 navires reconstruits en vraie architecture navale dure (arêtes nettes, acier vieilli, rambardes, vitres réfléchissantes, nom et couleurs de compagnie dynamiques), 7 vrais décors portuaires .glb (phare, récifs, bouées, grues, hangars, vedette), HDRI photo 32-bit, MSAA 4x et plein écran paysage natif hors-ligne."
           fi

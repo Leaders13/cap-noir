@@ -1637,5 +1637,168 @@ export function getBrickWarehouseTextures() {
   return res;
 }
 
+// ============================================================================
+// 14. PHOTOREALISTIC WET ATLANTIC BASALT SEA-CLIFF PBR TEXTURES (v35!)
+// ============================================================================
+export function getWetCliffTextures() {
+  if (texCache.has('wet_cliff_v35')) return texCache.get('wet_cliff_v35');
+  const W = 512, H = 512;
+  const cMap = makeCanvas(W, H), ctx = cMap.getContext('2d');
+  const cBump = makeCanvas(W, H), bctx = cBump.getContext('2d');
+  const cRough = makeCanvas(W, H), rctx = cRough.getContext('2d');
+
+  // Base weathered Atlantic coastal slate & granite stone (calibrated linear midtones!)
+  ctx.fillStyle = '#5d6870';
+  ctx.fillRect(0, 0, W, H);
+  bctx.fillStyle = '#7c7c7c';
+  bctx.fillRect(0, 0, W, H);
+  rctx.fillStyle = '#9c9c9c';
+  rctx.fillRect(0, 0, W, H);
+
+  // Diagonal fractured coastal strata layers, weathered granite ledges & rocky fissures
+  for (let i = 0; i < 190; i++) {
+    const y = (i / 190) * H;
+    const tilt = ((i * 37) % 44) - 22;
+    const shade = 62 + ((i * 53) % 72);
+    const cool = 6 + ((i * 19) % 14);
+    const warmLedge = (i % 7 === 0) ? 14 : 0;
+    ctx.strokeStyle = `rgba(${shade + warmLedge}, ${shade + cool + warmLedge * 0.7}, ${shade + cool + 6}, 0.62)`;
+    ctx.lineWidth = 2.5 + (i % 8);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(W * 0.33, y + tilt * 0.6, W * 0.66, y - tilt * 0.5, W, y + tilt * 0.25);
+    ctx.stroke();
+
+    const bVal = 40 + ((i * 67) % 175);
+    bctx.strokeStyle = `rgba(${bVal},${bVal},${bVal},0.72)`;
+    bctx.lineWidth = 2 + (i % 6);
+    bctx.beginPath();
+    bctx.moveTo(0, y);
+    bctx.bezierCurveTo(W * 0.33, y + tilt * 0.6, W * 0.66, y - tilt * 0.5, W, y + tilt * 0.25);
+    bctx.stroke();
+  }
+
+  // Sharp vertical basalt cracks, sunlit pale quartz/salt ledges & rainwater runoff streaks
+  for (let i = 0; i < 105; i++) {
+    const x = (i * 97) % W;
+    const y0 = (i * 61) % H;
+    const len = 60 + ((i * 43) % 190);
+    ctx.strokeStyle = i % 3 === 0 ? 'rgba(26, 32, 36, 0.72)' : 'rgba(138, 150, 158, 0.34)';
+    ctx.lineWidth = 1.6 + (i % 3);
+    ctx.beginPath();
+    ctx.moveTo(x, y0);
+    ctx.lineTo(x + ((i % 2 ? 1 : -1) * (4 + (i % 12))), y0 + len);
+    ctx.stroke();
+
+    bctx.strokeStyle = i % 3 === 0 ? 'rgba(18,18,18,0.85)' : 'rgba(232,232,232,0.52)';
+    bctx.lineWidth = 2.2;
+    bctx.beginPath();
+    bctx.moveTo(x, y0);
+    bctx.lineTo(x + ((i % 2 ? 1 : -1) * (4 + (i % 12))), y0 + len);
+    bctx.stroke();
+
+    // Wet glistening vertical runoff streaks (lower roughness = wet sheen!)
+    rctx.strokeStyle = 'rgba(46,46,46,0.62)';
+    rctx.lineWidth = 3 + (i % 5);
+    rctx.beginPath();
+    rctx.moveTo(x, y0);
+    rctx.lineTo(x, y0 + len * 1.15);
+    rctx.stroke();
+  }
+
+  // Coarse coastal granite grain, salt-spray pale mineral flecks & subtle sea-moss ledges
+  for (let i = 0; i < 4600; i++) {
+    const x = (i * 193 + 17) % W;
+    const y = (i * 317 + 29) % H;
+    const isLight = (i % 5 === 0);
+    const v = isLight ? 148 : (i % 2 ? 96 : 42);
+    ctx.fillStyle = `rgba(${v},${v + 5},${v + 9},0.30)`;
+    ctx.fillRect(x, y, 2 + (i % 3), 2 + ((i >> 1) % 3));
+    const bv = i % 2 ? 185 : 65;
+    bctx.fillStyle = `rgba(${bv},${bv},${bv},0.38)`;
+    bctx.fillRect(x, y, 2, 2);
+  }
+
+  // Darker wet wave-splash tide zone at waterline (still readable slate, never crushed black!)
+  const tideGrad = ctx.createLinearGradient(0, H * 0.68, 0, H);
+  tideGrad.addColorStop(0, 'rgba(18,24,28,0.0)');
+  tideGrad.addColorStop(1, 'rgba(18,24,28,0.48)');
+  ctx.fillStyle = tideGrad;
+  ctx.fillRect(0, H * 0.68, W, H * 0.32);
+
+  const wetGrad = rctx.createLinearGradient(0, H * 0.58, 0, H);
+  wetGrad.addColorStop(0, 'rgba(38,38,38,0.0)');
+  wetGrad.addColorStop(1, 'rgba(30,30,30,0.88)');
+  rctx.fillStyle = wetGrad;
+  rctx.fillRect(0, H * 0.58, W, H * 0.42);
+
+  const res = {
+    map: toTex(cMap, { srgb: true, repeat: [3, 2] }),
+    bumpMap: toTex(cBump, { srgb: false, repeat: [3, 2] }),
+    roughnessMap: toTex(cRough, { srgb: false, repeat: [3, 2] }),
+  };
+  texCache.set('wet_cliff_v35', res);
+  return res;
+}
+
+// ============================================================================
+// 15. ORGANIC CLOUDY SEA-SPRAY & FOAM PLUME SPRITE (NormalBlending Mist, v35!)
+// ============================================================================
+export function getSeaSprayTexture() {
+  if (texCache.has('sea_spray_v35')) return texCache.get('sea_spray_v35');
+  const S = 256;
+  const c = makeCanvas(S, S), ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, S, S);
+
+  // Soft outer misty cloud base (pure natural Atlantic white-grey sea spray!)
+  const gBase = ctx.createRadialGradient(S * 0.5, S * 0.5, 4, S * 0.5, S * 0.5, S * 0.47);
+  gBase.addColorStop(0.0, 'rgba(222, 232, 236, 0.62)');
+  gBase.addColorStop(0.45, 'rgba(202, 216, 222, 0.36)');
+  gBase.addColorStop(0.78, 'rgba(182, 198, 206, 0.10)');
+  gBase.addColorStop(1.0, 'rgba(180, 198, 206, 0.0)');
+  ctx.fillStyle = gBase;
+  ctx.fillRect(0, 0, S, S);
+
+  // Layered frothy billow sub-puffs for authentic irregular sea-spray mist silhouette!
+  for (let i = 0; i < 34; i++) {
+    const ang = (i * 2.39996) % (Math.PI * 2);
+    const dist = Math.sqrt((i + 0.5) / 34) * S * 0.29;
+    const px = S * 0.5 + Math.cos(ang) * dist;
+    const py = S * 0.5 + Math.sin(ang) * dist;
+    const rad = 20 + ((i * 19) % 30);
+    const gp = ctx.createRadialGradient(px, py, 1, px, py, rad);
+    gp.addColorStop(0.0, 'rgba(238, 244, 246, 0.36)');
+    gp.addColorStop(0.55, 'rgba(208, 220, 226, 0.14)');
+    gp.addColorStop(1.0, 'rgba(195, 212, 218, 0.0)');
+    ctx.fillStyle = gp;
+    ctx.beginPath();
+    ctx.arc(px, py, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Soft diffused micro-mist wisps (no hard dotted circles!)
+  for (let i = 0; i < 24; i++) {
+    const ang = (i * 1.91) % (Math.PI * 2);
+    const dist = (0.08 + ((i * 37) % 100) / 380) * S;
+    const px = S * 0.5 + Math.cos(ang) * dist;
+    const py = S * 0.5 + Math.sin(ang) * dist;
+    const r = 6 + (i % 4) * 3.5;
+    const gd = ctx.createRadialGradient(px, py, 0.5, px, py, r);
+    gd.addColorStop(0.0, 'rgba(244, 248, 250, 0.24)');
+    gd.addColorStop(1.0, 'rgba(244, 248, 250, 0.0)');
+    ctx.fillStyle = gd;
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  texCache.set('sea_spray_v35', tex);
+  return tex;
+}
+
+
 
 

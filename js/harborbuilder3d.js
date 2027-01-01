@@ -22,9 +22,9 @@ import {
   createPortSignTexture,
   getTerminalGlassTextures,
   getBrickWarehouseTextures,
-} from './textures3d.js?v=34';
-import { createShip3D } from './shipbuilder3d.js?v=34';
-import { mountHarborPropGLB, mountAIShipGLB } from './glbloader.js?v=34';
+} from './textures3d.js?v=35';
+import { createShip3D } from './shipbuilder3d.js?v=35';
+import { mountHarborPropGLB, mountAIShipGLB } from './glbloader.js?v=35';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_CYL = new THREE.CylinderGeometry(1, 1, 1, 16);

@@ -1,6 +1,6 @@
 {
   "name": "cap-noir",
-  "version": "34.0.0",
+  "version": "35.0.0",
   "private": true,
   "description": "CAP NOIR — Simulateur Maritime 3D & Empire Armateur Mondial (Web + Android APK)",
   "scripts": {

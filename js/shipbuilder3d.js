@@ -16,7 +16,7 @@ import {
   createNameplateTexture,
   getGlowSpriteTexture,
   getFlagTexture,
-} from './textures3d.js?v=34';
+} from './textures3d.js?v=35';
 
 // Shared reusable lightweight geometries
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -1801,14 +1801,48 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     addDeckWorkLight(0, deckBaseY + 7.2, midZ - bayStep * 0.6, 9.5, 28);
 
   } else if (id === 'snsm_rescue') {
-    // --- 19. VEDETTE RAPIDE DE SAUVETAGE SNSM TOUS TEMPS (48 NDS · BI-HORS-BORD!) ---
-    const rescueOrange = new THREE.MeshPhysicalMaterial({ color: 0xea4c14, roughness: 0.34, metalness: 0.16, clearcoat: 0.42, envMapIntensity: 0.85 });
-    const rescueWhite = new THREE.MeshPhysicalMaterial({ color: 0xdce4ec, roughness: 0.36, metalness: 0.12, clearcoat: 0.32, envMapIntensity: 0.82 });
-    const cowlMat = new THREE.MeshPhysicalMaterial({ color: 0x161c24, roughness: 0.24, metalness: 0.62, clearcoat: 0.72, envMapIntensity: 1.15 });
+    // --- 19. VEDETTE RAPIDE DE SAUVETAGE SNSM TOUS TEMPS (48 NDS · BI-HORS-BORD V8 PBR!) ---
+    const rescueOrange = new THREE.MeshPhysicalMaterial({
+      color: 0xc8451b,
+      bumpMap: hullTex.bumpMap,
+      bumpScale: 0.035,
+      roughness: 0.44,
+      metalness: 0.14,
+      clearcoat: 0.48,
+      clearcoatRoughness: 0.24,
+      envMapIntensity: 0.85,
+    });
+    const rescueWhite = new THREE.MeshPhysicalMaterial({
+      color: 0xc4cfd6,
+      bumpMap: hullTex.bumpMap,
+      bumpScale: 0.025,
+      roughness: 0.46,
+      metalness: 0.10,
+      clearcoat: 0.36,
+      clearcoatRoughness: 0.28,
+      envMapIntensity: 0.82,
+    });
+    const cowlMat = new THREE.MeshPhysicalMaterial({
+      color: 0x333f4a,
+      roughness: 0.26,
+      metalness: 0.48,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 1.35,
+    });
+    const darkGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x09131a,
+      roughness: 0.08,
+      metalness: 0.15,
+      clearcoat: 1.0,
+      envMapIntensity: 1.35,
+      emissive: 0x3b2a14,
+      emissiveIntensity: 0.28,
+    });
     const blueStrobeMat = new THREE.MeshBasicMaterial({ color: 0x38c8ff });
     const brightLedMat = new THREE.MeshBasicMaterial({ color: 0xf4fbff });
 
-    // Heavy wraparound black inflatable/foam RIB D-fender collar along both sheer flanks!
+    // Heavy wraparound black inflatable/foam RIB D-fender collar w/ reinforced wear strake!
     for (const side of [-1, 1]) {
       const collarPts = [];
       for (let i = 0; i <= 14; i++) {
@@ -1816,30 +1850,38 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
         collarPts.push(new THREE.Vector3(side * (hull.halfWidthAt(t, 0.94) + 0.12), hull.sheerAt(t) + 0.12, hull.zAt(t, 0.94)));
       }
       const curve = new THREE.CatmullRomCurve3(collarPts);
-      const tubeGeo = new THREE.TubeGeometry(curve, 22, 0.24, 10, false);
+      const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.25, 10, false);
       const tube = new THREE.Mesh(tubeGeo, mats.rubber);
       tube.castShadow = true;
       root.add(tube);
     }
 
-    // Streamlined Armored Rescue Pilothouse Cabin (White upper, vivid rescue orange trim, dark glazing!)
+    // Streamlined Armored Rescue Pilothouse Cabin (Weathered marine white, rescue orange trim, recessed mirror glazing!)
     const cz = -L * 0.04;
     const cw = B * 0.66;
     const cd = L * 0.38;
-    // Lower orange cabin coaming skirt
+    // Lower orange cabin coaming skirt + dark rubber rub trim
     addMesh(root, createRoundedDeckGeo(cw, 0.78, cd, 0.46, 0.1), rescueOrange, [0, deckBaseY + 0.42, cz]);
+    addMesh(root, createRoundedDeckGeo(cw + 0.08, 0.08, cd + 0.08, 0.46, 0.1), mats.rubber, [0, deckBaseY + 0.08, cz]);
     // White side cabin frame + dark panoramic wraparound armored windshield & side windows
-    addMesh(root, createRoundedDeckGeo(cw * 0.96, 0.92, cd * 0.94, 0.42, 0.1), rescueWhite, [0, deckBaseY + 1.24, cz + 0.06]);
-    const windG = addMesh(root, createRoundedDeckGeo(cw * 0.98, 0.62, cd * 0.90, 0.38, 1.0), mats.bridgeGlass, [0, deckBaseY + 1.30, cz - 0.02]);
+    addMesh(root, createRoundedDeckGeo(cw * 0.96, 0.94, cd * 0.94, 0.42, 0.1), rescueWhite, [0, deckBaseY + 1.24, cz + 0.06]);
+    const windG = addMesh(root, createRoundedDeckGeo(cw * 0.98, 0.60, cd * 0.88, 0.38, 1.0), darkGlassMat, [0, deckBaseY + 1.30, cz - 0.02]);
     windG.rotation.x = -0.10;
-    // Crisp dark rear cockpit cabin door & glass bulkhead facing the camera!
-    addMesh(root, UNIT_BOX, mats.darkMetal, [0, deckBaseY + 1.04, cz + cd * 0.48], [cw * 0.36, 1.34, 0.08]);
-    addMesh(root, UNIT_BOX, mats.bridgeGlass, [0, deckBaseY + 1.28, cz + cd * 0.495], [cw * 0.30, 0.62, 0.06]);
-    addMesh(root, UNIT_BOX, mats.bridgeGlass, [-cw * 0.31, deckBaseY + 1.28, cz + cd * 0.48], [cw * 0.22, 0.56, 0.06]);
-    addMesh(root, UNIT_BOX, mats.bridgeGlass, [ cw * 0.31, deckBaseY + 1.28, cz + cd * 0.48], [cw * 0.22, 0.56, 0.06]);
-    // Aerodynamic overhanging rescue white roof + vivid orange roof-edge trim + twin stainless grab rails!
-    addMesh(root, createRoundedDeckGeo(cw + 0.28, 0.14, cd + 0.42, 0.52, 0.1), rescueWhite, [0, deckBaseY + 1.76, cz - 0.04]);
-    addMesh(root, createRoundedDeckGeo(cw + 0.30, 0.07, cd + 0.44, 0.52, 0.1), rescueOrange, [0, deckBaseY + 1.70, cz - 0.04]);
+    // Detailed Rear Watertight Cockpit Door Frame + Window Mullions + Stainless Grab Handles!
+    const rearZ = cz + cd * 0.48;
+    addMesh(root, UNIT_BOX, mats.darkMetal, [0, deckBaseY + 0.96, rearZ], [cw * 0.38, 1.42, 0.10]);
+    addMesh(root, UNIT_BOX, rescueWhite, [0, deckBaseY + 0.60, rearZ + 0.03], [cw * 0.30, 0.60, 0.06]);
+    addMesh(root, UNIT_BOX, darkGlassMat, [0, deckBaseY + 1.26, rearZ + 0.035], [cw * 0.28, 0.56, 0.05]);
+    addMesh(root, UNIT_BOX, mats.chrome, [cw * 0.12, deckBaseY + 0.88, rearZ + 0.075], [0.04, 0.16, 0.05]);
+    for (const s of [-1, 1]) {
+      addMesh(root, UNIT_BOX, mats.darkMetal, [s * (cw * 0.32), deckBaseY + 1.26, rearZ], [cw * 0.25, 0.62, 0.08]);
+      addMesh(root, UNIT_BOX, darkGlassMat, [s * (cw * 0.32), deckBaseY + 1.26, rearZ + 0.03], [cw * 0.20, 0.52, 0.05]);
+      // Vertical stainless storm grab handles beside rear cockpit door!
+      addWireSegment(root, mats.chrome, [s * (cw * 0.22), deckBaseY + 0.72, rearZ + 0.10], [s * (cw * 0.22), deckBaseY + 1.48, rearZ + 0.10], 0.022);
+    }
+    // Aerodynamic overhanging rescue white roof + orange roof-edge trim + roof liferaft canisters + stainless grab rails!
+    addMesh(root, createRoundedDeckGeo(cw + 0.30, 0.14, cd + 0.44, 0.52, 0.1), rescueWhite, [0, deckBaseY + 1.76, cz - 0.04]);
+    addMesh(root, createRoundedDeckGeo(cw + 0.32, 0.07, cd + 0.46, 0.52, 0.1), rescueOrange, [0, deckBaseY + 1.70, cz - 0.04]);
     for (const s of [-1, 1]) {
       addWireSegment(root, mats.chrome, [s * (cw * 0.42), deckBaseY + 1.98, cz - cd * 0.42], [s * (cw * 0.42), deckBaseY + 1.98, cz + cd * 0.44], 0.032);
       addWireSegment(root, mats.chrome, [s * (cw * 0.42), deckBaseY + 1.82, cz - cd * 0.36], [s * (cw * 0.42), deckBaseY + 1.98, cz - cd * 0.36], 0.025);
@@ -1848,9 +1890,11 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
       addWireSegment(root, mats.chrome, [s * (B * 0.40), deckBaseY + 0.92, cz - cd * 0.35], [s * (B * 0.24), hull.sheerAt(0.08) + 0.62, -L * 0.42], 0.03);
       addWireSegment(root, mats.chrome, [s * (B * 0.40), deckBaseY + 0.42, cz - cd * 0.35], [s * (B * 0.40), deckBaseY + 0.92, cz - cd * 0.35], 0.025);
       addWireSegment(root, mats.chrome, [s * (B * 0.24), hull.sheerAt(0.08) + 0.12, -L * 0.42], [s * (B * 0.24), hull.sheerAt(0.08) + 0.62, -L * 0.42], 0.025);
+      // White SOLAS inflatable liferaft canister strapped on roof sides
+      addMesh(root, UNIT_CYL, rescueWhite, [s * (cw * 0.28), deckBaseY + 1.96, cz + 0.12], [0.22, 0.78, 0.22], [Math.PI * 0.5, 0, 0]);
     }
 
-    // Twin Bright LED Aft Cockpit Work Spotlights + Roof Rescue Blue Strobe Bar!
+    // Twin Crisp LED Aft Cockpit Work Spotlights + Roof Rescue Blue Strobe Bar!
     for (const s of [-1, 1]) {
       const lx = s * (cw * 0.40), ly = deckBaseY + 1.72, lz = cz + cd * 0.52;
       addMesh(root, UNIT_BOX, mats.darkMetal, [lx, ly, lz - 0.04], [0.22, 0.14, 0.14]);
@@ -1871,8 +1915,9 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
       addWireSegment(root, mats.chrome, [s * (cw * 0.34), archH - 0.08, archZ + 0.20], [s * (cw * 0.42), archH + 1.95, archZ + 0.65], 0.016);
     }
     addWireSegment(root, rescueWhite, [-cw * 0.28, archH, archZ + 0.28], [cw * 0.28, archH, archZ + 0.28], 0.07);
-    // White Enclosed Marine Radome + Tall Top Searchlight
+    // White Enclosed Marine Radome + GPS Dome + Tall Top Searchlight
     addMesh(root, UNIT_CYL, rescueWhite, [0, archH + 0.20, archZ + 0.26], [0.42, 0.26, 0.42]);
+    addMesh(root, UNIT_CYL, mats.darkMetal, [0, archH + 0.06, archZ + 0.26], [0.22, 0.08, 0.22]);
     addMesh(root, UNIT_CYL, mats.chrome, [0, archH + 0.62, archZ + 0.30], [0.04, 0.72, 0.04]);
     addMesh(root, UNIT_SPH, brightLedMat, [0, archH + 1.02, archZ + 0.30], [0.11, 0.11, 0.11], [0, 0, 0], false);
     addGlowHalo(root, 0xf4faff, [0, archH + 1.02, archZ + 0.30], 0.78, 0.62);
@@ -1882,12 +1927,19 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     addMesh(root, UNIT_SPH, mats.glowGreen, [ cw * 0.52, deckBaseY + 1.82, cz - 0.2], [0.09, 0.09, 0.09], [0, 0, 0], false);
     addGlowHalo(root, 0x22ff6a, [ cw * 0.52, deckBaseY + 1.82, cz - 0.2], 0.75, 0.72);
 
-    // Open Aft Rescue Cockpit: Twin Orange Side Lockers + ICONIC TWIN ORANGE LIFEBUOYS FACING AFT!
+    // Open Aft Rescue Cockpit: Anti-Slip Deck + Twin Orange Lockers + Mooring Cleats + ICONIC TWIN LIFEBUOYS!
     const aftLockZ = cz + cd * 0.50 + 0.95;
+    // Heavy stainless stern towing post & cockpit floor grate
+    addMesh(root, UNIT_BOX, mats.darkMetal, [0, deckBaseY + 0.04, aftLockZ + 0.45], [B * 0.36, 0.08, 2.2]);
+    addMesh(root, UNIT_CYL, mats.chrome, [0, deckBaseY + 0.42, aftLockZ + 0.92], [0.09, 0.76, 0.09]);
+    addMesh(root, UNIT_BOX, mats.chrome, [0, deckBaseY + 0.74, aftLockZ + 0.92], [0.46, 0.08, 0.12]);
     for (const s of [-1, 1]) {
       addMesh(root, UNIT_BOX, rescueOrange, [s * (B * 0.32), deckBaseY + 0.48, aftLockZ], [0.76, 0.76, 1.55]);
       addMesh(root, UNIT_BOX, rescueWhite, [s * (B * 0.32), deckBaseY + 0.88, aftLockZ], [0.80, 0.08, 1.60]);
-      // Iconic Bright-Orange Rescue Lifebuoy Ring with 4 White Reflective Bands facing aft!
+      // Locker latch clasps & stainless cleats
+      addMesh(root, UNIT_BOX, mats.darkMetal, [s * (B * 0.32), deckBaseY + 0.62, aftLockZ + 0.79], [0.16, 0.10, 0.04]);
+      addMesh(root, UNIT_BOX, mats.chrome, [s * (B * 0.42), deckBaseY + 0.96, L * 0.43], [0.08, 0.10, 0.34]);
+      // Iconic Rescue Lifebuoy Ring with 4 White Reflective Bands facing aft!
       const lbGroup = new THREE.Group();
       lbGroup.position.set(s * (B * 0.28), deckBaseY + 1.15, aftLockZ + 0.55);
       const lbRing = new THREE.Mesh(new THREE.TorusGeometry(0.40, 0.115, 10, 20), rescueOrange);
@@ -1901,24 +1953,34 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
       addWireSegment(root, mats.chrome, [s * (B * 0.38), deckBaseY + 0.92, aftLockZ - 0.6], [s * (B * 0.38), deckBaseY + 0.92, L * 0.47], 0.032);
     }
 
-    // TWIN MASSIVE HEAVY OUTBOARD MOTORS ON STERN TRANSOM BRACKET (Signature visual of both screenshots!)
-    addMesh(root, UNIT_BOX, mats.darkMetal, [0, deckBaseY - 0.08, L * 0.51], [B * 0.62, 0.36, 0.55]);
+    // TWIN MASSIVE HEAVY V8 OUTBOARD MOTORS + HYDRAULIC TIE-BAR & CURVED RIGGING CABLES!
+    addMesh(root, UNIT_BOX, mats.darkMetal, [0, deckBaseY - 0.08, L * 0.51], [B * 0.64, 0.38, 0.58]);
+    // Hydraulic steering cylinder tie-bar linking both outboard motors!
+    addWireSegment(root, mats.chrome, [-0.68, deckBaseY + 0.14, L * 0.49], [0.68, deckBaseY + 0.14, L * 0.49], 0.034);
     for (const mx of [-0.68, 0.68]) {
       const ob = new THREE.Group();
       ob.position.set(mx, deckBaseY + 0.38, L * 0.54);
-      // Sculpted aerodynamic dark-metallic V8 outboard cowling head + white/orange horsepower accent stripe!
-      addMesh(ob, createRoundedDeckGeo(0.72, 1.05, 1.16, 0.28, 0.1), cowlMat, [0, 0.32, 0.10]);
-      addMesh(ob, createRoundedDeckGeo(0.74, 0.12, 1.10, 0.26, 0.1), rescueWhite, [0, 0.42, 0.12]);
-      addMesh(ob, createRoundedDeckGeo(0.74, 0.08, 0.92, 0.24, 0.1), rescueOrange, [0, 0.54, 0.14]);
+      // Sculpted aerodynamic dark-metallic V8 outboard cowling head + rear air intake louver + horsepower accent stripe!
+      addMesh(ob, createRoundedDeckGeo(0.74, 1.08, 1.18, 0.28, 0.1), cowlMat, [0, 0.32, 0.10]);
+      addMesh(ob, createRoundedDeckGeo(0.76, 0.12, 1.12, 0.26, 0.1), rescueWhite, [0, 0.42, 0.12]);
+      addMesh(ob, createRoundedDeckGeo(0.76, 0.08, 0.94, 0.24, 0.1), rescueOrange, [0, 0.54, 0.14]);
+      addMesh(ob, UNIT_BOX, mats.darkMetal, [0, 0.72, 0.66], [0.36, 0.16, 0.06]); // rear exhaust/intake grill
       // Tapered mid-section leg + anti-ventilation plate + submerged lower gearcase skeg!
-      addMesh(ob, UNIT_BOX, cowlMat, [0, -0.58, 0.02], [0.34, 1.05, 0.58]);
-      addMesh(ob, UNIT_BOX, mats.darkMetal, [0, -1.06, 0.05], [0.56, 0.08, 0.72]);
+      addMesh(ob, UNIT_BOX, cowlMat, [0, -0.58, 0.02], [0.36, 1.05, 0.60]);
+      addMesh(ob, UNIT_BOX, mats.darkMetal, [0, -1.06, 0.05], [0.58, 0.08, 0.74]);
       addMesh(ob, UNIT_CYL, mats.chrome, [0, -1.28, 0.18], [0.18, 0.52, 0.18], [Math.PI * 0.5, 0, 0]);
       root.add(ob);
+      // Curved black rubber fuel & control rigging tube from transom into outboard cowling!
+      const rigCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(mx * 0.72, deckBaseY + 0.18, L * 0.43),
+        new THREE.Vector3(mx * 0.88, deckBaseY + 0.56, L * 0.48),
+        new THREE.Vector3(mx, deckBaseY + 0.48, L * 0.55),
+      ]);
+      root.add(new THREE.Mesh(new THREE.TubeGeometry(rigCurve, 10, 0.055, 6, false), mats.rubber));
     }
 
     // Subtle warm cockpit floodlight illuminating the orange lockers & outboards cleanly!
-    addDeckWorkLight(0, deckBaseY + 1.65, cz + cd * 0.65, 2.8, 10);
+    addDeckWorkLight(0, deckBaseY + 1.65, cz + cd * 0.65, 2.4, 10);
   }
 
   // ==========================================================================
@@ -1939,6 +2001,7 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
   const sternY = hull.sheerAt(1) - sternH * 0.74;
   const sternPlate = new THREE.Mesh(new THREE.PlaneGeometry(sternW, sternH), nameplateMat);
   sternPlate.position.set(0, sternY, sternZ);
+  if (id === 'snsm_rescue') sternPlate.visible = false;
   root.add(sternPlate);
 
   // 2) Port & Starboard Bow Cheek Nameplates (Flush & tangent to curved hull flare!)
