@@ -1,7 +1,7 @@
 // ============================================================================
 // CAP NOIR — ARMATEUR MONDIAL : Main App Controller (HQ + Rivals + 3D Bridge)
 // ============================================================================
-import './engine3d.js?v=33';
+import './engine3d.js?v=34';
 
 (() => {
   'use strict';
@@ -143,6 +143,9 @@ import './engine3d.js?v=33';
     },
     onRipamEvent: (ev) => {
       if (ev && ev.msg) showGameToast(ev.msg, ev.tone || 'blue');
+    },
+    onStormComplete: (res) => {
+      if (typeof openStormResultModal === 'function') openStormResultModal(res);
     },
   });
   engine3d.stage = company.stage || 6;
@@ -1708,6 +1711,8 @@ import './engine3d.js?v=33';
     $('title-hud').classList.remove('active');
     $('bridge-hud').style.display = 'none';
     $('showroom-hud').classList.add('active');
+    if ($('storm-hud')) $('storm-hud').classList.remove('active');
+    if ($('storm-result-modal')) $('storm-result-modal').classList.remove('open');
     $('debrief-modal').classList.remove('open');
 
     engine3d.stage = 6;
@@ -2435,6 +2440,8 @@ import './engine3d.js?v=33';
     $('sim-screen').classList.add('active');
     $('title-hud').classList.remove('active');
     $('showroom-hud').classList.remove('active');
+    if ($('storm-hud')) $('storm-hud').classList.remove('active');
+    if ($('storm-result-modal')) $('storm-result-modal').classList.remove('open');
     $('bridge-hud').style.display = '';
     $('debrief-modal').classList.remove('open');
     $('fx-drawer').classList.remove('open');
@@ -2547,6 +2554,8 @@ import './engine3d.js?v=33';
     activeScreen = 'hq';
     $('title-hud').classList.remove('active');
     $('showroom-hud').classList.remove('active');
+    if ($('storm-hud')) $('storm-hud').classList.remove('active');
+    if ($('storm-result-modal')) $('storm-result-modal').classList.remove('open');
     $('bridge-hud').style.display = '';
     $('sim-screen').classList.remove('active');
     $('debrief-modal').classList.remove('open');
@@ -3103,20 +3112,23 @@ import './engine3d.js?v=33';
   };
 
   window.addEventListener('keydown', (e) => {
-    if (activeScreen !== 'sim') return;
+    if (activeScreen !== 'sim' && activeScreen !== 'storm') return;
     const b = engine3d.boat;
     if (e.key >= '1' && e.key <= '6') setStage(parseInt(e.key, 10), true);
     if (e.code === 'ArrowUp' || e.code === 'KeyW') { b.throttlePort = Math.min(1, b.throttlePort + 0.12); b.throttleStbd = Math.min(1, b.throttleStbd + 0.12); updateBridgeControlsUI(); }
-    if (e.code === 'ArrowDown' || e.code === 'KeyS') { b.throttlePort = Math.max(-1, b.throttlePort - 0.12); b.throttleStbd = Math.max(-1, b.throttleStbd - 0.12); updateBridgeControlsUI(); }
-    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { b.rudderTarget = Math.max(-35, b.rudderTarget - 7); updateBridgeControlsUI(); }
-    if (e.code === 'ArrowRight' || e.code === 'KeyD') { b.rudderTarget = Math.min(35, b.rudderTarget + 7); updateBridgeControlsUI(); }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') { b.throttlePort = Math.max(activeScreen === 'storm' ? 0 : -1, b.throttlePort - 0.12); b.throttleStbd = Math.max(activeScreen === 'storm' ? 0 : -1, b.throttleStbd - 0.12); updateBridgeControlsUI(); }
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { b.rudderTarget = Math.max(-35, b.rudderTarget - (activeScreen === 'storm' ? 12 : 7)); updateBridgeControlsUI(); }
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') { b.rudderTarget = Math.min(35, b.rudderTarget + (activeScreen === 'storm' ? 12 : 7)); updateBridgeControlsUI(); }
     if (e.code === 'KeyQ') b.bowThruster = -1;
     if (e.code === 'KeyE') b.bowThruster = 1;
     if (e.code === 'KeyX') { b.throttlePort = 0; b.throttleStbd = 0; updateBridgeControlsUI(); }
-    if (e.code === 'KeyC') $('btn-cam').click();
+    if (e.code === 'KeyC' && activeScreen === 'sim') $('btn-cam').click();
   });
   window.addEventListener('keyup', (e) => {
     if (e.code === 'KeyQ' || e.code === 'KeyE') engine3d.boat.bowThruster = 0;
+    if (activeScreen === 'storm' && (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD')) {
+      engine3d.boat.rudderTarget = 0;
+    }
   });
 
   // =========================================================================
@@ -3194,6 +3206,8 @@ import './engine3d.js?v=33';
     $('sim-screen').classList.add('active');
     $('bridge-hud').style.display = 'none';
     $('showroom-hud').classList.remove('active');
+    if ($('storm-hud')) $('storm-hud').classList.remove('active');
+    if ($('storm-result-modal')) $('storm-result-modal').classList.remove('open');
     $('debrief-modal').classList.remove('open');
     $('arrival-modal').classList.remove('open');
     $('title-hud').classList.add('active');
@@ -3222,6 +3236,139 @@ import './engine3d.js?v=33';
 
     renderTitleQuickPorts();
     updateTitleShowcaseShip();
+  }
+
+  // =========================================================================
+  // 5C. STORM RESCUE CHALLENGE CONTROLLER ("⛈️ DÉFI TEMPÊTE · PASSE ROCHEUSE")
+  // =========================================================================
+  function updateStormControlsUI() {
+    const b = engine3d.boat;
+    const steerKnob = $('storm-steer-knob');
+    if (steerKnob) {
+      steerKnob.style.left = `${50 + (b.rudderTarget / 35) * 40}%`;
+    }
+    const th = Math.max(0, Math.min(1, (b.throttlePort + b.throttleStbd) * 0.5));
+    const pct = Math.round(th * 100);
+    if ($('storm-gas-fill')) $('storm-gas-fill').style.height = `${Math.max(4, pct * 0.92)}%`;
+    if ($('storm-gas-knob')) $('storm-gas-knob').style.bottom = `${Math.max(10, Math.min(90, 8 + pct * 0.82))}%`;
+    if ($('storm-gas-lbl')) $('storm-gas-lbl').textContent = `GAZ ${pct}%`;
+  }
+
+  function updateStormHUD() {
+    if (activeScreen !== 'storm') return;
+    const t = engine3d.getStormTelemetry();
+    if ($('storm-spd')) $('storm-spd').textContent = String(t.speedKnots);
+    if ($('storm-bar-fill')) {
+      const fillPct = Math.max(6, Math.min(100, Math.round((t.speedKnots / 48) * 100)));
+      $('storm-bar-fill').style.width = `${fillPct}%`;
+    }
+    if ($('storm-dist')) $('storm-dist').textContent = `${t.distanceToPortM} m du port`;
+    if ($('storm-hull-pill')) {
+      const el = $('storm-hull-pill');
+      el.textContent = `🛡️ ${t.hull} %`;
+      el.style.borderColor = t.hull > 55 ? 'rgba(255,255,255,0.18)' : (t.hull > 25 ? 'rgba(251,146,60,0.75)' : 'rgba(239,68,68,0.85)');
+      el.style.color = t.hull > 55 ? '#f1f6fa' : (t.hull > 25 ? '#fed7aa' : '#fecaca');
+    }
+    updateStormControlsUI();
+  }
+
+  function openStormResultModal(res) {
+    const won = !!(res && res.won);
+    if (won && res.reward > 0) {
+      company.cash += res.reward;
+      company.stormTrips = (company.stormTrips || 0) + 1;
+      D.saveCompany(company);
+    }
+    if ($('sr-res-kicker')) $('sr-res-kicker').textContent = won ? '⛈️ DÉFI TEMPÊTE · MISSION RÉUSSIE' : '⛈️ DÉFI TEMPÊTE · AVARIE MAJEURE';
+    if ($('sr-res-title')) $('sr-res-title').textContent = won ? '⚓ PORT ABRI ATTEINT !' : '💥 COQUE BRISÉE SUR LES FALAISES';
+    if ($('sr-res-sub')) {
+      $('sr-res-sub').textContent = won
+        ? 'Votre vedette SNSM a dompté les vagues de 8 m et la passe rocheuse !'
+        : 'Les récifs basaltiques ont eu raison de la vedette — relancez la traversée !';
+    }
+    if ($('sr-res-time')) $('sr-res-time').textContent = fmtTimerMMSS(res.elapsed || 0);
+    if ($('sr-res-speed')) $('sr-res-speed').textContent = `${res.maxKnots || 0} nœuds`;
+    if ($('sr-res-hull')) $('sr-res-hull').textContent = `${res.hull || 0} %`;
+    if ($('sr-res-reward')) $('sr-res-reward').textContent = won ? `+${fmtEuro(res.reward || 25000)}` : '0 €';
+    if ($('storm-result-modal')) $('storm-result-modal').classList.add('open');
+  }
+
+  function launchStormChallenge() {
+    Audio.init();
+    activeScreen = 'storm';
+    $('hq-screen').classList.remove('active');
+    $('sim-screen').classList.add('active');
+    $('title-hud').classList.remove('active');
+    $('showroom-hud').classList.remove('active');
+    $('bridge-hud').style.display = 'none';
+    $('debrief-modal').classList.remove('open');
+    $('arrival-modal').classList.remove('open');
+    if ($('storm-result-modal')) $('storm-result-modal').classList.remove('open');
+    if ($('storm-hud')) $('storm-hud').classList.add('active');
+    if ($('btn-storm-audio')) $('btn-storm-audio').textContent = Audio.muted ? '🔇' : '🔊';
+
+    engine3d.stage = 6;
+    engine3d.startStormChallenge();
+    updateStormHUD();
+    showGameToast('⛈️ Cap vers le phare ! Esquivez les falaises basaltiques à 48 nœuds !', 'blue');
+    Audio.playHorn(310, 0.9);
+  }
+
+  if ($('storm-steer-bar')) {
+    const sb = $('storm-steer-bar');
+    let pid = null;
+    const apply = (clientX) => {
+      const r = sb.getBoundingClientRect();
+      const norm = Math.max(-1, Math.min(1, ((clientX - r.left) / r.width) * 2 - 1));
+      engine3d.boat.rudderTarget = Math.abs(norm) < 0.08 ? 0 : Math.round(norm * 35);
+      updateStormControlsUI();
+    };
+    sb.addEventListener('pointerdown', (e) => { Audio.init(); pid = e.pointerId; sb.setPointerCapture(e.pointerId); apply(e.clientX); });
+    sb.addEventListener('pointermove', (e) => { if (e.pointerId === pid) apply(e.clientX); });
+    const end = (e) => {
+      if (e.pointerId === pid) {
+        pid = null;
+        engine3d.boat.rudderTarget = 0;
+        updateStormControlsUI();
+      }
+    };
+    sb.addEventListener('pointerup', end);
+    sb.addEventListener('pointercancel', end);
+  }
+
+  if ($('storm-gas-rail')) {
+    const gr = $('storm-gas-rail');
+    let pid = null;
+    const apply = (clientY) => {
+      const r = gr.getBoundingClientRect();
+      const th = Math.max(0, Math.min(1, 1 - (clientY - r.top) / r.height));
+      engine3d.boat.throttlePort = th;
+      engine3d.boat.throttleStbd = th;
+      updateStormControlsUI();
+    };
+    gr.addEventListener('pointerdown', (e) => { Audio.init(); pid = e.pointerId; gr.setPointerCapture(e.pointerId); apply(e.clientY); });
+    gr.addEventListener('pointermove', (e) => { if (e.pointerId === pid) apply(e.clientY); });
+    const end = (e) => { if (e.pointerId === pid) pid = null; };
+    gr.addEventListener('pointerup', end);
+    gr.addEventListener('pointercancel', end);
+  }
+
+  if ($('btn-title-storm')) {
+    $('btn-title-storm').onclick = () => {
+      Audio.init();
+      enterFullscreenLandscape(false);
+      launchStormChallenge();
+    };
+  }
+  if ($('btn-storm-exit')) $('btn-storm-exit').onclick = openTitleScreen;
+  if ($('btn-storm-home')) $('btn-storm-home').onclick = openTitleScreen;
+  if ($('btn-storm-retry')) $('btn-storm-retry').onclick = launchStormChallenge;
+  if ($('btn-storm-audio')) {
+    $('btn-storm-audio').onclick = () => {
+      Audio.init();
+      Audio.setMuted(!Audio.muted);
+      $('btn-storm-audio').textContent = Audio.muted ? '🔇' : '🔊';
+    };
   }
 
   if ($('btn-title-ship-prev')) {
@@ -3438,12 +3585,12 @@ import './engine3d.js?v=33';
   }
 
   const STORE_SHIP_ART = {
-    fast_ferry: './assets/store/ship_fastferry.webp?v=33',
-    icebreaker: './assets/store/ship_icebreaker.webp?v=33',
-    cable_layer: './assets/store/ship_cable.webp?v=33',
-    cruise: './assets/store/ship_cruise.webp?v=33',
-    superyacht: './assets/store/ship_superyacht.webp?v=33',
-    flagship_lng: './assets/store/ship_flagship.webp?v=33',
+    fast_ferry: './assets/store/ship_fastferry.webp?v=34',
+    icebreaker: './assets/store/ship_icebreaker.webp?v=34',
+    cable_layer: './assets/store/ship_cable.webp?v=34',
+    cruise: './assets/store/ship_cruise.webp?v=34',
+    superyacht: './assets/store/ship_superyacht.webp?v=34',
+    flagship_lng: './assets/store/ship_flagship.webp?v=34',
   };
   const STORE_SHIP_RARITY = {
     fast_ferry: { cls: 'epic', lbl: '⚡ ÉPIQUE' },
@@ -3455,10 +3602,10 @@ import './engine3d.js?v=33';
   };
   const STORE_BUNDLE_ART = {
     pack_starter: './assets/store/hero_starter.webp',
-    pass_vip_30d: './assets/store/ship_superyacht.webp?v=33',
-    pack_flash_polar: './assets/store/ship_icebreaker.webp?v=33',
-    pack_alliance_all: './assets/store/ship_flagship.webp?v=33',
-    pack_emperor: './assets/store/ship_cruise.webp?v=33',
+    pass_vip_30d: './assets/store/ship_superyacht.webp?v=34',
+    pack_flash_polar: './assets/store/ship_icebreaker.webp?v=34',
+    pack_alliance_all: './assets/store/ship_flagship.webp?v=34',
+    pack_emperor: './assets/store/ship_cruise.webp?v=34',
   };
 
   function closeStoreModal() {
@@ -4015,7 +4162,7 @@ import './engine3d.js?v=33';
   }
 
   // Expose helper for debugging
-  window.__CAP_ARMATEUR__ = { company, engine3d, launch3DManoeuvre, openTitleScreen, open3DShowroom, openWorkshopModal, openStoreModal, exit3DToMap, setTab };
+  window.__CAP_ARMATEUR__ = { company, engine3d, launch3DManoeuvre, launchStormChallenge, openTitleScreen, open3DShowroom, openWorkshopModal, openStoreModal, exit3DToMap, setTab };
 
   // =========================================================================
   // 6. BOOT & MAIN ANIMATION LOOP
@@ -4052,6 +4199,10 @@ import './engine3d.js?v=33';
       engine3d.update(dt);
       engine3d.render();
       updateBridgeHUD();
+    } else if (activeScreen === 'storm') {
+      engine3d.update(dt);
+      engine3d.render();
+      updateStormHUD();
     } else if (activeScreen === 'showroom' || activeScreen === 'title') {
       engine3d.update(dt);
       engine3d.render();

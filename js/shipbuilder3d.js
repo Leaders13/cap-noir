@@ -16,7 +16,7 @@ import {
   createNameplateTexture,
   getGlowSpriteTexture,
   getFlagTexture,
-} from './textures3d.js?v=33';
+} from './textures3d.js?v=34';
 
 // Shared reusable lightweight geometries
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -704,9 +704,9 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
   const deckPointLights = [];
   const id = shipClass.id;
   // True realistic naval length-to-beam proportions (eliminates stubby/Playmobil look!)
-  const isCompactWorkboat = (id === 'tug' || id === 'trawler');
-  const L = shipClass.length * (id === 'tug' ? 0.96 : (id === 'trawler' ? 1.14 : 1.18));
-  const B = shipClass.beam * (id === 'tug' ? 0.90 : (id === 'trawler' ? 0.84 : 0.86));
+  const isCompactWorkboat = (id === 'tug' || id === 'trawler' || id === 'snsm_rescue');
+  const L = shipClass.length * (id === 'snsm_rescue' ? 1.0 : (id === 'tug' ? 0.96 : (id === 'trawler' ? 1.14 : 1.18)));
+  const B = shipClass.beam * (id === 'snsm_rescue' ? 1.0 : (id === 'tug' ? 0.90 : (id === 'trawler' ? 0.84 : 0.86)));
 
   // Calibrated PBR Materials for Poly Haven 32-bit HDRI (Crisp Steel Relief, Zero White Blowout!)
   const hullTex = getHullSteelTextures(liveryHex);
@@ -801,6 +801,7 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     cruise:      { draft: 3.0, fb: 4.10, sBow: 1.05, sSt: 0.18, sharp: 0.82, stW: 0.78, flare: 0.22, bulwark: 0.44, deck: mats.woodDeck, cap: mats.white },
     superyacht:  { draft: 1.9, fb: 2.15, sBow: 0.90, sSt: 0.10, sharp: 0.90, stW: 0.76, flare: 0.26, bulwark: 0.34, deck: mats.woodDeck, cap: mats.yellow },
     flagship_lng:{ draft: 3.5, fb: 3.60, sBow: 1.40, sSt: 0.28, sharp: 0.78, stW: 0.78, flare: 0.24, bulwark: 0.56, deck: mats.steelGrayDeck, cap: mats.white },
+    snsm_rescue: { draft: 1.05, fb: 1.25, sBow: 0.72, sSt: 0.08, sharp: 0.72, stW: 0.86, flare: 0.26, bulwark: 0.42, deck: mats.steelGrayDeck, cap: mats.rubber },
   }[id] || { draft: 2.0, fb: 2.1, sBow: 1.0, sSt: 0.2, sharp: 0.68, stW: 0.74, flare: 0.16, bulwark: 0.5, deck: mats.steelGrayDeck, cap: mats.white };
 
   // Build Smooth Curved Lofted Hull!
@@ -823,8 +824,8 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
   });
   root.add(hull.group);
 
-  // Bulbous Bow on medium & large commercial vessels (except trawler/tug/X-Bow/icebreaker/superyacht/fast_ferry catamaran)
-  if (!['trawler', 'tug', 'psv', 'offshore', 'cable_layer', 'icebreaker', 'superyacht', 'fast_ferry'].includes(id)) {
+  // Bulbous Bow on medium & large commercial vessels (except trawler/tug/X-Bow/icebreaker/superyacht/fast_ferry/snsm_rescue)
+  if (!['trawler', 'tug', 'psv', 'offshore', 'cable_layer', 'icebreaker', 'superyacht', 'fast_ferry', 'snsm_rescue'].includes(id)) {
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(B * 0.13, 18, 14), mats.antiFoul);
     bulb.scale.set(0.80, 0.90, 2.55);
     bulb.position.set(0, -hullCfg.draft * 0.42, -L * 0.505);
@@ -874,7 +875,7 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
   }
 
   // Sculpted Bow Hawsepipes & Stowed Stockless Anchors on Port & Starboard Bows!
-  if (id !== 'fast_ferry') {
+  if (id !== 'fast_ferry' && id !== 'snsm_rescue') {
     const ancT = 0.13;
     const ancZ = -L * (0.5 - ancT);
     const ancW = hull.halfWidthAt(ancT, 0.72);
@@ -907,7 +908,7 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
   const deckBaseY = hullCfg.fb;
 
   // Foredeck Anchor Windlass & Twin Mooring Bitts (Signature naval deck hardware!)
-  if (id !== 'fast_ferry') {
+  if (id !== 'fast_ferry' && id !== 'snsm_rescue') {
     const fz = -L * 0.37;
     const fy = hull.sheerAt(0.13);
     addMesh(root, UNIT_BOX, mats.darkMetal, [0, fy + 0.22, fz], [B * 0.22, 0.38, 0.62]);
@@ -1798,6 +1799,126 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     addLifeboat(root, mats.orange, mats.darkMetal, -1, B * 0.49, deckBaseY + 3.0, midZ, 2.6);
     addLifeboat(root, mats.orange, mats.darkMetal,  1, B * 0.49, deckBaseY + 3.0, midZ, 2.6);
     addDeckWorkLight(0, deckBaseY + 7.2, midZ - bayStep * 0.6, 9.5, 28);
+
+  } else if (id === 'snsm_rescue') {
+    // --- 19. VEDETTE RAPIDE DE SAUVETAGE SNSM TOUS TEMPS (48 NDS · BI-HORS-BORD!) ---
+    const rescueOrange = new THREE.MeshPhysicalMaterial({ color: 0xea4c14, roughness: 0.34, metalness: 0.16, clearcoat: 0.42, envMapIntensity: 0.85 });
+    const rescueWhite = new THREE.MeshPhysicalMaterial({ color: 0xdce4ec, roughness: 0.36, metalness: 0.12, clearcoat: 0.32, envMapIntensity: 0.82 });
+    const cowlMat = new THREE.MeshPhysicalMaterial({ color: 0x161c24, roughness: 0.24, metalness: 0.62, clearcoat: 0.72, envMapIntensity: 1.15 });
+    const blueStrobeMat = new THREE.MeshBasicMaterial({ color: 0x38c8ff });
+    const brightLedMat = new THREE.MeshBasicMaterial({ color: 0xf4fbff });
+
+    // Heavy wraparound black inflatable/foam RIB D-fender collar along both sheer flanks!
+    for (const side of [-1, 1]) {
+      const collarPts = [];
+      for (let i = 0; i <= 14; i++) {
+        const t = i / 14;
+        collarPts.push(new THREE.Vector3(side * (hull.halfWidthAt(t, 0.94) + 0.12), hull.sheerAt(t) + 0.12, hull.zAt(t, 0.94)));
+      }
+      const curve = new THREE.CatmullRomCurve3(collarPts);
+      const tubeGeo = new THREE.TubeGeometry(curve, 22, 0.24, 10, false);
+      const tube = new THREE.Mesh(tubeGeo, mats.rubber);
+      tube.castShadow = true;
+      root.add(tube);
+    }
+
+    // Streamlined Armored Rescue Pilothouse Cabin (White upper, vivid rescue orange trim, dark glazing!)
+    const cz = -L * 0.04;
+    const cw = B * 0.66;
+    const cd = L * 0.38;
+    // Lower orange cabin coaming skirt
+    addMesh(root, createRoundedDeckGeo(cw, 0.78, cd, 0.46, 0.1), rescueOrange, [0, deckBaseY + 0.42, cz]);
+    // White side cabin frame + dark panoramic wraparound armored windshield & side windows
+    addMesh(root, createRoundedDeckGeo(cw * 0.96, 0.92, cd * 0.94, 0.42, 0.1), rescueWhite, [0, deckBaseY + 1.24, cz + 0.06]);
+    const windG = addMesh(root, createRoundedDeckGeo(cw * 0.98, 0.62, cd * 0.90, 0.38, 1.0), mats.bridgeGlass, [0, deckBaseY + 1.30, cz - 0.02]);
+    windG.rotation.x = -0.10;
+    // Crisp dark rear cockpit cabin door & glass bulkhead facing the camera!
+    addMesh(root, UNIT_BOX, mats.darkMetal, [0, deckBaseY + 1.04, cz + cd * 0.48], [cw * 0.36, 1.34, 0.08]);
+    addMesh(root, UNIT_BOX, mats.bridgeGlass, [0, deckBaseY + 1.28, cz + cd * 0.495], [cw * 0.30, 0.62, 0.06]);
+    addMesh(root, UNIT_BOX, mats.bridgeGlass, [-cw * 0.31, deckBaseY + 1.28, cz + cd * 0.48], [cw * 0.22, 0.56, 0.06]);
+    addMesh(root, UNIT_BOX, mats.bridgeGlass, [ cw * 0.31, deckBaseY + 1.28, cz + cd * 0.48], [cw * 0.22, 0.56, 0.06]);
+    // Aerodynamic overhanging rescue white roof + vivid orange roof-edge trim + twin stainless grab rails!
+    addMesh(root, createRoundedDeckGeo(cw + 0.28, 0.14, cd + 0.42, 0.52, 0.1), rescueWhite, [0, deckBaseY + 1.76, cz - 0.04]);
+    addMesh(root, createRoundedDeckGeo(cw + 0.30, 0.07, cd + 0.44, 0.52, 0.1), rescueOrange, [0, deckBaseY + 1.70, cz - 0.04]);
+    for (const s of [-1, 1]) {
+      addWireSegment(root, mats.chrome, [s * (cw * 0.42), deckBaseY + 1.98, cz - cd * 0.42], [s * (cw * 0.42), deckBaseY + 1.98, cz + cd * 0.44], 0.032);
+      addWireSegment(root, mats.chrome, [s * (cw * 0.42), deckBaseY + 1.82, cz - cd * 0.36], [s * (cw * 0.42), deckBaseY + 1.98, cz - cd * 0.36], 0.025);
+      addWireSegment(root, mats.chrome, [s * (cw * 0.42), deckBaseY + 1.82, cz + cd * 0.36], [s * (cw * 0.42), deckBaseY + 1.98, cz + cd * 0.36], 0.025);
+      // Side deck stainless safety rails curving down to the bow!
+      addWireSegment(root, mats.chrome, [s * (B * 0.40), deckBaseY + 0.92, cz - cd * 0.35], [s * (B * 0.24), hull.sheerAt(0.08) + 0.62, -L * 0.42], 0.03);
+      addWireSegment(root, mats.chrome, [s * (B * 0.40), deckBaseY + 0.42, cz - cd * 0.35], [s * (B * 0.40), deckBaseY + 0.92, cz - cd * 0.35], 0.025);
+      addWireSegment(root, mats.chrome, [s * (B * 0.24), hull.sheerAt(0.08) + 0.12, -L * 0.42], [s * (B * 0.24), hull.sheerAt(0.08) + 0.62, -L * 0.42], 0.025);
+    }
+
+    // Twin Bright LED Aft Cockpit Work Spotlights + Roof Rescue Blue Strobe Bar!
+    for (const s of [-1, 1]) {
+      const lx = s * (cw * 0.40), ly = deckBaseY + 1.72, lz = cz + cd * 0.52;
+      addMesh(root, UNIT_BOX, mats.darkMetal, [lx, ly, lz - 0.04], [0.22, 0.14, 0.14]);
+      addMesh(root, UNIT_BOX, brightLedMat, [lx, ly, lz + 0.03], [0.18, 0.10, 0.04], [0, 0, 0], false);
+      addGlowHalo(root, 0xe8f6ff, [lx, ly, lz + 0.08], 0.55, 0.52);
+    }
+    // Roof Rescue Blue Strobe Lightbar (Iconic glowing blue rescue beacon!)
+    addMesh(root, UNIT_BOX, blueStrobeMat, [0, deckBaseY + 1.94, cz - cd * 0.26], [0.78, 0.15, 0.24], [0, 0, 0], false);
+    const blueHalo = addGlowHalo(root, 0x22b8ff, [0, deckBaseY + 1.98, cz - cd * 0.26], 1.25, 0.72);
+    blueHalo.userData.isRescueStrobe = true;
+
+    // Aft-Raked White Radar Mast Arch + Radome + Crisp Masthead Searchlight + Twin Tall VHF Whip Antennas!
+    const archZ = cz + cd * 0.22;
+    const archH = deckBaseY + 2.88;
+    for (const s of [-1, 1]) {
+      addWireSegment(root, rescueWhite, [s * (cw * 0.44), deckBaseY + 1.78, archZ - 0.25], [s * (cw * 0.26), archH, archZ + 0.28], 0.075);
+      // Tall thin whip VHF & AIS antennas leaning aft in the storm wind!
+      addWireSegment(root, mats.chrome, [s * (cw * 0.34), archH - 0.08, archZ + 0.20], [s * (cw * 0.42), archH + 1.95, archZ + 0.65], 0.016);
+    }
+    addWireSegment(root, rescueWhite, [-cw * 0.28, archH, archZ + 0.28], [cw * 0.28, archH, archZ + 0.28], 0.07);
+    // White Enclosed Marine Radome + Tall Top Searchlight
+    addMesh(root, UNIT_CYL, rescueWhite, [0, archH + 0.20, archZ + 0.26], [0.42, 0.26, 0.42]);
+    addMesh(root, UNIT_CYL, mats.chrome, [0, archH + 0.62, archZ + 0.30], [0.04, 0.72, 0.04]);
+    addMesh(root, UNIT_SPH, brightLedMat, [0, archH + 1.02, archZ + 0.30], [0.11, 0.11, 0.11], [0, 0, 0], false);
+    addGlowHalo(root, 0xf4faff, [0, archH + 1.02, archZ + 0.30], 0.78, 0.62);
+    // Port/Starboard cabin-roof navigation lights
+    addMesh(root, UNIT_SPH, mats.glowRed, [-cw * 0.52, deckBaseY + 1.82, cz - 0.2], [0.09, 0.09, 0.09], [0, 0, 0], false);
+    addGlowHalo(root, 0xff2c24, [-cw * 0.52, deckBaseY + 1.82, cz - 0.2], 0.75, 0.72);
+    addMesh(root, UNIT_SPH, mats.glowGreen, [ cw * 0.52, deckBaseY + 1.82, cz - 0.2], [0.09, 0.09, 0.09], [0, 0, 0], false);
+    addGlowHalo(root, 0x22ff6a, [ cw * 0.52, deckBaseY + 1.82, cz - 0.2], 0.75, 0.72);
+
+    // Open Aft Rescue Cockpit: Twin Orange Side Lockers + ICONIC TWIN ORANGE LIFEBUOYS FACING AFT!
+    const aftLockZ = cz + cd * 0.50 + 0.95;
+    for (const s of [-1, 1]) {
+      addMesh(root, UNIT_BOX, rescueOrange, [s * (B * 0.32), deckBaseY + 0.48, aftLockZ], [0.76, 0.76, 1.55]);
+      addMesh(root, UNIT_BOX, rescueWhite, [s * (B * 0.32), deckBaseY + 0.88, aftLockZ], [0.80, 0.08, 1.60]);
+      // Iconic Bright-Orange Rescue Lifebuoy Ring with 4 White Reflective Bands facing aft!
+      const lbGroup = new THREE.Group();
+      lbGroup.position.set(s * (B * 0.28), deckBaseY + 1.15, aftLockZ + 0.55);
+      const lbRing = new THREE.Mesh(new THREE.TorusGeometry(0.40, 0.115, 10, 20), rescueOrange);
+      lbGroup.add(lbRing);
+      for (let b = 0; b < 4; b++) {
+        const ang = (b / 4) * Math.PI * 2 + Math.PI * 0.25;
+        addMesh(lbGroup, UNIT_BOX, rescueWhite, [Math.cos(ang) * 0.40, Math.sin(ang) * 0.40, 0], [0.16, 0.24, 0.25], [0, 0, ang], false);
+      }
+      root.add(lbGroup);
+      // Stainless stern crash bar rail
+      addWireSegment(root, mats.chrome, [s * (B * 0.38), deckBaseY + 0.92, aftLockZ - 0.6], [s * (B * 0.38), deckBaseY + 0.92, L * 0.47], 0.032);
+    }
+
+    // TWIN MASSIVE HEAVY OUTBOARD MOTORS ON STERN TRANSOM BRACKET (Signature visual of both screenshots!)
+    addMesh(root, UNIT_BOX, mats.darkMetal, [0, deckBaseY - 0.08, L * 0.51], [B * 0.62, 0.36, 0.55]);
+    for (const mx of [-0.68, 0.68]) {
+      const ob = new THREE.Group();
+      ob.position.set(mx, deckBaseY + 0.38, L * 0.54);
+      // Sculpted aerodynamic dark-metallic V8 outboard cowling head + white/orange horsepower accent stripe!
+      addMesh(ob, createRoundedDeckGeo(0.72, 1.05, 1.16, 0.28, 0.1), cowlMat, [0, 0.32, 0.10]);
+      addMesh(ob, createRoundedDeckGeo(0.74, 0.12, 1.10, 0.26, 0.1), rescueWhite, [0, 0.42, 0.12]);
+      addMesh(ob, createRoundedDeckGeo(0.74, 0.08, 0.92, 0.24, 0.1), rescueOrange, [0, 0.54, 0.14]);
+      // Tapered mid-section leg + anti-ventilation plate + submerged lower gearcase skeg!
+      addMesh(ob, UNIT_BOX, cowlMat, [0, -0.58, 0.02], [0.34, 1.05, 0.58]);
+      addMesh(ob, UNIT_BOX, mats.darkMetal, [0, -1.06, 0.05], [0.56, 0.08, 0.72]);
+      addMesh(ob, UNIT_CYL, mats.chrome, [0, -1.28, 0.18], [0.18, 0.52, 0.18], [Math.PI * 0.5, 0, 0]);
+      root.add(ob);
+    }
+
+    // Subtle warm cockpit floodlight illuminating the orange lockers & outboards cleanly!
+    addDeckWorkLight(0, deckBaseY + 1.65, cz + cd * 0.65, 2.8, 10);
   }
 
   // ==========================================================================
@@ -1990,6 +2111,8 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     funnelTips.push({ x:  B * 0.22, y: deckBaseY + 5.0, z: -L * 0.10 });
   } else if (id === 'roro') {
     funnelTips.push({ x: 0, y: deckBaseY + 4.4, z: L * 0.34 });
+  } else if (id === 'snsm_rescue') {
+    // Twin V8 outboards exhaust underwater (no overhead diesel funnel smoke)
   } else {
     funnelTips.push({ x: 0, y: deckBaseY + Math.max(5.4, L * 0.22), z: L * 0.37 });
   }
@@ -2020,6 +2143,7 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
   flagMesh.position.set(0, poleH * 0.78, 0.25 + poleH * 0.20);
   flagMesh.rotation.y = -Math.PI * 0.5; // trails astern (+Z) in the breeze!
   flagGroup.add(flagMesh);
+  if (id === 'snsm_rescue') flagGroup.visible = false;
   root.add(flagGroup);
 
   // 5b) RIPAM (COLREGs) Regulatory Navigation Lights (Rules 23, 24 & 30!)
@@ -2027,9 +2151,11 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
   const isMooredAI = !!opts.isMoored;
   const glowYellow = new THREE.MeshBasicMaterial({ color: 0xffd224 });
   if (!isMooredAI) {
-    // Rule 21/23: White Stern Light (135° astern) on EVERY underway vessel!
-    addMesh(root, UNIT_SPH, mats.glowWhite, [0, flagSternY + 0.35, L * 0.495], [0.11, 0.11, 0.11], [0, 0, 0], false);
-    addGlowHalo(root, 0xfff8dc, [0, flagSternY + 0.35, L * 0.495], 1.35, 0.85);
+    // Rule 21/23: White Stern Light (135° astern) on EVERY underway vessel (SNSM has masthead + aft floodlights!)
+    if (id !== 'snsm_rescue') {
+      addMesh(root, UNIT_SPH, mats.glowWhite, [0, flagSternY + 0.35, L * 0.495], [0.11, 0.11, 0.11], [0, 0, 0], false);
+      addGlowHalo(root, 0xfff8dc, [0, flagSternY + 0.35, L * 0.495], 1.35, 0.85);
+    }
 
     if (id === 'tug' || isTowing) {
       // Rule 24a: Towing vessel (<200m tow) -> 2 Vertical White Masthead Lights + Yellow Towing Light above White Stern Light!
@@ -2056,6 +2182,14 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
     addMesh(root, UNIT_SPH, mats.glowWhite, [0, flagSternY + 0.8, L * 0.47], [0.13, 0.13, 0.13], [0, 0, 0], false);
     addGlowHalo(root, 0xfff8dc, [0, flagSternY + 0.8, L * 0.47], 1.65, 0.85);
   }
+
+  // Cache rescue strobe sprites if any (SNSM emergency blue roof beacon!)
+  const rescueStrobes = [];
+  root.traverse((obj) => {
+    if (obj.isSprite && obj.userData && obj.userData.isRescueStrobe) {
+      rescueStrobes.push(obj);
+    }
+  });
 
   // Expose live update hooks on root.userData!
   root.userData = {
@@ -2085,31 +2219,42 @@ export function createShip3D(shipClass, liveryHex = '#1c3352', shipName = 'CAP N
       flagMat.needsUpdate = true;
     },
     updateFlag(time, windKnots = 10) {
-      const pos = flagGeo.attributes.position.array;
-      const spd = 4.5 + Math.min(18, windKnots) * 0.35;
-      const amp = 0.08 + Math.min(20, windKnots) * 0.008;
-      for (let i = 0; i < pos.length; i += 3) {
-        const bx = flagBasePos[i];
-        const frac = bx / fW;
-        pos[i + 2] = Math.sin(time * spd - frac * 4.8) * amp * frac * fW;
+      if (flagGroup.visible) {
+        const pos = flagGeo.attributes.position.array;
+        const spd = 4.5 + Math.min(18, windKnots) * 0.35;
+        const amp = 0.08 + Math.min(20, windKnots) * 0.008;
+        for (let i = 0; i < pos.length; i += 3) {
+          const bx = flagBasePos[i];
+          const frac = bx / fW;
+          pos[i + 2] = Math.sin(time * spd - frac * 4.8) * amp * frac * fW;
+        }
+        flagGeo.attributes.position.needsUpdate = true;
       }
-      flagGeo.attributes.position.needsUpdate = true;
+      if (rescueStrobes.length) {
+        // Double-pulse maritime emergency blue strobe!
+        const cyc = (time * 2.2) % 1.0;
+        const pulse = (cyc < 0.14 || (cyc > 0.22 && cyc < 0.36)) ? 1.0 : 0.22;
+        for (const st of rescueStrobes) {
+          st.material.opacity = (st.userData.baseOpacity || 0.92) * pulse;
+        }
+      }
     },
     updateLighting(mode) {
-      // Daylight = pure dark mirror-reflective glass & zero floating orbs; Dusk/Night = warm cabin & RIPAM glow!
-      const lightMult = mode === 2 ? 0.56 : mode === 0 ? 0.28 : 0.0;
-      const emMult = mode === 2 ? 0.92 : mode === 0 ? 0.42 : 0.0;
+      // Daylight (1) = pure dark mirror-reflective glass & zero floating orbs;
+      // Dusk (0) / Night (2) / Storm (3) = warm cabin, deck floodlights & RIPAM/SNSM glow!
+      const lightMult = mode === 3 ? 0.58 : mode === 2 ? 0.56 : mode === 0 ? 0.28 : 0.0;
+      const emMult = mode === 3 ? 0.34 : mode === 2 ? 0.92 : mode === 0 ? 0.42 : 0.0;
       mats.cabinWall.emissiveIntensity = 0.72 * emMult;
       mats.cabinFerry.emissiveIntensity = 0.78 * emMult;
       mats.bridgeGlass.emissiveIntensity = 0.68 * emMult;
-      searchBeamMat.uniforms.uIntensity.value = mode === 2 ? 0.28 : (mode === 0 ? 0.09 : 0.0);
+      searchBeamMat.uniforms.uIntensity.value = mode === 3 ? 0.14 : mode === 2 ? 0.28 : (mode === 0 ? 0.09 : 0.0);
       searchBeam.visible = mode !== 1;
       for (const pl of deckPointLights) {
         pl.intensity = (pl.userData.baseIntensity || 6.0) * lightMult;
       }
       root.traverse((obj) => {
         if (obj.isSprite && obj.userData.isLightHalo) {
-          obj.material.opacity = obj.userData.baseOpacity * (mode === 1 ? 0.0 : mode === 2 ? 0.90 : 0.48);
+          obj.material.opacity = obj.userData.baseOpacity * (mode === 1 ? 0.0 : mode === 3 ? 0.72 : mode === 2 ? 0.90 : 0.48);
         }
       });
     },

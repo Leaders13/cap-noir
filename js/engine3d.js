@@ -11,9 +11,9 @@ import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
 import { ShaderPass } from '../vendor/three/ShaderPass.js';
 import { RGBELoader } from '../vendor/three/RGBELoader.js';
-import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=33';
-import { createShip3D } from './shipbuilder3d.js?v=33';
-import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=33';
+import { createSkyEnvMap, getGlowSpriteTexture } from './textures3d.js?v=34';
+import { createShip3D } from './shipbuilder3d.js?v=34';
+import { createHarbor3D, createLighthouse3D, createBuoy3D, createDockingGuide3D, getPortLayoutConfig } from './harborbuilder3d.js?v=34';
 import {
   parseGLBArrayBuffer,
   loadBundledGLBScene,
@@ -24,7 +24,7 @@ import {
   loadCustomGLB,
   deleteCustomGLB,
   getBundledGLBEntry,
-} from './glbloader.js?v=33';
+} from './glbloader.js?v=34';
 
 // Synchronized Gerstner Wave Parameters (CPU Buoyancy == GPU Ocean Vertex Shader!)
 const GERSTNER = [
@@ -41,8 +41,14 @@ function harborCalmFactor(x, z, hx, hz) {
   return 0.10 + 0.90 * (t * t * (3 - 2 * t));
 }
 
-function sampleOcean(x, z, time, waveScale, hx, hz) {
-  const calm = harborCalmFactor(x, z, hx, hz);
+function sampleOcean(x, z, time, waveScale, hx, hz, stormFactor = 0) {
+  let calm = harborCalmFactor(x, z, hx, hz);
+  if (stormFactor > 0.01) {
+    // Open storm sea has full monster swells; narrow pass keeps intense chop; shelter harbor calms down!
+    const tPass = Math.max(0, Math.min(1, (z - (hz - 10)) / 360));
+    const stormCalm = 0.22 + 0.78 * (tPass * tPass * (3 - 2 * tPass));
+    calm = calm * (1 - stormFactor) + stormCalm * stormFactor;
+  }
   const sc = waveScale * calm;
   let y = 0, nx = 0, nz = 0;
   for (let i = 0; i < GERSTNER.length; i++) {
@@ -55,6 +61,25 @@ function sampleOcean(x, z, time, waveScale, hx, hz) {
     const cosf = Math.cos(f);
     nx -= dx * (steep * sc * cosf);
     nz -= dz * (steep * sc * cosf);
+  }
+  if (stormFactor > 0.01) {
+    const sMask = stormFactor * calm;
+    // Giant rolling 52m hurricane wall + steep 29m cross-swell (6-8.5m peak-to-trough!)
+    const sw1K = (2 * Math.PI) / 52.0;
+    const sw1C = Math.sqrt(9.81 / sw1K) * 0.96;
+    const sw1F = sw1K * (0.14 * x + 0.99 * z - sw1C * time);
+    const sw1St = 0.44 * sMask;
+    y += (sw1St / sw1K) * Math.sin(sw1F);
+    const c1 = Math.cos(sw1F) * sw1St;
+    nx -= 0.14 * c1; nz -= 0.99 * c1;
+
+    const sw2K = (2 * Math.PI) / 29.0;
+    const sw2C = Math.sqrt(9.81 / sw2K) * 0.92;
+    const sw2F = sw2K * (-0.55 * x + 0.835 * z - sw2C * time);
+    const sw2St = 0.28 * sMask;
+    y += (sw2St / sw2K) * Math.sin(sw2F);
+    const c2 = Math.cos(sw2F) * sw2St;
+    nx -= -0.55 * c2; nz -= 0.835 * c2;
   }
   const inv = 1.0 / Math.hypot(nx, 1.0, nz);
   return { y, nx: nx * inv, ny: inv, nz: nz * inv, calm };
@@ -136,6 +161,27 @@ const MOODS = [
     exposure: 1.14,
     gradeTint: new THREE.Vector3(0.96, 1.01, 1.05),
   },
+  {
+    // 3: ⛈️ OURAGAN — Extreme Atlantic Storm Rescue (Photorealistic Bottle-Emerald Swells, Slate Clouds & Sea Mist!)
+    sunDir: new THREE.Vector3(-0.28, 0.36, -0.89).normalize(),
+    sunColor: new THREE.Color(0x9fb8c4),
+    sunIntensity: 1.48,
+    hemiSky: new THREE.Color(0x56717e),
+    hemiGround: new THREE.Color(0x0d2126),
+    hemiIntensity: 1.12,
+    fogColor: new THREE.Color(0x364b54),
+    fogDensity: 0.00235,
+    skyTop: new THREE.Color(0x0d1a22),
+    skyMid: new THREE.Color(0x283c46),
+    skyHoriz: new THREE.Color(0x506770),
+    waterDeep: new THREE.Color(0x051a20),
+    waterShallow: new THREE.Color(0x0e4f4c),
+    bloomStrength: 0.14,
+    bloomRadius: 0.36,
+    bloomThreshold: 0.98,
+    exposure: 0.98,
+    gradeTint: new THREE.Vector3(0.97, 1.01, 1.02),
+  },
 ];
 
 // ============================================================================
@@ -189,6 +235,13 @@ class MaritimeEngine3D {
 
     this.active = false;
     this.showroomMode = false;
+    this.stormMode = false;
+    this.stormDone = false;
+    this.stormMaxKnots = 0;
+    this.stormGoalZ = -155;
+    this.stormCliffs = [];
+    this.stormWaterspout = null;
+    this.stormBolt = null;
     this.stage = 6;
     this.lightingMode = 1; // 1 = ☀️ JOUR default (varied automatically per port arrival!)
     this._appliedLightingMode = -1;
@@ -405,6 +458,7 @@ class MaritimeEngine3D {
         uHorizCol: { value: MOODS[0].skyHoriz.clone() },
         uSunCol: { value: MOODS[0].sunColor.clone() },
         uNightFactor: { value: 0.0 },
+        uStormFactor: { value: 0.0 },
         uLightning: { value: 0.0 },
       },
       vertexShader: `
@@ -422,6 +476,7 @@ class MaritimeEngine3D {
         uniform vec3 uHorizCol;
         uniform vec3 uSunCol;
         uniform float uNightFactor;
+        uniform float uStormFactor;
         uniform float uLightning;
         varying vec3 vDir;
 
@@ -446,15 +501,16 @@ class MaritimeEngine3D {
           vec3 col = mix(uHorizCol, uMidCol, pow(h, 0.36));
           col = mix(col, uTopCol, pow(h, 0.96));
 
-          // Sun / Moon Disk & Atmospheric Mie Forward-Scattering Halo
+          // Sun / Moon Disk & Atmospheric Mie Forward-Scattering Halo (dimmed under hurricane overcast!)
           vec3 sunN = normalize(uSunDir);
           float sDot = max(dot(d, sunN), 0.0);
-          float mieHalo = pow(sDot, 5.0) * (0.42 - 0.28 * uNightFactor) * (1.0 - h * 0.45);
-          float sunGlow = pow(sDot, 56.0) * (0.95 - 0.48 * uNightFactor);
-          float sunDisk = smoothstep(0.9985, 0.9994, sDot) * (2.6 - 1.3 * uNightFactor);
+          float clearSky = 1.0 - uStormFactor * 0.92;
+          float mieHalo = pow(sDot, 5.0) * (0.42 - 0.28 * uNightFactor) * (1.0 - h * 0.45) * (1.0 - uStormFactor * 0.55);
+          float sunGlow = pow(sDot, 56.0) * (0.95 - 0.48 * uNightFactor) * clearSky;
+          float sunDisk = smoothstep(0.9985, 0.9994, sDot) * (2.6 - 1.3 * uNightFactor) * clearSky;
           col += uSunCol * (mieHalo + sunGlow + sunDisk);
 
-          // Dual-Layer Photorealistic Clouds: High Wispy Cirrus + Volumetric Self-Shadowed Cumulus!
+          // Dual-Layer Photorealistic Clouds: High Wispy Cirrus + Volumetric Self-Shadowed Cumulus/Storm Shelf!
           if (d.y > 0.012) {
             float invH = 1.0 / (d.y + 0.19);
             // 1) High wispy cirrus veil
@@ -464,33 +520,43 @@ class MaritimeEngine3D {
             cirCol = mix(cirCol, vec3(0.08, 0.13, 0.20), uNightFactor * 0.88);
             col = mix(col, cirCol, cir * 0.26 * smoothstep(0.015, 0.22, d.y));
 
-            // 2) Lower volumetric marine cumulus banks with directional solar self-shadowing!
-            vec2 cUv = d.xz * invH * 1.05 + vec2(uTime * 0.0085, uTime * 0.0042);
-            float dens = fbm(cUv * 1.35);
+            // 2) Lower volumetric marine cumulus / brooding hurricane anvil deck!
+            float stormSpeed = 1.0 + uStormFactor * 2.8;
+            vec2 cUv = d.xz * invH * (1.05 + uStormFactor * 0.25) + vec2(uTime * 0.0085 * stormSpeed, uTime * 0.0042 * stormSpeed);
+            float dens = fbm(cUv * 1.35 + vec2(fbm(cUv * 0.85) * 0.55 * uStormFactor, 0.0));
             float densTowardSun = fbm(cUv * 1.35 + normalize(sunN.xz + vec2(0.001)) * 0.14);
-            float cMask = smoothstep(0.46, 0.78, dens) * smoothstep(0.015, 0.18, d.y);
+            float cLo = mix(0.46, 0.22, uStormFactor);
+            float cHi = mix(0.78, 0.64, uStormFactor);
+            float cMask = smoothstep(cLo, cHi, dens) * smoothstep(0.012, 0.16, d.y);
             float sunLit = clamp((dens - densTowardSun) * 2.8 + 0.58, 0.0, 1.0);
-            float silverLining = pow(sDot, 6.0) * (1.0 - cMask * 0.55) * 0.55;
+            float silverLining = pow(sDot, 6.0) * (1.0 - cMask * 0.55) * 0.55 * (1.0 - uStormFactor * 0.45);
             vec3 cloudDark = mix(uMidCol * 0.62, uHorizCol * 0.68, 0.35);
             vec3 cloudBright = mix(vec3(0.98, 0.99, 1.0), uSunCol * 1.18, 0.55);
             vec3 cloudCol = mix(cloudDark, cloudBright, sunLit) + uSunCol * silverLining;
             cloudCol = mix(cloudCol, vec3(0.07, 0.12, 0.19), uNightFactor * 0.88);
-            col = mix(col, cloudCol, cMask * 0.76);
+            // Brooding slate-charcoal storm clouds with bright silver-cyan rifts & thunderhead underside!
+            vec3 stormDark = vec3(0.08, 0.13, 0.17);
+            vec3 stormMid = vec3(0.24, 0.34, 0.39);
+            vec3 stormRim = vec3(0.50, 0.62, 0.67);
+            vec3 stormCloud = mix(stormDark, mix(stormMid, stormRim, sunLit), smoothstep(0.22, 0.85, sunLit));
+            cloudCol = mix(cloudCol, stormCloud, uStormFactor);
+            col = mix(col, cloudCol, cMask * mix(0.76, 0.94, uStormFactor));
           }
 
           // Soft Marine Horizon Atmospheric Mist Belt (seamless sea-to-sky transition!)
-          float mistBelt = pow(1.0 - h, 9.0);
-          col = mix(col, uHorizCol * (1.0 - uNightFactor * 0.25), mistBelt * 0.52);
+          float mistBelt = pow(1.0 - h, mix(9.0, 4.2, uStormFactor));
+          col = mix(col, uHorizCol * (1.0 - uNightFactor * 0.25), mistBelt * mix(0.52, 0.84, uStormFactor));
 
-          // Crisp stars on clear upper night sky
-          if (uNightFactor > 0.5 && d.y > 0.15) {
+          // Crisp stars on clear upper night sky (hidden in storm!)
+          if (uNightFactor > 0.5 && uStormFactor < 0.2 && d.y > 0.15) {
             vec2 sUv = floor(d.xz / (d.y + 0.05) * 165.0);
             float st = step(0.9962, hash(sUv)) * smoothstep(0.15, 0.55, d.y);
             col += vec3(0.78, 0.90, 1.0) * st * 0.68;
           }
 
-          // Storm lightning flash in night mode
-          col += vec3(0.45, 0.58, 0.76) * uLightning * uNightFactor * (0.3 + 0.7 * h);
+          // Dramatic Storm / Night Lightning Flash illuminating clouds from within!
+          float flashMask = max(uNightFactor, uStormFactor);
+          col += vec3(0.32, 0.42, 0.54) * uLightning * flashMask * (0.28 + 0.58 * h);
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -524,10 +590,17 @@ class MaritimeEngine3D {
       lightCol.push(new THREE.Vector3(0, 0, 0));
     }
 
+    // Prepare 12 Storm Sea-Stack Cliff Surf Collars (world x, z, radius, active)
+    const cliffPos = [];
+    for (let i = 0; i < 12; i++) {
+      cliffPos.push(new THREE.Vector4(0, 0, 10, 0));
+    }
+
     this.oceanMat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
         uWaveScale: { value: 0.45 },
+        uStormFactor: { value: 0.0 },
         uHarborPos: { value: new THREE.Vector2(0, -165) },
         uSunDir: { value: MOODS[0].sunDir.clone() },
         uSunCol: { value: MOODS[0].sunColor.clone() },
@@ -546,10 +619,12 @@ class MaritimeEngine3D {
         uWindStrength: { value: 0.35 },
         uLightPos: { value: lightPos },
         uLightCol: { value: lightCol },
+        uCliffPos: { value: cliffPos },
       },
       vertexShader: `
         uniform float uTime;
         uniform float uWaveScale;
+        uniform float uStormFactor;
         uniform vec2 uHarborPos;
         varying vec3 vWorldPos;
         varying vec3 vWaveNormal;
@@ -565,6 +640,11 @@ class MaritimeEngine3D {
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
           float calm = calcCalm(wp.xz);
+          if (uStormFactor > 0.01) {
+            float tPass = clamp((wp.z - (uHarborPos.y - 10.0)) / 360.0, 0.0, 1.0);
+            float stormCalm = 0.22 + 0.78 * (tPass * tPass * (3.0 - 2.0 * tPass));
+            calm = mix(calm, stormCalm, uStormFactor);
+          }
           float sc = uWaveScale * calm;
           vCalm = calm;
 
@@ -582,6 +662,7 @@ class MaritimeEngine3D {
 
           float y = 0.0;
           float nx = 0.0, nz = 0.0;
+          vec2 horizShift = vec2(0.0);
           for (int i = 0; i < 5; i++) {
             float k = 6.2831853 / wls[i];
             float c = sqrt(9.81 / k) * 0.86;
@@ -592,15 +673,45 @@ class MaritimeEngine3D {
             nx -= dirs[i].x * cf;
             nz -= dirs[i].y * cf;
           }
+
+          // Towering Hurricane Swells (6-8.5m peak-to-trough rolling wave walls w/ trochoidal sharpening!)
+          if (uStormFactor > 0.01) {
+            float sMask = uStormFactor * calm;
+            vec2 d1 = vec2(0.14, 0.99);
+            float k1 = 6.2831853 / 52.0;
+            float c1 = sqrt(9.81 / k1) * 0.96;
+            float f1 = k1 * (dot(d1, wp.xz) - c1 * uTime);
+            float st1 = 0.44 * sMask;
+            float a1 = st1 / k1;
+            y += a1 * sin(f1);
+            horizShift += d1 * (a1 * 0.42 * cos(f1));
+            nx -= d1.x * cos(f1) * st1;
+            nz -= d1.y * cos(f1) * st1;
+
+            vec2 d2 = vec2(-0.55, 0.835);
+            float k2 = 6.2831853 / 29.0;
+            float c2 = sqrt(9.81 / k2) * 0.92;
+            float f2 = k2 * (dot(d2, wp.xz) - c2 * uTime);
+            float st2 = 0.28 * sMask;
+            float a2 = st2 / k2;
+            y += a2 * sin(f2);
+            horizShift += d2 * (a2 * 0.36 * cos(f2));
+            nx -= d2.x * cos(f2) * st2;
+            nz -= d2.y * cos(f2) * st2;
+          }
+
+          wp.xz += horizShift;
           wp.y = y;
           vWorldPos = wp.xyz;
           vWaveNormal = normalize(vec3(nx, 1.0, nz));
-          vCrest = clamp(y * 1.45, 0.0, 1.0);
+          float crestScale = mix(1.45, 0.26, uStormFactor);
+          vCrest = clamp((y + uStormFactor * 0.25) * crestScale, 0.0, 1.0);
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
       fragmentShader: `
         uniform float uTime;
+        uniform float uStormFactor;
         uniform vec3 uSunDir;
         uniform vec3 uSunCol;
         uniform vec3 uSkyHoriz;
@@ -618,6 +729,7 @@ class MaritimeEngine3D {
         uniform float uWindStrength;
         uniform vec4 uLightPos[10];
         uniform vec3 uLightCol[10];
+        uniform vec4 uCliffPos[12];
 
         varying vec3 vWorldPos;
         varying vec3 vWaveNormal;
@@ -650,7 +762,7 @@ class MaritimeEngine3D {
           float h0 = microHeight(p, detailFade);
           float hx = microHeight(p + vec2(e, 0.0), detailFade);
           float hz = microHeight(p + vec2(0.0, e), detailFade);
-          float strength = (0.28 + gustBoost * 0.14) * distFade;
+          float strength = (0.28 + gustBoost * 0.14 + uStormFactor * 0.18) * distFade;
           return normalize(vec3((h0 - hx) * strength / e, 1.0, (h0 - hz) * strength / e));
         }
 
@@ -680,15 +792,17 @@ class MaritimeEngine3D {
           float rCloud = smoothstep(0.35, 0.85, waveNoise(R.xz / (rY + 0.25) * 1.6 + vec2(uTime * 0.015, 0.0)));
           skyRefl = mix(skyRefl, mix(uSkyHoriz, uSunCol, 0.35), rCloud * 0.24 * (1.0 - rY * 0.5));
 
-          // Deep Pelagic Ocean Color + Rich Subsurface Emerald/Turquoise Crest Scattering!
+          // Deep Pelagic Ocean Color + Photographic Translucent Bottle-Emerald Crest Scattering!
           vec3 L = normalize(uSunDir);
           float sss = pow(max(dot(V, -L + N * 0.72), 0.0), 3.2) * (0.34 + 0.82 * vCrest);
+          float stormCrestGlow = uStormFactor * smoothstep(0.35, 0.95, vCrest) * (0.45 + 0.40 * (1.0 - NdotV));
           float sunFacing = clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0);
-          vec3 waterBody = mix(uWaterDeep, uWaterShallow, clamp(vCrest * 0.52 + sunFacing * 0.24, 0.0, 1.0));
-          waterBody += vec3(0.06, 0.48, 0.56) * sss * (0.65 + 0.35 * max(L.y, 0.1));
+          vec3 waterBody = mix(uWaterDeep, uWaterShallow, clamp(vCrest * (0.52 + uStormFactor * 0.28) + sunFacing * 0.24, 0.0, 1.0));
+          waterBody += vec3(0.06, 0.48, 0.56) * sss * (0.65 + 0.35 * max(L.y, 0.1)) * (1.0 - uStormFactor * 0.58);
+          waterBody += vec3(0.04, 0.24, 0.22) * stormCrestGlow * 0.65;
           waterBody *= (1.0 - gustPatch * 0.16);
 
-          vec3 col = mix(waterBody, skyRefl, clamp(fresnel * (0.94 - gustPatch * 0.12), 0.06, 0.94));
+          vec3 col = mix(waterBody, skyRefl, clamp(fresnel * (0.94 - gustPatch * 0.12 - uStormFactor * 0.24), 0.06, 0.94));
 
           // Vessel Local Coordinates (used for Waterline Reflection, Contact AO, Wake & Thruster Wash!)
           vec2 rel = vWorldPos.xz - uBoatPos.xz;
@@ -702,7 +816,6 @@ class MaritimeEngine3D {
           // REAL-TIME SHIP WATERLINE CONTACT AO & ELONGATED HULL WATER REFLECTION!
           float hullFoot = length(vec2(side / max(halfB * 1.42, 1.2), along / max(halfL * 1.06, 1.2)));
           float hullAO = smoothstep(0.84, 1.38, hullFoot);
-          // Cast directional reflection/shadow silhouette along water surface away from sun & toward viewer!
           vec2 reflShift = -normalize(L.xz + vec2(0.001)) * (halfB * 0.75) + normalize(V.xz + vec2(0.001)) * (halfB * 0.42);
           vec2 relR = rel - reflShift;
           float rAlong = dot(relR, fwd);
@@ -715,9 +828,9 @@ class MaritimeEngine3D {
           // Crisp Dual-Lobe GGX Diamond Sun / Moon Shimmering Glitter Path!
           vec3 H = normalize(L + V);
           float NdotH = max(dot(N, H), 0.0);
-          float specDiamond = pow(NdotH, 680.0) * 3.10;
-          float specLiquid  = pow(NdotH, 92.0) * 0.40;
-          float specWide    = pow(NdotH, 18.0) * 0.08;
+          float specDiamond = pow(NdotH, 680.0) * 3.10 * (1.0 - uStormFactor * 0.75);
+          float specLiquid  = pow(NdotH, 92.0) * 0.40 * (1.0 - uStormFactor * 0.45);
+          float specWide    = pow(NdotH, 18.0) * (0.08 + uStormFactor * 0.08);
           col += uSunCol * min(specDiamond + specLiquid + specWide, 2.25) * mix(0.28, 1.0, hullAO);
 
           // DYNAMIC MULTI-LIGHT SHIMMERING STREAKS ON WAVES (Buoys, Lighthouse, Ship Deck Floodlights!)
@@ -750,11 +863,11 @@ class MaritimeEngine3D {
           // 1b) Dynamic White Bow-Wave Moustache Foam peeling off the stem at speed!
           if (uBoatSpeed > 0.35 && along < halfL * 1.15 && along > -halfL * 0.45) {
             float bowBack = max(0.0, halfL * 1.06 - along);
-            float bowArm = halfB * 0.14 + bowBack * 0.38;
-            float bowBand = smoothstep(halfB * 0.32 + bowBack * 0.09, 0.0, abs(abs(side) - bowArm));
-            float bowFade = smoothstep(halfL * 1.48, 0.0, bowBack) * smoothstep(-0.2, 0.55, bowBack);
+            float bowArm = halfB * 0.14 + bowBack * (0.38 + uStormFactor * 0.14);
+            float bowBand = smoothstep(halfB * 0.34 + bowBack * 0.11, 0.0, abs(abs(side) - bowArm));
+            float bowFade = smoothstep(halfL * 1.55, 0.0, bowBack) * smoothstep(-0.2, 0.55, bowBack);
             float bowNoise = smoothstep(-0.15, 0.95, waveNoise(vec2(side * 1.6, bowBack * 1.2 - uTime * 4.8)) * 0.65 + foamCellB * 0.40);
-            foam += bowBand * bowFade * clamp(uBoatSpeed * 0.36, 0.0, 1.0) * (0.32 + 0.68 * bowNoise) * 0.92;
+            foam += bowBand * bowFade * clamp(uBoatSpeed * 0.36, 0.0, 1.0) * (0.35 + 0.65 * bowNoise) * (0.92 + uStormFactor * 0.24);
           }
 
           // 1c) Sideways Churning White-Turquoise Bow & Stern Thruster Wash Boil Jets!
@@ -779,26 +892,44 @@ class MaritimeEngine3D {
             }
           }
 
-          // 2) Churning White-Turquoise Propeller Wash & Kelvin V-Wake trailing astern!
+          // 2) Churning White-Turquoise Propeller Wash & High-Speed Rooster-Tail Kelvin V-Wake!
           if (along < -halfL * 0.65 && uBoatSpeed > 0.25) {
             float aftDist = -(along + halfL * 0.65);
-            float wakeLen = clamp(uBoatSpeed * 10.5 + halfL * 1.3, 9.0, 92.0);
+            float wakeLen = clamp(uBoatSpeed * 11.5 + halfL * 1.5, 9.0, 140.0);
             float fadeAft = smoothstep(wakeLen, 0.0, aftDist);
-            float propW = halfB * 0.50 + aftDist * 0.11;
-            float propRibbon = smoothstep(propW, propW * 0.10, abs(side)) * fadeAft;
+            float propW = halfB * (0.52 + uStormFactor * 0.28) + aftDist * 0.13;
+            float propRibbon = smoothstep(propW, propW * 0.08, abs(side)) * fadeAft;
             float vArmX = halfB * 0.85 + aftDist * 0.34;
-            float vArms = smoothstep(halfB * 0.42 + aftDist * 0.08, 0.0, abs(abs(side) - vArmX)) * fadeAft;
-            float fNoise = smoothstep(-0.22, 0.92, waveNoise(vec2(side * 1.0, aftDist * 0.75 - uTime * 4.0)) * 0.65 + foamCellB * 0.42);
-            // Aerated turquoise wake water beneath the white foam crest!
-            col = mix(col, mix(uWaterShallow, vec3(0.32, 0.82, 0.88), 0.55), propRibbon * clamp(uBoatSpeed * 0.24, 0.0, 0.55) * 0.55);
-            foam += (propRibbon * 0.78 + vArms * 0.62) * clamp(uBoatSpeed * 0.34, 0.0, 1.0) * (0.35 + 0.65 * fNoise);
+            float vArms = smoothstep(halfB * 0.45 + aftDist * 0.09, 0.0, abs(abs(side) - vArmX)) * fadeAft;
+            float fNoise = smoothstep(-0.22, 0.92, waveNoise(vec2(side * 1.0, aftDist * 0.75 - uTime * 5.2)) * 0.65 + foamCellB * 0.42);
+            col = mix(col, mix(uWaterShallow, vec3(0.32, 0.82, 0.88), 0.55), propRibbon * clamp(uBoatSpeed * 0.24, 0.0, 0.65) * 0.62);
+            foam += (propRibbon * (0.78 + uStormFactor * 0.25) + vArms * 0.66) * clamp(uBoatSpeed * 0.34, 0.0, 1.0) * (0.38 + 0.62 * fNoise);
           }
 
-          // 3) Delicate Open-Sea Whitecap Foam Lace on Steep Wave Crests
+          // 3) Open-Sea Whitecap Foam Lace + Natural Wind-Torn Storm Foam Ribbons!
           foam += smoothstep(0.62, 0.95, vCrest * vCalm) * 0.38 * lacyFoam;
+          if (uStormFactor > 0.05) {
+            // Crisp lacy breaking whitecaps on the very top of tall swells + wind-streaked foam lanes!
+            float stormCrestFoam = smoothstep(0.56, 0.92, vCrest) * (0.28 + 0.72 * lacyFoam);
+            float windStreaks = smoothstep(0.55, 0.95, waveNoise(vec2(vWorldPos.x * 0.38, vWorldPos.z * 0.11 - uTime * 1.8))) * smoothstep(0.24, 0.72, vCrest);
+            foam += (stormCrestFoam * 0.64 + windStreaks * 0.30) * uStormFactor;
+
+            // Boiling White Surf Collars crashing around every Storm Sea-Stack Cliff!
+            for (int c = 0; c < 12; c++) {
+              if (uCliffPos[c].w > 0.5) {
+                float dC = length(vWorldPos.xz - uCliffPos[c].xy) - uCliffPos[c].z;
+                if (dC < 12.5) {
+                  float ring = smoothstep(12.0, 0.0, max(dC, 0.0));
+                  float surfWave = 0.55 + 0.45 * sin(dC * 1.35 - uTime * 4.4 + foamCellA * 2.2);
+                  foam += ring * surfWave * (0.60 + 0.45 * lacyFoam) * 0.95;
+                }
+              }
+            }
+          }
 
           vec3 foamCol = mix(vec3(0.84, 0.93, 0.98), uSunCol * 0.62 + vec3(0.56), 0.44);
-          col = mix(col, foamCol, clamp(foam, 0.0, 0.92));
+          foamCol = mix(foamCol, vec3(0.68, 0.77, 0.80), uStormFactor * 0.82);
+          col = mix(col, foamCol, clamp(foam, 0.0, 0.88));
 
           // Seamless Exponential Atmospheric Mist + Soft Horizon Sky-Melt (ZERO razor horizon edge!)
           float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 1.65));
@@ -820,32 +951,32 @@ class MaritimeEngine3D {
   // CINEMA RAIN STREAKS (NIGHT STORM) & 3D THRUSTER/BOW SPRAY PARTICLES
   // ==========================================================================
   _initWeatherAndFX() {
-    // 1) Falling Slanted Rain Streaks (Visible in Stormy Night Mode like uncode.ia 5/6-6/6!)
-    const rainCount = 420;
+    // 1) Falling Slanted Rain Streaks (420 in port rain, 900 fierce hurricane streaks in Storm Challenge!)
+    const rainCount = 900;
     const rPos = new Float32Array(rainCount * 6);
     this.rainDrops = [];
     for (let i = 0; i < rainCount; i++) {
       this.rainDrops.push({
-        x: (Math.random() - 0.5) * 60,
+        x: (Math.random() - 0.5) * 64,
         y: Math.random() * 34,
-        z: (Math.random() - 0.5) * 60,
-        speed: 26 + Math.random() * 14,
+        z: (Math.random() - 0.5) * 64,
+        speed: 28 + Math.random() * 18,
       });
     }
     const rainGeo = new THREE.BufferGeometry();
     rainGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
     this.rainMat = new THREE.LineBasicMaterial({
-      color: 0xaad4f0,
+      color: 0xb6dcf2,
       transparent: true,
-      opacity: 0.26,
+      opacity: 0.28,
       depthWrite: false,
     });
     this.rainLines = new THREE.LineSegments(rainGeo, this.rainMat);
     this.rainLines.visible = false;
     this.scene.add(this.rainLines);
 
-    // 2) Spray, Stern Prop-Wash & Thruster Cavitation Wash Particle Pool!
-    const maxP = 280;
+    // 2) Spray, Stern Prop-Wash, Rooster-Tail & Thruster Cavitation Wash Particle Pool!
+    const maxP = 420;
     this.maxParticles = maxP;
     const pPos = new Float32Array(maxP * 3);
     const pCol = new Float32Array(maxP * 3);
@@ -853,11 +984,11 @@ class MaritimeEngine3D {
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
     pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
     this.sprayPoints = new THREE.Points(pGeo, new THREE.PointsMaterial({
-      size: 3.6,
+      size: 3.8,
       map: getGlowSpriteTexture(),
       vertexColors: true,
       transparent: true,
-      opacity: 0.84,
+      opacity: 0.86,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
@@ -909,13 +1040,14 @@ class MaritimeEngine3D {
   }
 
   // ==========================================================================
-  // APPLY LIGHTING MOOD (🌅 SOIR / ☀️ JOUR / 🌙 NUIT)
+  // APPLY LIGHTING MOOD (🌅 SOIR / ☀️ JOUR / 🌙 NUIT / ⛈️ OURAGAN)
   // ==========================================================================
   _applyLightingMode(mode) {
     const m = MOODS[mode] || MOODS[0];
     this._appliedLightingMode = mode;
+    const isStorm = mode === 3;
 
-    this.scene.environment = this.envMaps[mode];
+    this.scene.environment = this.envMaps[mode] || this.envMaps[2];
     this.scene.fog.color.copy(m.fogColor);
     this.scene.fog.density = m.fogDensity;
 
@@ -924,14 +1056,14 @@ class MaritimeEngine3D {
     this.hemiLight.color.copy(m.hemiSky);
     this.hemiLight.groundColor.copy(m.hemiGround);
     this.hemiLight.intensity = m.hemiIntensity;
-    this.rimLight.intensity = this.showroomMode ? 1.35 : (mode === 2 ? 0.55 : 0.75);
+    this.rimLight.intensity = this.showroomMode ? 1.35 : (isStorm ? 0.95 : mode === 2 ? 0.55 : 0.75);
 
     this.renderer.toneMappingExposure = m.exposure;
     this.bloomPass.strength = m.bloomStrength;
     this.bloomPass.radius = m.bloomRadius;
     this.bloomPass.threshold = m.bloomThreshold;
     this.gradingPass.uniforms.uTint.value.copy(m.gradeTint);
-    this.gradingPass.uniforms.uVignette.value = mode === 2 ? 0.44 : 0.26;
+    this.gradingPass.uniforms.uVignette.value = mode === 2 ? 0.44 : isStorm ? 0.34 : 0.26;
 
     // Update Sky uniforms
     this.skyMat.uniforms.uSunDir.value.copy(m.sunDir);
@@ -940,6 +1072,7 @@ class MaritimeEngine3D {
     this.skyMat.uniforms.uHorizCol.value.copy(m.skyHoriz);
     this.skyMat.uniforms.uSunCol.value.copy(m.sunColor);
     this.skyMat.uniforms.uNightFactor.value = mode === 2 ? 1.0 : 0.0;
+    this.skyMat.uniforms.uStormFactor.value = isStorm ? 1.0 : 0.0;
 
     // Update Ocean uniforms
     this.oceanMat.uniforms.uSunDir.value.copy(m.sunDir);
@@ -950,6 +1083,7 @@ class MaritimeEngine3D {
     this.oceanMat.uniforms.uWaterShallow.value.copy(m.waterShallow);
     this.oceanMat.uniforms.uFogColor.value.copy(m.fogColor);
     this.oceanMat.uniforms.uFogDensity.value = m.fogDensity;
+    this.oceanMat.uniforms.uStormFactor.value = isStorm ? 1.0 : 0.0;
 
     // Update dynamic lighting intensities on active ship, harbor & lighthouse
     if (this.currentShipMesh && this.currentShipMesh.userData.updateLighting) {
@@ -1119,6 +1253,7 @@ class MaritimeEngine3D {
   // PUBLIC API: LIVE 3D CINEMATIC TITLE SCREEN SHOWCASE!
   // ==========================================================================
   startTitleShowcase({ shipClass, liveryId, shipName, flagId }) {
+    this._clearStormState();
     this.showroomMode = true;
     this.titleMode = true;
     this.active = true;
@@ -1156,6 +1291,7 @@ class MaritimeEngine3D {
   // PUBLIC API: 360° INTERACTIVE SHIPYARD SHOWROOM!
   // ==========================================================================
   startShowroom({ shipClass, liveryId, shipName, flagId }) {
+    this._clearStormState();
     this.showroomMode = true;
     this.titleMode = false;
     this.active = true;
@@ -1215,6 +1351,7 @@ class MaritimeEngine3D {
   // PUBLIC API: 3D PORT APPROACH & MANUAL BRIDGE DOCKING SESSION!
   // ==========================================================================
   startDockingSession({ ship, shipClass, port, contract }) {
+    this._clearStormState();
     this.showroomMode = false;
     this.titleMode = false;
     this.mission = { ship, shipClass, port, contract };
@@ -1404,7 +1541,339 @@ class MaritimeEngine3D {
     }
   }
 
+  _clearStormState() {
+    this.stormMode = false;
+    this.stormDone = false;
+    this.stormCliffs = [];
+    this.stormWaterspout = null;
+    this.stormBolt = null;
+    if (this.oceanMat && this.oceanMat.uniforms && this.oceanMat.uniforms.uCliffPos) {
+      const arr = this.oceanMat.uniforms.uCliffPos.value;
+      for (let i = 0; i < arr.length; i++) arr[i].set(0, 0, 10, 0);
+    }
+    if (this.camera && Math.abs(this.camera.fov - 48) > 0.2) {
+      this.camera.fov = 48;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  // ==========================================================================
+  // 3D ROTATING HURRICANE WATERSPOUT TORNADO & FORKED 3D LIGHTNING BOLT!
+  // ==========================================================================
+  _createWaterspoutMesh() {
+    const group = new THREE.Group();
+    const segY = 34, segR = 24;
+    const hTotal = 185;
+    const geo = new THREE.CylinderGeometry(1, 1, hTotal, segR, segY, true);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const py = pos.getY(i) + hTotal * 0.5; // 0 .. hTotal
+      const t = py / hTotal;
+      // Trumpet-shaped oceanic waterspout: narrow sea-level vortex flaring gracefully into dark storm anvil!
+      const rad = 6.2 + Math.pow(t, 2.35) * 46.0 + Math.sin(t * Math.PI * 3.0) * 1.4;
+      const bendX = Math.sin(t * Math.PI * 1.35) * 14.5 + Math.sin(t * 5.2) * 1.8;
+      const bendZ = Math.cos(t * Math.PI * 1.1) * 7.5 - 7.5;
+      pos.setXYZ(i, pos.getX(i) * rad + bendX, py, pos.getZ(i) * rad + bendZ);
+    }
+    geo.computeVertexNormals();
+
+    const funnelMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uLightning: { value: 0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalW;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vNormalW = normalize(mat3(modelMatrix) * normal);
+          vViewDir = normalize(cameraPosition - wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uLightning;
+        varying vec2 vUv;
+        varying vec3 vNormalW;
+        varying vec3 vViewDir;
+        void main() {
+          float edge = abs(dot(normalize(vNormalW), normalize(vViewDir)));
+          float softEdge = smoothstep(0.06, 0.72, edge);
+          // Swirling helical condensation bands whipping up the vortex core!
+          float swirl1 = sin(vUv.x * 18.8495 - vUv.y * 22.0 + uTime * 5.2);
+          float swirl2 = cos(vUv.x * 31.4159 - vUv.y * 36.0 + uTime * 7.8);
+          float bands = 0.55 + 0.30 * swirl1 + 0.15 * swirl2;
+          // Dark brooding slate core w/ pale misty spray bottom & silver rim when lightning strikes!
+          vec3 col = mix(vec3(0.11, 0.17, 0.21), vec3(0.36, 0.48, 0.54), clamp(bands * 0.75 + (1.0 - vUv.y) * 0.35, 0.0, 1.0));
+          col += vec3(0.50, 0.68, 0.84) * uLightning * 0.55;
+          float topFade = smoothstep(1.0, 0.76, vUv.y);
+          float botFade = smoothstep(0.0, 0.08, vUv.y);
+          float alpha = softEdge * topFade * botFade * (0.48 + 0.32 * clamp(bands, 0.0, 1.0));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    const funnel = new THREE.Mesh(geo, funnelMat);
+    group.add(funnel);
+
+    // Churning white sea-spray collar vortex boiling at the base of the waterspout!
+    const sprayGeo = new THREE.CylinderGeometry(18, 9.5, 24, 22, 6, true);
+    const sprayMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          float s = 0.5 + 0.5 * sin(vUv.x * 25.13 + vUv.y * 12.0 - uTime * 9.5);
+          float fade = smoothstep(1.0, 0.12, vUv.y) * smoothstep(0.0, 0.18, vUv.y);
+          gl_FragColor = vec4(0.80, 0.91, 0.93, fade * (0.28 + 0.36 * s));
+        }
+      `,
+    });
+    const sprayCollar = new THREE.Mesh(sprayGeo, sprayMat);
+    sprayCollar.position.y = 11;
+    group.add(sprayCollar);
+
+    group.userData = { funnelMat, sprayMat, funnel, sprayCollar };
+    return group;
+  }
+
+  _createLightningBoltMesh() {
+    const geo = new THREE.BufferGeometry();
+    const maxSegs = 40;
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(maxSegs * 6), 3));
+    const mat = new THREE.LineBasicMaterial({
+      color: 0xe6f4ff,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    });
+    const bolt = new THREE.LineSegments(geo, mat);
+    bolt.frustumCulled = false;
+    bolt.visible = false;
+    return bolt;
+  }
+
+  _rebuildLightningBolt(originX, originZ) {
+    if (!this.stormBolt) return;
+    const arr = this.stormBolt.geometry.attributes.position.array;
+    let idx = 0;
+    const pushSeg = (x1, y1, z1, x2, y2, z2) => {
+      if (idx + 6 > arr.length) return;
+      arr[idx++] = x1; arr[idx++] = y1; arr[idx++] = z1;
+      arr[idx++] = x2; arr[idx++] = y2; arr[idx++] = z2;
+    };
+    let cx = originX, cy = 225, cz = originZ;
+    const steps = 16;
+    for (let i = 0; i < steps; i++) {
+      const nx = cx + (Math.random() - 0.5) * 26;
+      const ny = cy - (225 / steps);
+      const nz = cz + (Math.random() - 0.5) * 14;
+      pushSeg(cx, cy, cz, nx, ny, nz);
+      // Secondary jagged fork branches!
+      if (i === 4 || i === 8 || i === 11) {
+        let fx = nx, fy = ny, fz = nz;
+        const side = Math.random() > 0.5 ? 1 : -1;
+        for (let b = 0; b < 4; b++) {
+          const bnx = fx + side * (8 + Math.random() * 14);
+          const bny = fy - (14 + Math.random() * 10);
+          const bnz = fz + (Math.random() - 0.5) * 10;
+          pushSeg(fx, fy, fz, bnx, bny, bnz);
+          fx = bnx; fy = bny; fz = bnz;
+        }
+      }
+      cx = nx; cy = ny; cz = nz;
+    }
+    while (idx < arr.length) arr[idx++] = 0;
+    this.stormBolt.geometry.attributes.position.needsUpdate = true;
+    this.stormBolt.visible = true;
+  }
+
+  // ==========================================================================
+  // PUBLIC API: EXTREME STORM RESCUE CHALLENGE ("⛈️ DÉFI TEMPÊTE · PASSE ROCHEUSE")
+  // ==========================================================================
+  startStormChallenge() {
+    this._clearStormState();
+    const spec = (window.CAP_DATA && window.CAP_DATA.STORM_RESCUE_SPEC) || {
+      id: 'snsm_rescue', name: 'Vedette SNSM Tous Temps', defaultShipName: 'SNSM 084',
+      length: 13.5, beam: 4.5, maxKnots: 48.5, maxRevKnots: 14, twinScrew: true,
+      hasBowThruster: false, hasSternThruster: false, bowThrustPower: 0, sternThrustPower: 0,
+      mass: 1.0, inertia: 0.92, accel: 8.8, rudderTurn: 1.55, windage: 0.65,
+      hornFreq: 310, engineFreq: 118,
+    };
+
+    this.stormMode = true;
+    this.stormDone = false;
+    this.stormMaxKnots = 0;
+    this.stormGoalZ = -155;
+    this.showroomMode = false;
+    this.titleMode = false;
+    this.mission = null;
+    this.shipClass = spec;
+    this.port = {
+      id: 'storm_pass',
+      name: 'Passe Rocheuse · Alerte Tempête',
+      windKnots: 46,
+      windDir: 0.42,
+      waveScale: 1.12,
+      hasRain: true,
+      lightingMode: 3,
+    };
+    this.active = true;
+    this.cameraMode = 'chase';
+    this.orbitYaw = 0.0;
+    this.orbitPitch = 0.20;
+    this.orbitZoom = 1.0;
+    this.particles = [];
+    this.smokeParticles = [];
+    this.tugAssistActive = false;
+    if (this.tugMesh) this.tugMesh.visible = false;
+    this.mooringGroup.visible = false;
+    this.shake = 0.14;
+    this.invuln = 0;
+    this.nextLightning = 1.4;
+    this.sessionStats = { elapsed: 0, thrusterSec: 0, maxImpactCmS: 0 };
+
+    this.harbor = {
+      x: 0, z: -155,
+      berthSide: 'west', berthX: 0, berthZ: -175,
+      berthHalfX: 12, berthHalfZ: 18, colliders: [],
+    };
+    this.lighthouse = { x: -42, z: -162 };
+
+    // Build dramatic Storm Gauntlet World (12 Towering Wet Black Basalt Cliffs + Waterspout + Lighthouse Gate!)
+    this.worldGroup.clear();
+    this.harborMesh = null;
+    this.dockingGuide = null;
+    this.rocks = [];
+    this.buoys = [];
+    this.buoyMeshes = [];
+
+    // 12 Towering Wet Black Basalt Sea-Stack Cliffs (framing the 850m approach & the narrow 266m Rocky Pass!)
+    this.stormCliffs = [
+      // Iconic narrow "Jaws of the Pass" twin towering basalt walls (boat at z=111 = 266 m du port!)
+      { x: -35, z:  142, r: 21, h: 48, rot: 0.4, sx: 1.25, sz: 1.45 },
+      { x:  37, z:  132, r: 22, h: 52, rot: 2.1, sx: 1.28, sz: 1.50 },
+      // Outer cliff sentinels entering the pass
+      { x: -50, z:  228, r: 21, h: 40, rot: 1.2, sx: 1.32, sz: 1.22 },
+      { x:  52, z:  212, r: 22, h: 44, rot: 3.4, sx: 1.30, sz: 1.35 },
+      // Inner rocky fangs narrowing the canyon after the jaws
+      { x: -33, z:   54, r: 19, h: 42, rot: 4.1, sx: 1.18, sz: 1.38 },
+      { x:  35, z:   42, r: 20, h: 45, rot: 0.9, sx: 1.22, sz: 1.42 },
+      // Mid-channel basalt skerry (forces high-speed starboard/port dodge!)
+      { x: -14, z:  -24, r: 10.5, h: 17, rot: 2.7, sx: 1.15, sz: 1.15 },
+      // Harbor entrance headlands
+      { x:  44, z:  -52, r: 22, h: 36, rot: 1.8, sx: 1.30, sz: 1.25 },
+      { x: -48, z:  -76, r: 23, h: 38, rot: 5.0, sx: 1.35, sz: 1.28 },
+      // Open-sea towering dark monoliths framing the start
+      { x: -76, z:  340, r: 24, h: 44, rot: 0.6, sx: 1.38, sz: 1.30 },
+      { x:  82, z:  390, r: 24, h: 48, rot: 2.9, sx: 1.34, sz: 1.36 },
+      // Lighthouse headland promontory
+      { x: -42, z: -162, r: 20, h: 18, rot: 1.4, sx: 1.35, sz: 1.35 },
+    ];
+
+    const cliffUniforms = this.oceanMat.uniforms.uCliffPos.value;
+    for (let i = 0; i < this.stormCliffs.length; i++) {
+      const c = this.stormCliffs[i];
+      if (i < cliffUniforms.length) cliffUniforms[i].set(c.x, c.z, c.r, 1.0);
+      const holder = new THREE.Group();
+      holder.position.set(c.x, -4.5, c.z);
+      this.worldGroup.add(holder);
+      mountHarborPropGLB(holder, './assets/harbor/rock.glb', {
+        targetHeight: c.h,
+        rotY: c.rot,
+        aspectScale: [c.sx, 1.0, c.sz],
+        wetDark: true,
+      });
+    }
+
+    // Colossal Rotating 3D Hurricane Waterspout Funnel off the starboard bow!
+    this.stormWaterspout = this._createWaterspoutMesh();
+    this.stormWaterspout.position.set(62, -2, 415);
+    this.worldGroup.add(this.stormWaterspout);
+
+    // Live Forked 3D Lightning Bolt in the brooding storm sky!
+    this.stormBolt = this._createLightningBoltMesh();
+    this.worldGroup.add(this.stormBolt);
+
+    // Glowing Shelter Harbor Lighthouse & Sweeping Volumetric Beacon visible straight down the pass!
+    this.lighthouseMesh = createLighthouse3D(this.lighthouse.x, this.lighthouse.z, 'brest');
+    this.lighthouseMesh.position.y = 11.5;
+    this.lighthousePortId = 'storm_pass';
+    this.worldGroup.add(this.lighthouseMesh);
+
+    // Glowing Port Red & Starboard Green Shelter Harbor Entrance Buoys (Target Gate at z = -155!)
+    const gateBuoys = [
+      { x: -24, z: -145, isPort: true, phase: 0.2 },
+      { x:  24, z: -145, isPort: false, phase: 1.6 },
+      { x: -28, z:  -95, isPort: true, phase: 0.9 },
+      { x:  28, z:  -95, isPort: false, phase: 2.3 },
+    ];
+    for (const bData of gateBuoys) {
+      this.buoys.push(bData);
+      const bm = createBuoy3D(bData.isPort);
+      bm.position.set(bData.x, 0, bData.z);
+      this.worldGroup.add(bm);
+      this.buoyMeshes.push(bm);
+    }
+
+    this.worldGroup.visible = true;
+
+    // Mount High-Speed Twin-Outboard SNSM Rescue Boat!
+    this._mountShip(spec, 'amber', 'SNSM 084', 'fr', true);
+
+    // Spawn at 850 m du port already planing fast into the giant storm waves!
+    this.boat = {
+      x: 0, y: 0, z: 695,
+      yaw: 0, pitch: 0.04, roll: 0,
+      u: 19.5, v: 0, r: 0,
+      throttlePort: 0.88, throttleStbd: 0.88,
+      rudderTarget: 0, rudderDeg: 0,
+      bowThruster: 0, sternThruster: 0,
+      hull: 100, damageTaken: 0, moored: false,
+    };
+
+    this.lightingMode = 3;
+    this._applyLightingMode(3);
+    this._resize();
+  }
+
+  getStormTelemetry() {
+    const b = this.boat;
+    const speedKnots = Math.round(Math.hypot(b.u, b.v) / 0.5144);
+    const distanceToPortM = Math.max(0, Math.round(b.z - this.stormGoalZ));
+    return {
+      speedKnots,
+      maxKnots: Math.round(this.stormMaxKnots),
+      distanceToPortM,
+      hull: Math.round(b.hull),
+      elapsed: this.sessionStats.elapsed,
+      done: this.stormDone,
+      throttle: Math.round(((b.throttlePort + b.throttleStbd) * 0.5) * 100),
+    };
+  }
+
   stopSession() {
+    this._clearStormState();
     this.active = false;
     this.showroomMode = false;
     this.titleMode = false;
@@ -1502,10 +1971,23 @@ class MaritimeEngine3D {
 
     this.nextLightning -= dt;
     if (this.nextLightning <= 0) {
-      this.lightning = (this.lightingMode === 2 && this.port && this.port.hasRain) ? (0.45 + Math.random() * 0.55) : 0;
-      this.nextLightning = 9.0 + Math.random() * 14.0;
+      if (this.stormMode) {
+        this.lightning = 0.85 + Math.random() * 0.35;
+        this.nextLightning = 2.8 + Math.random() * 3.0;
+        const bx = this.boat.x + (Math.random() - 0.5) * 190;
+        const bz = this.boat.z - (180 + Math.random() * 190);
+        this._rebuildLightningBolt(bx, bz);
+        this.shake = Math.max(this.shake, 0.22);
+      } else {
+        this.lightning = (this.lightingMode === 2 && this.port && this.port.hasRain) ? (0.45 + Math.random() * 0.55) : 0;
+        this.nextLightning = 9.0 + Math.random() * 14.0;
+      }
     }
-    this.lightning = Math.max(0, this.lightning - dt * 2.8);
+    this.lightning = Math.max(0, this.lightning - dt * (this.stormMode ? 2.4 : 2.8));
+    if (this.stormBolt) {
+      this.stormBolt.material.opacity = Math.min(1.0, this.lightning * 1.25);
+      this.stormBolt.visible = this.stormMode && this.lightning > 0.08;
+    }
 
     const b = this.boat, sc = this.shipClass, port = this.port;
     const hx = this.harbor.x, hz = this.harbor.z;
@@ -1754,21 +2236,67 @@ class MaritimeEngine3D {
         }
       }
 
-      // Lighthouse island & reef rocks
-      const lhD = Math.hypot(b.x - this.lighthouse.x, b.z - this.lighthouse.z);
-      if (lhD < 22 + halfB) {
-        const nx = (b.x - this.lighthouse.x) / (lhD || 1), nz = (b.z - this.lighthouse.z) / (lhD || 1);
-        b.x += nx * (22 + halfB - lhD + 0.4); b.z += nz * (22 + halfB - lhD + 0.4);
-        if (Math.hypot(b.u, b.v) > 1.4 && this.invuln <= 0) this._applyDamage(18, true);
-        b.u *= 0.3; b.v *= 0.3;
-      }
-      for (const rk of this.rocks) {
-        const d = Math.hypot(b.x - rk.x, b.z - rk.z), hitR = rk.r + halfB;
-        if (d < hitR) {
-          b.x += ((b.x - rk.x) / (d || 1)) * (hitR - d + 0.4);
-          b.z += ((b.z - rk.z) / (d || 1)) * (hitR - d + 0.4);
-          if (Math.hypot(b.u, b.v) > 1.4 && this.invuln <= 0) this._applyDamage(16, true);
-          b.u *= 0.35; b.v *= 0.35;
+      // Lighthouse island & reef rocks (or Storm Basalt Sea-Stack Cliffs!)
+      if (this.stormMode) {
+        const speedKn = Math.hypot(b.u, b.v) / 0.5144;
+        if (speedKn > this.stormMaxKnots) this.stormMaxKnots = speedKn;
+
+        for (const c of this.stormCliffs) {
+          const hitR = c.r * 0.78 + halfB;
+          const d = Math.hypot(b.x - c.x, b.z - c.z);
+          if (d < hitR) {
+            const nx = (b.x - c.x) / (d || 1), nz = (b.z - c.z) / (d || 1);
+            b.x += nx * (hitR - d + 0.5);
+            b.z += nz * (hitR - d + 0.5);
+            if (speedKn > 6 && this.invuln <= 0) {
+              const dmg = Math.min(34, Math.max(12, Math.round(speedKn * 0.65)));
+              this._applyDamage(dmg, true);
+            }
+            b.u *= 0.42; b.v *= 0.35; b.r += (nx * rz - nz * rx) * 0.4;
+          }
+        }
+
+        // Keep boat loosely inside the coastal storm corridor (soft boundary past +/- 125m)
+        if (Math.abs(b.x) > 125) {
+          b.x = Math.sign(b.x) * 125;
+          b.v *= -0.25;
+        }
+
+        // Check Storm Harbor Arrival Victory (cross shelter gate z <= -145)!
+        if (!this.stormDone && b.z <= this.stormGoalZ + 10 && Math.abs(b.x) < 42) {
+          this.stormDone = true;
+          b.throttlePort = 0; b.throttleStbd = 0;
+          b.u *= 0.35; b.v = 0; b.r = 0;
+          if (window.CAP_AUDIO) {
+            window.CAP_AUDIO.playBell();
+            window.CAP_AUDIO.playHorn(sc.hornFreq || 310, 1.5);
+          }
+          if (this.cb && typeof this.cb.onStormComplete === 'function') {
+            this.cb.onStormComplete({
+              won: true,
+              elapsed: this.sessionStats.elapsed,
+              maxKnots: Math.round(this.stormMaxKnots),
+              hull: Math.round(b.hull),
+              reward: 25000,
+            });
+          }
+        }
+      } else {
+        const lhD = Math.hypot(b.x - this.lighthouse.x, b.z - this.lighthouse.z);
+        if (lhD < 22 + halfB) {
+          const nx = (b.x - this.lighthouse.x) / (lhD || 1), nz = (b.z - this.lighthouse.z) / (lhD || 1);
+          b.x += nx * (22 + halfB - lhD + 0.4); b.z += nz * (22 + halfB - lhD + 0.4);
+          if (Math.hypot(b.u, b.v) > 1.4 && this.invuln <= 0) this._applyDamage(18, true);
+          b.u *= 0.3; b.v *= 0.3;
+        }
+        for (const rk of this.rocks) {
+          const d = Math.hypot(b.x - rk.x, b.z - rk.z), hitR = rk.r + halfB;
+          if (d < hitR) {
+            b.x += ((b.x - rk.x) / (d || 1)) * (hitR - d + 0.4);
+            b.z += ((b.z - rk.z) / (d || 1)) * (hitR - d + 0.4);
+            if (Math.hypot(b.u, b.v) > 1.4 && this.invuln <= 0) this._applyDamage(16, true);
+            b.u *= 0.35; b.v *= 0.35;
+          }
         }
       }
 
@@ -1803,47 +2331,88 @@ class MaritimeEngine3D {
           });
         }
       }
-      // Churning Stern Propeller Wash Foam whenever engines are working!
-      if (Math.abs(avgTh) > 0.20 && Math.random() < dt * (28 + Math.abs(avgTh) * 28)) {
-        const washDir = avgTh >= 0 ? -1 : 1;
-        const spread = (Math.random() - 0.5) * halfB * 0.85;
-        this.particles.push({
-          x: b.x - fx * (halfL * 0.98) + rx * spread,
-          y: b.y + 0.15,
-          z: b.z - fz * (halfL * 0.98) + rz * spread,
-          vx: fx * washDir * (3.2 + Math.abs(avgTh) * 4.0) + rx * (Math.random() - 0.5) * 1.8,
-          vy: 0.18 + Math.random() * 0.32,
-          vz: fz * washDir * (3.2 + Math.abs(avgTh) * 4.0) + rz * (Math.random() - 0.5) * 1.8,
-          life: 0, maxLife: 0.62 + Math.random() * 0.35, isWash: true,
-        });
-      }
-      if (b.u > 2.4 && Math.random() < dt * 32) {
-        const side = Math.random() > 0.5 ? 1 : -1;
-        this.particles.push({
-          x: b.x + fx * (halfL * 0.88) + rx * side * (halfB * 0.62),
-          y: b.y + 0.55,
-          z: b.z + fz * (halfL * 0.88) + rz * side * (halfB * 0.62),
-          vx: rx * side * (2.6 + Math.random() * 2.5), vy: 2.0 + Math.random() * 2.2, vz: rz * side * (2.6 + Math.random() * 2.5),
-          life: 0, maxLife: 0.48 + Math.random() * 0.32, isWash: false,
-        });
+      // Churning Stern Propeller Wash / Twin-Outboard High-Speed Rooster-Tail Spray!
+      if (this.stormMode && b.u > 5.0 && this.particles.length < this.maxParticles - 6) {
+        // Twin outboard V8 rooster-tail spray plumes shooting astern!
+        for (const sgn of [-1, 1]) {
+          if (Math.random() < dt * 52) {
+            this.particles.push({
+              x: b.x - fx * (halfL * 1.06) + rx * sgn * 0.72 + (Math.random() - 0.5) * 0.45,
+              y: b.y + 0.25 + Math.random() * 0.35,
+              z: b.z - fz * (halfL * 1.06) + rz * sgn * 0.72 + (Math.random() - 0.5) * 0.45,
+              vx: -fx * (5.5 + b.u * 0.38) + rx * sgn * (1.2 + Math.random() * 1.8),
+              vy: 1.6 + Math.min(3.5, b.u * 0.14) + Math.random() * 1.4,
+              vz: -fz * (5.5 + b.u * 0.38) + rz * sgn * (1.2 + Math.random() * 1.8),
+              life: 0, maxLife: 0.52 + Math.random() * 0.34, isWash: false,
+            });
+          }
+        }
+        // Massive white hurricane bow-wave spray sheets bursting off both chines!
+        for (let k = 0; k < 2; k++) {
+          if (Math.random() < dt * 56) {
+            const side = Math.random() > 0.5 ? 1 : -1;
+            this.particles.push({
+              x: b.x + fx * (halfL * 0.62) + rx * side * (halfB * 0.85),
+              y: b.y + 0.65 + Math.random() * 0.5,
+              z: b.z + fz * (halfL * 0.62) + rz * side * (halfB * 0.85),
+              vx: rx * side * (4.6 + Math.random() * 4.2) + fx * (b.u * 0.25),
+              vy: 2.8 + Math.random() * 3.8,
+              vz: rz * side * (4.6 + Math.random() * 4.2) + fz * (b.u * 0.25),
+              life: 0, maxLife: 0.55 + Math.random() * 0.35, isWash: false,
+            });
+          }
+        }
+      } else {
+        if (Math.abs(avgTh) > 0.20 && Math.random() < dt * (28 + Math.abs(avgTh) * 28)) {
+          const washDir = avgTh >= 0 ? -1 : 1;
+          const spread = (Math.random() - 0.5) * halfB * 0.85;
+          this.particles.push({
+            x: b.x - fx * (halfL * 0.98) + rx * spread,
+            y: b.y + 0.15,
+            z: b.z - fz * (halfL * 0.98) + rz * spread,
+            vx: fx * washDir * (3.2 + Math.abs(avgTh) * 4.0) + rx * (Math.random() - 0.5) * 1.8,
+            vy: 0.18 + Math.random() * 0.32,
+            vz: fz * washDir * (3.2 + Math.abs(avgTh) * 4.0) + rz * (Math.random() - 0.5) * 1.8,
+            life: 0, maxLife: 0.62 + Math.random() * 0.35, isWash: true,
+          });
+        }
+        if (b.u > 2.4 && Math.random() < dt * 32) {
+          const side = Math.random() > 0.5 ? 1 : -1;
+          this.particles.push({
+            x: b.x + fx * (halfL * 0.88) + rx * side * (halfB * 0.62),
+            y: b.y + 0.55,
+            z: b.z + fz * (halfL * 0.88) + rz * side * (halfB * 0.62),
+            vx: rx * side * (2.6 + Math.random() * 2.5), vy: 2.0 + Math.random() * 2.2, vz: rz * side * (2.6 + Math.random() * 2.5),
+            life: 0, maxLife: 0.48 + Math.random() * 0.32, isWash: false,
+          });
+        }
       }
     }
 
-    // Step RIPAM-Compliant AI Traffic Vessel & Pilot Launch (COLREGs Rules 9, 15, 16, 17 & 34!)
-    this._stepRipamTraffic(dt);
+    // Step RIPAM-Compliant AI Traffic Vessel & Pilot Launch (only in harbor docking mode!)
+    if (!this.stormMode) this._stepRipamTraffic(dt);
 
-    // 4-point Hydrodynamic Buoyancy
+    // 4-point Hydrodynamic Buoyancy (Synchronized w/ Storm 8m Swells in stormMode!)
     const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw), rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw);
     const halfL = sc.length * 0.45, halfB = sc.beam * 0.45;
     const ws = Number.isFinite(port.waveScale) ? port.waveScale : 0.4;
-    const bow   = sampleOcean(b.x + fx * halfL, b.z + fz * halfL, this.time, ws, hx, hz);
-    const stern = sampleOcean(b.x - fx * halfL, b.z - fz * halfL, this.time, ws, hx, hz);
-    const pSide = sampleOcean(b.x - rx * halfB, b.z - rz * halfB, this.time, ws, hx, hz);
-    const sSide = sampleOcean(b.x + rx * halfB, b.z + rz * halfB, this.time, ws, hx, hz);
+    const stF = this.stormMode ? 1.0 : 0.0;
+    const bow   = sampleOcean(b.x + fx * halfL, b.z + fz * halfL, this.time, ws, hx, hz, stF);
+    const stern = sampleOcean(b.x - fx * halfL, b.z - fz * halfL, this.time, ws, hx, hz, stF);
+    const pSide = sampleOcean(b.x - rx * halfB, b.z - rz * halfB, this.time, ws, hx, hz, stF);
+    const sSide = sampleOcean(b.x + rx * halfB, b.z + rz * halfB, this.time, ws, hx, hz, stF);
     const damp = 1.0 / Math.pow(sc.mass, 0.35);
-    b.y += (((bow.y + stern.y + pSide.y + sSide.y) * 0.25 + 0.08) - b.y) * Math.min(1, dt * 6.5);
-    b.pitch += ((Math.atan2(bow.y - stern.y, halfL * 2) * 0.82 * damp) - b.pitch) * Math.min(1, dt * 4.5);
-    b.roll += ((Math.atan2(pSide.y - sSide.y, halfB * 2) * 0.86 * damp - b.r * 0.22) - b.roll) * Math.min(1, dt * 4.5);
+    const targetY = (bow.y + stern.y + pSide.y + sSide.y) * 0.25 + (this.stormMode ? 0.38 : 0.08);
+    b.y += (targetY - b.y) * Math.min(1, dt * (this.stormMode ? 8.2 : 6.5));
+    const planingTrim = this.stormMode ? Math.min(0.12, Math.max(0, b.u) * 0.0046) : 0;
+    const bankRoll = this.stormMode ? (-b.r * Math.min(22, Math.max(0, b.u)) * 0.014) : (-b.r * 0.22);
+    const pitchTarget = Math.atan2(bow.y - stern.y, halfL * 2) * (this.stormMode ? 0.62 : 0.82) * damp + planingTrim;
+    const rollTarget = Math.atan2(pSide.y - sSide.y, halfB * 2) * (this.stormMode ? 0.65 : 0.86) * damp + bankRoll;
+    b.pitch += (Math.max(-0.34, Math.min(0.36, pitchTarget)) - b.pitch) * Math.min(1, dt * 5.2);
+    b.roll += (Math.max(-0.42, Math.min(0.42, rollTarget)) - b.roll) * Math.min(1, dt * 5.2);
+    if (this.stormMode && bow.y > 1.8 && b.u > 14) {
+      this.shake = Math.max(this.shake, 0.08 + Math.min(0.18, (bow.y - 1.8) * 0.06));
+    }
 
     // Update spray particles & funnel exhaust smoke
     for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -1980,12 +2549,28 @@ class MaritimeEngine3D {
   }
 
   _applyDamage(dmg, heavy) {
-    this.boat.hull = Math.max(10, this.boat.hull - dmg);
+    const minHull = this.stormMode ? 0 : 10;
+    this.boat.hull = Math.max(minHull, this.boat.hull - dmg);
     this.boat.damageTaken += dmg;
     this.invuln = heavy ? 1.1 : 0.7;
     this.shake = Math.max(this.shake, heavy ? 0.85 : 0.42);
     if (window.CAP_AUDIO) window.CAP_AUDIO.playImpact(heavy);
     if (this.cb.onDamage) this.cb.onDamage(dmg);
+    if (this.stormMode && !this.stormDone && this.boat.hull <= 0) {
+      this.stormDone = true;
+      this.boat.throttlePort = 0;
+      this.boat.throttleStbd = 0;
+      this.boat.u *= 0.2;
+      if (this.cb && typeof this.cb.onStormComplete === 'function') {
+        this.cb.onStormComplete({
+          won: false,
+          elapsed: this.sessionStats.elapsed,
+          maxKnots: Math.round(this.stormMaxKnots),
+          hull: 0,
+          reward: 0,
+        });
+      }
+    }
   }
 
   getDockingTelemetry() {
@@ -2077,10 +2662,11 @@ class MaritimeEngine3D {
     this.oceanMesh.position.set(Math.round(b.x / 2) * 2, 0, Math.round(b.z / 2) * 2);
     const mood = MOODS[this.lightingMode] || MOODS[1];
     this.sunLight.position.set(b.x + mood.sunDir.x * 120, mood.sunDir.y * 120, b.z + mood.sunDir.z * 120);
+    this.sunLight.intensity = mood.sunIntensity + (this.stormMode ? this.lightning * 2.4 : 0);
     this.sunLight.target.position.set(b.x, 0, b.z);
     this.sunLight.target.updateMatrixWorld();
 
-    if (!this.showroomMode) {
+    if (!this.showroomMode && !this.stormMode) {
       const tel = this.getDockingTelemetry();
       if (this.dockingGuide && this.dockingGuide.userData.update) {
         this.dockingGuide.userData.update(this.time, tel, b.moored);
@@ -2090,7 +2676,7 @@ class MaritimeEngine3D {
       }
     }
 
-    // 3) Compute Camera Position (Unobstructed Forward View + Precision Berth + Bridge + Drone!)
+    // 3) Compute Camera Position (Unobstructed Forward View + Precision Berth + Bridge + Drone + Storm Action!)
     const shakeX = (Math.random() - 0.5) * this.shake * 0.9;
     const shakeY = (Math.random() - 0.5) * this.shake * 0.9;
     const camTarget = new THREE.Vector3();
@@ -2099,7 +2685,27 @@ class MaritimeEngine3D {
       ? Math.min(1.82, 0.90 / Math.max(0.42, this.camera.aspect))
       : 1.0;
 
-    if (this.showroomMode) {
+    if (this.stormMode) {
+      // Dynamic Speed-Punched Action Chase Camera framing BOTH twin V8 outboards + rooster-tail wake!
+      const speedFrac = Math.min(1.0, Math.max(0, b.u) / 24.5);
+      const targetFov = (isLandscape ? 54 : 62) + speedFrac * 9.5;
+      if (Math.abs(this.camera.fov - targetFov) > 0.15) {
+        this.camera.fov += (targetFov - this.camera.fov) * 0.12;
+        this.camera.updateProjectionMatrix();
+      }
+      const dist = (isLandscape ? 16.0 : 17.6) * this.orbitZoom;
+      const ang = b.yaw + this.orbitYaw * 0.45;
+      const camX = b.x + Math.sin(ang) * dist + shakeX * 1.1;
+      const camZ = b.z + Math.cos(ang) * dist;
+      const camWave = sampleOcean(camX, camZ, this.time, this.port.waveScale || 1.12, this.harbor.x, this.harbor.z, 1.0);
+      const camY = Math.max(camWave.y + 2.8, b.y + (isLandscape ? 4.8 : 5.3) + this.orbitPitch * 3.8) + shakeY * 1.1;
+      this.camera.position.set(camX, camY, camZ);
+      camTarget.set(
+        b.x + fx * 26.0,
+        b.y + 3.0,
+        b.z + fz * 26.0
+      );
+    } else if (this.showroomMode) {
       const heroR = Math.max(19, sc.length * (this.titleMode ? 1.08 : 1.12) + sc.beam * 0.85) * portraitMult * this.orbitZoom;
       const aimY = Math.max(1.8, sc.length * 0.085);
       const cp = Math.cos(this.orbitPitch), sp = Math.sin(this.orbitPitch);
@@ -2182,18 +2788,28 @@ class MaritimeEngine3D {
     }
     this.camera.lookAt(camTarget);
 
-    // 4) Animate Lighthouse Volumetric Beam, Buoys & Ocean Multi-Light Reflections!
+    // 4) Animate Lighthouse Volumetric Beam, Storm Waterspout, Buoys & Ocean Multi-Light Reflections!
     const ws = Number.isFinite(this.port.waveScale) ? this.port.waveScale : 0.32;
+    const stF = this.stormMode ? 1.0 : 0.0;
     const lp = this.oceanMat.uniforms.uLightPos.value;
     const lc = this.oceanMat.uniforms.uLightCol.value;
     for (let i = 0; i < 10; i++) lp[i].w = 0;
 
-    const nightBoost = this.lightingMode === 2 ? 1.45 : this.lightingMode === 0 ? 0.65 : 0.12;
+    const nightBoost = this.lightingMode === 3 ? 1.75 : this.lightingMode === 2 ? 1.45 : this.lightingMode === 0 ? 0.65 : 0.12;
+
+    if (this.stormMode && this.stormWaterspout && this.stormWaterspout.userData) {
+      const wsUd = this.stormWaterspout.userData;
+      wsUd.funnelMat.uniforms.uTime.value = this.time;
+      wsUd.funnelMat.uniforms.uLightning.value = this.lightning;
+      wsUd.sprayMat.uniforms.uTime.value = this.time;
+      this.stormWaterspout.rotation.y = this.time * 0.55;
+      wsUd.sprayCollar.rotation.y = -this.time * 1.4;
+    }
 
     if (!this.showroomMode) {
       if (this.lighthouseMesh) {
         this.lighthouseMesh.userData.beamGroup.rotation.y = this.beamAngle;
-        lp[0].set(this.lighthouse.x, 34, this.lighthouse.z, 4.8 * nightBoost);
+        lp[0].set(this.lighthouse.x, this.stormMode ? 44 : 34, this.lighthouse.z, 5.4 * nightBoost);
         lc[0].set(1.0, 0.88, 0.56);
       }
 
@@ -2201,26 +2817,28 @@ class MaritimeEngine3D {
         const bu = this.buoys[i];
         const bm = this.buoyMeshes[i];
         if (!bm) continue;
-        const wv = sampleOcean(bu.x, bu.z, this.time, ws, this.harbor.x, this.harbor.z);
+        const wv = sampleOcean(bu.x, bu.z, this.time, ws, this.harbor.x, this.harbor.z, stF);
         bm.position.set(bu.x, wv.y - 0.1, bu.z);
         bm.rotation.set(wv.nz * 0.45, 0, -wv.nx * 0.45);
         const blink = Math.sin(this.time * 3.1 + bu.phase) > -0.35 ? 1.0 : 0.25;
-        bm.userData.halo.material.opacity = (this.lightingMode === 1 ? 0.3 : 0.92) * blink;
+        bm.userData.halo.material.opacity = (this.lightingMode === 1 ? 0.3 : 0.94) * blink;
         if (i < 6) {
-          lp[1 + i].set(bu.x, wv.y + 4.8, bu.z, 2.2 * blink * nightBoost);
+          lp[1 + i].set(bu.x, wv.y + 4.8, bu.z, 2.4 * blink * nightBoost);
           if (bu.isPort) lc[1 + i].set(1.0, 0.16, 0.12);
           else lc[1 + i].set(0.14, 1.0, 0.46);
         }
       }
 
-      lp[7].set(this.harbor.pierLeftX ?? (this.harbor.x - 22.5), 7.6, this.harbor.pierZ ?? (this.harbor.z + 41), 2.6 * nightBoost);
-      lc[7].set(1.0, 0.18, 0.12);
-      lp[8].set(this.harbor.pierRightX ?? (this.harbor.x + 22.5), 7.6, this.harbor.pierZ ?? (this.harbor.z + 41), 2.6 * nightBoost);
-      lc[8].set(0.16, 1.0, 0.48);
+      if (!this.stormMode) {
+        lp[7].set(this.harbor.pierLeftX ?? (this.harbor.x - 22.5), 7.6, this.harbor.pierZ ?? (this.harbor.z + 41), 2.6 * nightBoost);
+        lc[7].set(1.0, 0.18, 0.12);
+        lp[8].set(this.harbor.pierRightX ?? (this.harbor.x + 22.5), 7.6, this.harbor.pierZ ?? (this.harbor.z + 41), 2.6 * nightBoost);
+        lc[8].set(0.16, 1.0, 0.48);
+      }
     }
 
     lp[9].set(b.x - fx * (sc.length * 0.15), b.y + 5.2, b.z - fz * (sc.length * 0.15), 1.45 * nightBoost);
-    lc[9].set(1.0, 0.78, 0.42);
+    lc[9].set(this.stormMode ? 0.85 : 1.0, this.stormMode ? 0.92 : 0.78, this.stormMode ? 1.0 : 0.42);
 
     // Update Ocean & Sky Uniforms (including Live Thruster Jets & Wind Gust Patches!)
     const wDir = (this.port && Number.isFinite(this.port.windDir)) ? this.port.windDir : 1.0;
@@ -2238,20 +2856,29 @@ class MaritimeEngine3D {
     this.oceanMat.uniforms.uWindDir.value.set(Math.sin(wDir), Math.cos(wDir));
     this.oceanMat.uniforms.uWindStrength.value = Math.min(1.0, Math.max(0.08, (wKnots - 3) / 22));
 
-    // 5) Update Falling Rain Streaks (ONLY when port weather actually has rain!)
+    // 5) Update Falling Rain Streaks (420 in port rain, 900 fierce diagonal streaks in Hurricane Storm Mode!)
     const showRain = !this.showroomMode && !!(this.port && this.port.hasRain);
     this.rainLines.visible = showRain;
     if (showRain) {
+      this.rainMat.opacity = this.stormMode ? 0.38 : 0.26;
       const rArr = this.rainLines.geometry.attributes.position.array;
       const cx = this.camera.position.x, cz = this.camera.position.z;
+      const activeCount = this.stormMode ? this.rainDrops.length : Math.min(420, this.rainDrops.length);
+      const slantX = this.stormMode ? -0.68 : -0.22;
+      const slantY = this.stormMode ? -2.10 : -1.45;
+      const slantZ = this.stormMode ? 0.48 : 0.14;
       for (let i = 0; i < this.rainDrops.length; i++) {
+        const idx = i * 6;
+        if (i >= activeCount) {
+          rArr[idx + 1] = -999; rArr[idx + 4] = -999;
+          continue;
+        }
         const d = this.rainDrops[i];
-        d.y -= d.speed * 0.016;
+        d.y -= d.speed * (this.stormMode ? 0.024 : 0.016);
         if (d.y < -1) d.y = 32;
         const wx = cx + d.x, wz = cz + d.z;
-        const idx = i * 6;
         rArr[idx] = wx; rArr[idx + 1] = d.y; rArr[idx + 2] = wz;
-        rArr[idx + 3] = wx - 0.22; rArr[idx + 4] = d.y - 1.45; rArr[idx + 5] = wz + 0.14;
+        rArr[idx + 3] = wx + slantX; rArr[idx + 4] = d.y + slantY; rArr[idx + 5] = wz + slantZ;
       }
       this.rainLines.geometry.attributes.position.needsUpdate = true;
     }

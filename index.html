@@ -530,6 +530,96 @@
       background: rgba(6, 26, 28, 0.82); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
       color: #ecfdf5; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     }
+    .menu-cta.storm {
+      border: 1.5px solid rgba(251, 146, 60, 0.78); border-left: 4px solid #f97316;
+      background: linear-gradient(135deg, rgba(194, 65, 12, 0.42) 0%, rgba(12, 34, 46, 0.90) 68%, rgba(8, 22, 30, 0.94) 100%);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      color: #fff7ed; box-shadow: 0 10px 28px rgba(234, 88, 12, 0.34);
+    }
+
+    /* ======================== CINEMATIC STORM CHALLENGE HUD ======================== */
+    #storm-hud {
+      position: absolute; inset: 0; z-index: 20; pointer-events: none;
+      display: none; flex-direction: column; justify-content: space-between;
+      padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+    }
+    #storm-hud.active { display: flex; }
+    .storm-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .storm-telemetry {
+      display: flex; flex-direction: column; gap: 5px;
+      text-shadow: 0 3px 16px rgba(0, 0, 0, 0.78);
+    }
+    .storm-spd-row { display: flex; align-items: baseline; gap: 8px; }
+    .storm-spd-num {
+      font-size: clamp(44px, 7.2vw, 64px); font-weight: 800; line-height: 0.92;
+      color: #ffffff; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+    }
+    .storm-spd-unit { font-size: clamp(14px, 2vw, 18px); font-weight: 500; color: rgba(235, 245, 250, 0.86); }
+    .storm-bar-track {
+      width: 118px; height: 3.5px; border-radius: 99px;
+      background: rgba(255, 255, 255, 0.24); overflow: hidden;
+      box-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+    }
+    .storm-bar-fill {
+      height: 100%; width: 78%; border-radius: 99px;
+      background: linear-gradient(90deg, #f97316, #ef4444);
+      box-shadow: 0 0 10px rgba(249, 115, 22, 0.85);
+      transition: width 0.08s linear;
+    }
+    .storm-dist {
+      font-size: clamp(14px, 1.9vw, 17px); font-weight: 600; color: rgba(232, 243, 248, 0.88);
+      font-variant-numeric: tabular-nums; margin-top: 1px;
+    }
+    .storm-top-right { display: flex; align-items: center; gap: 7px; pointer-events: auto; }
+    .storm-pill {
+      appearance: none; border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(7, 17, 24, 0.56); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      color: #f1f6fa; height: 34px; padding: 0 11px; border-radius: 99px;
+      font-size: 11.5px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .storm-pill:active { transform: scale(0.95); }
+    .storm-bottom {
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 14px;
+      pointer-events: none;
+    }
+    .storm-steer-wrap {
+      pointer-events: auto; display: flex; flex-direction: column; gap: 5px; width: min(210px, 44vw);
+    }
+    .storm-steer-bar {
+      position: relative; height: 48px; border-radius: 99px;
+      background: rgba(7, 17, 24, 0.44); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.22); touch-action: none; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; padding: 0 16px;
+      color: rgba(255, 255, 255, 0.65); font-size: 14px; font-weight: 900;
+    }
+    .storm-steer-knob {
+      position: absolute; top: 50%; left: 50%; width: 42px; height: 38px;
+      transform: translate(-50%, -50%); border-radius: 99px;
+      background: linear-gradient(180deg, #fb923c, #ea580c); border: 2px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 4px 16px rgba(234, 88, 12, 0.6); pointer-events: none;
+    }
+    .storm-gas-wrap {
+      pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 5px;
+    }
+    .storm-gas-rail {
+      position: relative; width: 46px; height: 112px; border-radius: 99px;
+      background: rgba(7, 17, 24, 0.44); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.22); touch-action: none; cursor: pointer;
+    }
+    .storm-gas-fill {
+      position: absolute; left: 4px; right: 4px; bottom: 4px; height: 80%;
+      border-radius: 99px; background: linear-gradient(0deg, #f97316, #ef4444);
+      opacity: 0.72; pointer-events: none;
+    }
+    .storm-gas-knob {
+      position: absolute; left: 50%; bottom: 84%; width: 38px; height: 20px;
+      transform: translate(-50%, 50%); border-radius: 99px;
+      background: #ffffff; border: 2px solid #0b1620; pointer-events: none;
+    }
+    .storm-ctrl-lbl {
+      font-size: 9.5px; font-weight: 800; letter-spacing: 0.1em; color: rgba(230, 242, 248, 0.72);
+      text-transform: uppercase; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+    }
     .menu-cta-title { font-size: 13.5px; font-weight: 950; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.1; }
     .menu-cta-sub { font-size: 10px; font-weight: 700; opacity: 0.84; margin-top: 2px; }
     .menu-cta-ico { font-size: 19px; flex-shrink: 0; }
@@ -1363,6 +1453,14 @@
             <span class="menu-cta-ico">🌍</span>
           </button>
 
+          <button id="btn-title-storm" class="menu-cta storm" type="button">
+            <div>
+              <div class="menu-cta-title">⛈️ DÉFI TEMPÊTE · PASSE ROCHEUSE</div>
+              <div class="menu-cta-sub">Vedette SNSM 48 nds · Vagues 8 m, falaises &amp; trombe · +25 000 €</div>
+            </div>
+            <span class="menu-cta-ico">🌊</span>
+          </button>
+
           <button id="btn-title-store" class="menu-cta store-menu" type="button">
             <div>
               <div class="menu-cta-title">🛍️ BOUTIQUE VIP · PACKS &amp; HORS-SÉRIE</div>
@@ -1392,7 +1490,7 @@
       </div>
 
       <div class="title-bottom">
-        <span>CAP NOIR v33 · 18 NAVIRES ARCHITECTURE NAVALE CAD, PORTS 3D .GLB, HDRI 32-BIT &amp; MSAA 4×</span>
+        <span>CAP NOIR v34 · DÉFI TEMPÊTE SNSM 48 NDS · 18 NAVIRES CAD, PORTS 3D .GLB &amp; HDRI 32-BIT</span>
         <span style="opacity:0.85;">👆 Glissez l’océan pour tourner autour du navire</span>
       </div>
     </div>
@@ -1610,6 +1708,44 @@
         </div>
       </div>
     </div>
+
+    <!-- MINIMALIST CINEMATIC STORM RESCUE HUD (48 nœuds · 266 m du port!) -->
+    <div id="storm-hud" aria-label="Défi Tempête Passe Rocheuse">
+      <div class="storm-top">
+        <div class="storm-telemetry">
+          <div class="storm-spd-row">
+            <span id="storm-spd" class="storm-spd-num">42</span>
+            <span class="storm-spd-unit">nœuds</span>
+          </div>
+          <div class="storm-bar-track"><div id="storm-bar-fill" class="storm-bar-fill"></div></div>
+          <div id="storm-dist" class="storm-dist">850 m du port</div>
+        </div>
+        <div class="storm-top-right">
+          <span id="storm-hull-pill" class="storm-pill">🛡️ 100 %</span>
+          <button id="btn-storm-audio" class="storm-pill" type="button" title="Audio">🔊</button>
+          <button id="btn-storm-exit" class="storm-pill" type="button">✕ QUITTER</button>
+        </div>
+      </div>
+
+      <div class="storm-bottom">
+        <div class="storm-steer-wrap">
+          <span class="storm-ctrl-lbl">BARRE · ESQUIVEZ LES FALAISES</span>
+          <div id="storm-steer-bar" class="storm-steer-bar" role="slider" aria-label="Direction vedette SNSM">
+            <span>◄</span>
+            <span>►</span>
+            <div id="storm-steer-knob" class="storm-steer-knob"></div>
+          </div>
+        </div>
+
+        <div class="storm-gas-wrap">
+          <span id="storm-gas-lbl" class="storm-ctrl-lbl">GAZ 88%</span>
+          <div id="storm-gas-rail" class="storm-gas-rail" role="slider" aria-label="Gaz bi-hors-bord">
+            <div id="storm-gas-fill" class="storm-gas-fill"></div>
+            <div id="storm-gas-knob" class="storm-gas-knob"></div>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- NON-BLOCKING FLOATING IN-GAME TOAST -->
@@ -1668,6 +1804,27 @@
         <div class="m-stat"><div class="m-stat-lbl">Trésorerie</div><div id="deb-total" class="m-stat-val" style="color:#6ee7b7;">6 310 €</div></div>
       </div>
       <button id="btn-deb-return" class="btn-emerald" type="button">RETOUR À LA CARTE MONDIALE</button>
+    </div>
+  </div>
+
+  <!-- ======================== STORM CHALLENGE RESULT MODAL ======================== -->
+  <div id="storm-result-modal" class="modal-backdrop">
+    <div class="modal-box" style="border-color:rgba(251,146,60,0.65);">
+      <div>
+        <div id="sr-res-kicker" class="hq-kicker" style="color:#fb923c;">⛈️ DÉFI TEMPÊTE · PASSE ROCHEUSE</div>
+        <h2 id="sr-res-title" class="modal-title">⚓ PORT ABRI ATTEINT !</h2>
+        <div id="sr-res-sub" class="card-sub" style="margin-top:3px;">La vedette SNSM a franchi la passe rocheuse sous l’ouragan !</div>
+      </div>
+      <div class="modal-grid">
+        <div class="m-stat"><div class="m-stat-lbl">Temps</div><div id="sr-res-time" class="m-stat-val">0:42</div></div>
+        <div class="m-stat"><div class="m-stat-lbl">Pointe</div><div id="sr-res-speed" class="m-stat-val" style="color:#fb923c;">48 nœuds</div></div>
+        <div class="m-stat"><div class="m-stat-lbl">Coque</div><div id="sr-res-hull" class="m-stat-val" style="color:#6ee7b7;">100 %</div></div>
+        <div class="m-stat"><div class="m-stat-lbl">Prime SNSM</div><div id="sr-res-reward" class="m-stat-val" style="color:#6ee7b7;">+25 000 €</div></div>
+      </div>
+      <div class="card-actions">
+        <button id="btn-storm-retry" class="btn-primary" type="button">↻ REJOUER</button>
+        <button id="btn-storm-home" class="btn-secondary" type="button">🏠 ACCUEIL</button>
+      </div>
     </div>
   </div>
 
@@ -1802,9 +1959,9 @@
     </div>
   </div>
 
-  <script src="./js/data.js?v=33"></script>
-  <script src="./js/audio.js?v=33"></script>
-  <script src="./js/worldmap.js?v=33"></script>
-  <script type="module" src="./js/main.js?v=33"></script>
+  <script src="./js/data.js?v=34"></script>
+  <script src="./js/audio.js?v=34"></script>
+  <script src="./js/worldmap.js?v=34"></script>
+  <script type="module" src="./js/main.js?v=34"></script>
 </body>
 </html>

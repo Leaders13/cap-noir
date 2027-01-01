@@ -6,7 +6,7 @@
 // ============================================================================
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
-import { getFlagTexture } from './textures3d.js?v=33';
+import { getFlagTexture } from './textures3d.js?v=34';
 
 const gltfLoader = new GLTFLoader();
 const templateCache = new Map(); // url -> Promise<THREE.Group>
@@ -109,6 +109,7 @@ export function mountHarborPropGLB(parent, url, {
   aspectScale = [1, 1, 1],
   tintHex = null,
   swapRedToGreen = false,
+  wetDark = false,
   replaceChildren = null,
 } = {}) {
   const prom = loadBundledGLBScene(url).then((raw) => {
@@ -139,7 +140,7 @@ export function mountHarborPropGLB(parent, url, {
       pos[2] - ctr.z
     );
 
-    if (swapRedToGreen || tintHex !== null) {
+    if (swapRedToGreen || tintHex !== null || wetDark) {
       const tintCol = tintHex !== null ? new THREE.Color(tintHex) : null;
       pivot.traverse((o) => {
         if (o.isMesh && o.material) {
@@ -148,6 +149,12 @@ export function mountHarborPropGLB(parent, url, {
             o.material.map = getGreenSwappedTexture(o.material.map);
           }
           if (tintCol) o.material.color.lerp(tintCol, 0.72);
+          if (wetDark) {
+            o.material.color.multiplyScalar(0.30);
+            o.material.roughness = 0.58;
+            o.material.metalness = 0.06;
+            o.material.envMapIntensity = 0.65;
+          }
           o.material.needsUpdate = true;
         }
       });
@@ -379,7 +386,7 @@ let bundledManifest = null;
 export async function getBundledGLBEntry(classId) {
   if (!bundledManifest) {
     try {
-      const r = await fetch('./assets/models/manifest.json?v=33');
+      const r = await fetch('./assets/models/manifest.json?v=34');
       bundledManifest = r.ok ? await r.json() : {};
     } catch {
       bundledManifest = {};

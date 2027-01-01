@@ -1894,6 +1894,34 @@ window.CAP_DATA = (() => {
     return `./assets/ports/${getPortPhotoKey(portId)}_card.webp`;
   }
 
+  // Dedicated High-Speed Rescue Boat spec for the Storm Rescue Challenge ("Défi Tempête · Passe Rocheuse")
+  const STORM_RESCUE_SPEC = {
+    id: 'snsm_rescue',
+    name: 'Vedette SNSM Tous Temps',
+    defaultShipName: 'SNSM 084',
+    role: 'Sauvetage Haute Mer · Bi-Hors-Bord V8',
+    length: 13.5,
+    beam: 4.5,
+    realLengthM: 14,
+    realBeamM: 4.6,
+    maxKnots: 48.5,
+    maxRevKnots: 14.0,
+    twinScrew: true,
+    hasBowThruster: false,
+    hasSternThruster: false,
+    bowThrustPower: 0,
+    sternThrustPower: 0,
+    mass: 1.0,
+    inertia: 0.92,
+    accel: 8.8,
+    rudderTurn: 1.55,
+    windage: 0.65,
+    hornFreq: 310,
+    engineFreq: 118,
+    camDist: 14.5,
+    camHeight: 5.0,
+  };
+
   return {
     STAGES,
     CARGO_TYPES,
@@ -1902,6 +1930,7 @@ window.CAP_DATA = (() => {
     SHIP_FLAGS,
     PORTS,
     SHIP_CLASSES,
+    STORM_RESCUE_SPEC,
     STORE_CONFIG,
     GOLD_PACKS,
     CASH_INJECTIONS,
